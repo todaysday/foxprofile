@@ -6,16 +6,22 @@ import asyncio
 import concurrent.futures
 import contextlib
 import json
+import logging
+import re
 import threading
+import time
 from dataclasses import dataclass, field
 from uuid import uuid4
 
 from anyio import CancelScope
 
 from ..errors import DomainError, ErrorCode
+from ..files.contracts import FilesError
 
 MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 MAX_PENDING_COMMANDS = 128
+MAX_PENDING_EVENTS = 128
+MAX_EVENT_WORKERS = 4
 HEARTBEAT_INTERVAL_SECONDS = 10
 LOSS_TIMEOUT_SECONDS = 30
 
@@ -50,6 +56,7 @@ class WorkerConnection:
     pending: dict = field(default_factory=dict, repr=False)
     send_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
     dropped: bool = False
+    drop_task: asyncio.Task | None = field(default=None, repr=False)
 
 
 class MasterWorkerHub:
@@ -66,6 +73,12 @@ class MasterWorkerHub:
         self.on_event = on_event or (lambda *_: None)
         self._connections: dict[str, WorkerConnection] = {}
         self._lock = threading.RLock()
+        self._events: dict[tuple, tuple[WorkerConnection, concurrent.futures.Future, int]] = {}
+        self._event_bytes = 0
+        self._event_executor = concurrent.futures.ThreadPoolExecutor(
+            max_workers=MAX_EVENT_WORKERS, thread_name_prefix="worker-event"
+        )
+        self._closed = False
 
     def connection_for(self, run) -> WorkerConnection:
         return self._connection_for_owner(
@@ -88,9 +101,11 @@ class MasterWorkerHub:
         with self.registry.connection_guard(worker_id, boot_id, generation):
             return connection
 
-    def command(self, run, operation: str, payload: dict | None = None, *, timeout=30.0):
+    def command(
+        self, run, operation: str, payload: dict | None = None, *, timeout=30.0, cancel=None
+    ):
         connection = self.connection_for(run)
-        return self._command(connection, run, operation, payload, timeout=timeout)
+        return self._command(connection, run, operation, payload, timeout=timeout, cancel=cancel)
 
     def cleanup_closed_run(self, run, connection, proof):
         """Acknowledge terminal storage only; never resume an older generation."""
@@ -103,7 +118,7 @@ class MasterWorkerHub:
             current, run, "cleanup", {"disposition": "closed", "proof": proof}, timeout=10
         )
 
-    def _command(self, connection, run, operation, payload, *, timeout):
+    def _command(self, connection, run, operation, payload, *, timeout, cancel=None):
         message = {
             "type": "command",
             "command_id": uuid4().hex,
@@ -124,9 +139,26 @@ class MasterWorkerHub:
             request.close()
             raise DomainError(ErrorCode.WORKER_UNAVAILABLE) from None
         try:
-            return future.result(timeout=timeout + 1)
+            if cancel is None:
+                return future.result(timeout=timeout + 1)
+            deadline = time.monotonic() + timeout
+            while True:
+                if cancel.is_set():
+                    future.cancel()
+                    raise FilesError(409, "stale_run")
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    future.cancel()
+                    raise FilesError(504, "transfer_timeout")
+                try:
+                    return future.result(timeout=min(remaining, 0.25))
+                except concurrent.futures.TimeoutError:
+                    if future.done():
+                        raise
         except (concurrent.futures.TimeoutError, TimeoutError):
             future.cancel()
+            if operation.startswith("files_"):
+                raise FilesError(504, "transfer_timeout") from None
             raise DomainError(ErrorCode.WORKER_UNAVAILABLE) from None
         except (OSError, RuntimeError):
             future.cancel()
@@ -160,7 +192,7 @@ class MasterWorkerHub:
         ):
             return
         # A timeout or disconnect can settle the request while its owner check waits.
-        with contextlib.suppress(asyncio.InvalidStateError):
+        with contextlib.suppress(asyncio.InvalidStateError, concurrent.futures.InvalidStateError):
             await asyncio.to_thread(self._publish_result, connection, message, future)
 
     def _publish_result(self, connection, message, future):
@@ -181,13 +213,139 @@ class MasterWorkerHub:
                 if message.get("ok") is True:
                     future.set_result(message.get("result"))
                 else:
+                    code = message.get("error_code")
+                    status = message.get("error_status")
+                    pending = connection.pending.get(message.get("command_id"))
+                    if (
+                        pending is not None
+                        and pending[0]["operation"].startswith("files_")
+                        and type(status) is int
+                        and 400 <= status <= 599
+                        and isinstance(code, str)
+                        and re.fullmatch(r"[a-z][a-z0-9_]{0,63}", code)
+                    ):
+                        future.set_exception(FilesError(status, code))
+                        return
                     try:
-                        code = ErrorCode(message.get("error_code"))
+                        code = ErrorCode(code)
                     except (TypeError, ValueError):
                         code = ErrorCode.WORKER_UNAVAILABLE
                     future.set_exception(DomainError(code))
         except DomainError as error:
             future.set_exception(error)
+
+    def _dispatch_events(self, connection, message):
+        """Reconcile bounded exact-run events without occupying the WSS reader.
+
+        A stop proof can wait for Files cancellation acknowledgments on this same
+        connection. Proof inventories retry work omitted while the queue is full.
+        The dedicated pool keeps that wait out of the heartbeat/result executor.
+        """
+        envelope = {
+            "worker_id": connection.worker_id,
+            "boot_id": connection.boot_id,
+            "connection_generation": connection.generation,
+        }
+        if message.get("type") == "event" and message.get("event") == "running":
+            profile_id, run_id = message.get("profile_id"), message.get("run_id")
+            if any(
+                not isinstance(value, str) or not value.strip() or len(value) > 128
+                for value in (profile_id, run_id)
+            ):
+                raise DomainError(ErrorCode.VALIDATION_ERROR)
+            key = (
+                "running",
+                connection.worker_id,
+                connection.boot_id,
+                connection.generation,
+                profile_id,
+                run_id,
+            )
+            event = {
+                "type": "event",
+                "event": "running",
+                **envelope,
+                "profile_id": profile_id,
+                "run_id": run_id,
+            }
+            if not self._dispatch_event(connection, key, event):
+                raise DomainError(ErrorCode.WORKER_UNAVAILABLE)
+        proofs = message.get("stopped_runs", [])
+        if message.get("type") == "stopped":
+            proofs = [message.get("proof")]
+        if not isinstance(proofs, list) or len(proofs) > 10000:
+            return
+        for proof in proofs:
+            if not isinstance(proof, dict):
+                continue
+            owner = tuple(
+                proof.get(name) for name in ("worker_id", "worker_boot_id", "profile_id", "run_id")
+            )
+            generation = proof.get("connection_generation")
+            if (
+                any(
+                    not isinstance(value, str) or not value.strip() or len(value) > 128
+                    for value in owner
+                )
+                or type(generation) is not int
+                or generation < 1
+                or owner[:2] != (connection.worker_id, connection.boot_id)
+            ):
+                continue
+            key = ("stopped", owner[0], owner[1], generation, owner[2], owner[3])
+            self._dispatch_event(connection, key, {"type": "stopped", **envelope, "proof": proof})
+
+    def _dispatch_event(self, connection, key, message):
+        size = len(json.dumps(message).encode())
+        with self._lock:
+            if (
+                self._closed
+                or connection.dropped
+                or self._connections.get(connection.worker_id) is not connection
+            ):
+                return False
+            if key in self._events:
+                return True
+            if (
+                len(self._events) >= MAX_PENDING_EVENTS
+                or self._event_bytes + size > MAX_MESSAGE_BYTES
+            ):
+                return False
+            future = self._event_executor.submit(self._publish_event, connection, message)
+            self._events[key] = (connection, future, size)
+            self._event_bytes += size
+            future.add_done_callback(lambda done: self._event_done(key, done))
+        return True
+
+    def _publish_event(self, connection, message):
+        # A queued event must reacquire current durable authority when it starts.
+        # Release that short guard before a callback can wait on Files or a command.
+        current = self._connection_for_owner(
+            connection.worker_id, connection.boot_id, connection.generation
+        )
+        with self._lock:
+            if (
+                self._closed
+                or connection.dropped
+                or current is not connection
+                or self._connections.get(connection.worker_id) is not connection
+            ):
+                return
+        self.on_event(connection, message)
+
+    def _event_done(self, key, future):
+        error = None if future.cancelled() else future.exception()
+        with self._lock:
+            pending = self._events.get(key)
+            if pending is not None and pending[1] is future:
+                self._event_bytes -= pending[2]
+                self._events.pop(key)
+        if error is not None and not isinstance(
+            error, (DomainError, ValueError, TypeError, KeyError, OSError)
+        ):
+            logging.getLogger(__name__).warning(
+                "Worker event reconciliation failed (%s)", type(error).__name__
+            )
 
     async def serve(self, websocket, credential: str):
         from .metrics import NodeMetrics
@@ -275,11 +433,11 @@ class MasterWorkerHub:
                             "connection_generation": connection.generation,
                         },
                     )
-                    await asyncio.to_thread(self.on_event, connection, message)
+                    self._dispatch_events(connection, message)
                 elif kind == "result":
                     await self._result(connection, message)
                 elif kind in {"stopped", "event"}:
-                    await asyncio.to_thread(self.on_event, connection, message)
+                    self._dispatch_events(connection, message)
                 else:
                     raise DomainError(ErrorCode.VALIDATION_ERROR)
         except (DomainError, ValueError, TypeError, KeyError, TimeoutError, OSError):
@@ -307,6 +465,22 @@ class MasterWorkerHub:
         return value
 
     async def _drop(self, connection):
+        if connection.drop_task is None:
+            connection.drop_task = asyncio.create_task(self._drop_connection(connection))
+        try:
+            await asyncio.shield(connection.drop_task)
+        except asyncio.CancelledError:
+            # Cancelling an async wrapper cannot stop its reconciliation thread.
+            # Every teardown caller joins the same owned cleanup before leaving.
+            with CancelScope(shield=True):
+                while not connection.drop_task.done():
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await asyncio.shield(connection.drop_task)
+            with contextlib.suppress(Exception):
+                connection.drop_task.result()
+            raise
+
+    async def _drop_connection(self, connection):
         with self._lock:
             if connection.dropped:
                 return
@@ -316,15 +490,27 @@ class MasterWorkerHub:
         for _, future in tuple(connection.pending.values()):
             with contextlib.suppress(concurrent.futures.InvalidStateError):
                 future.set_exception(DomainError(ErrorCode.WORKER_UNAVAILABLE))
-        await asyncio.to_thread(
-            self.registry.disconnect,
-            connection.worker_id,
-            connection.boot_id,
-            connection.generation,
-        )
-        await asyncio.to_thread(self.on_disconnect, connection)
-        with contextlib.suppress(Exception):
-            await connection.websocket.close(code=1012)
+        try:
+            await asyncio.to_thread(
+                self.registry.disconnect,
+                connection.worker_id,
+                connection.boot_id,
+                connection.generation,
+            )
+            await asyncio.to_thread(self.on_disconnect, connection)
+        finally:
+            with self._lock:
+                events = tuple(
+                    future for owner, future, _ in self._events.values() if owner is connection
+                )
+            for future in events:
+                future.cancel()
+            if events:
+                await asyncio.gather(
+                    *(asyncio.wrap_future(future) for future in events), return_exceptions=True
+                )
+            with contextlib.suppress(Exception):
+                await connection.websocket.close(code=1012)
 
     def disconnect(self, worker_id):
         with self._lock:
@@ -334,6 +520,8 @@ class MasterWorkerHub:
 
     def shutdown(self):
         with self._lock:
+            self._closed = True
             ids = tuple(self._connections)
         for worker_id in ids:
             self.disconnect(worker_id)
+        self._event_executor.shutdown(wait=False, cancel_futures=True)

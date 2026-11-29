@@ -24,6 +24,7 @@ class _ExtensionServices:
     auth_service: AuthService
     protected_application: ProtectedApplication
     manual_gateway_factory: Callable[[], ManualGateway]
+    files: object
 
 
 class _PrincipalScopedAdapter:
@@ -198,6 +199,10 @@ class Container:
         return self._get("manual", self._extension_services.manual_gateway_factory)
 
     @property
+    def files(self):
+        return self._extension_services.files
+
+    @property
     def worker_coordinator(self):
         """Private infrastructure seam; HTTP callers authorize before using it."""
         _ = self._extension_services
@@ -254,6 +259,7 @@ class Container:
                 logging.getLogger(__name__).warning(
                     "Protected browser shutdown unavailable; run coordinator is not configured."
                 )
+            self.files.shutdown()
             return
         launcher = self.__instances.get("bl")
         if launcher is not None:
@@ -298,7 +304,8 @@ class Container:
             UserDAO(database), SessionDAO(database), assignments, profile_exists
         )
         ledger = CapacityLedger(database)
-        if self.__run_coordinator is None:
+        built_runtime = self.__run_coordinator is None
+        if built_runtime:
             from foxprofile_ext.runtime_factory import build_run_coordinator
 
             self.__run_coordinator = build_run_coordinator(
@@ -332,4 +339,24 @@ class Container:
                 database, catalog, auth_service, protected_application, self.__run_coordinator
             )
 
-        return _ExtensionServices(auth_service, protected_application, manual_gateway_factory)
+        from foxprofile_ext.files.service import ProfileFiles
+
+        files = ProfileFiles(
+            protected_application, self.__run_coordinator, manager.data_dir, database
+        )
+        if built_runtime:
+            # Initial runtime recovery retained runs with old Files owners. Stage
+            # recovery has now proved those owners dead; reconcile only local
+            # trees so a current Worker connection is never reset by this pass.
+            runtime = self.__run_coordinator.runtime
+            for run in ledger.active_runs():
+                if (
+                    run.worker_id is None
+                    and run.host_id == runtime.host_id
+                    and run.process is not None
+                    and ledger.release_after_exit(run.ref, run.process, runtime._probe_run)
+                ):
+                    runtime._forget_terminal_run(run.ref)
+        return _ExtensionServices(
+            auth_service, protected_application, manual_gateway_factory, files
+        )

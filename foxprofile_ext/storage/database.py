@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-_SCHEMA_VERSION = 7
+_SCHEMA_VERSION = 8
 
 
 class ExtensionDatabase:
@@ -146,6 +146,12 @@ class ExtensionDatabase:
                     "profile_id TEXT NOT NULL)"
                 )
                 connection.execute("PRAGMA user_version = 7")
+                version = 7
+            if version < 8:
+                connection.execute(
+                    "ALTER TABLE profile_file_transfers ADD COLUMN owner_host_id TEXT"
+                )
+                connection.execute("PRAGMA user_version = 8")
             connection.commit()
         except BaseException:
             if connection.in_transaction:

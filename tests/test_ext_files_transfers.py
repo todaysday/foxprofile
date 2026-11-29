@@ -2,6 +2,7 @@
 
 import errno
 import os
+import threading
 import time
 from types import SimpleNamespace
 
@@ -14,6 +15,8 @@ from foxprofile_ext.files.transfers import (
     files_quiescent,
     wait_for_file_quiescence,
 )
+from foxprofile_ext.runtime.coordinator import RuntimeCoordinator
+from foxprofile_ext.runtime.registry import current_host_id
 from foxprofile_ext.storage import CapacityLedger, ExtensionDatabase
 from foxprofile_ext.storage.capacity import ProcessLiveness
 
@@ -80,28 +83,30 @@ def test_reserved_stage_remains_charged_until_http_pin_closes(manager):
     operation.pin()
     operation.close()
     assert not operation.closed.is_set()
-    assert (manager.directory / operation.stage_name).exists()
+    assert not operation.stage.closed
+    assert os.fstat(operation.stage.fileno()).st_size == 10
     assert_error("staging_budget", lambda: begin(manager, "other", "other", size=1))
     operation.unpin()
     assert operation.closed.is_set()
-    assert not (manager.directory / operation.stage_name).exists()
+    assert operation.stage.closed
     replacement = begin(manager, "other", "other", size=10)
     replacement.close()
 
 
-def test_failed_unlink_retains_budget_and_occupied_run(manager, monkeypatch):
+def test_failed_owned_handle_cleanup_retains_budget_and_occupied_run(manager):
     operation = begin(manager)
-    unlink = os.unlink
+    retry = []
 
     def fail(*args, **kwargs):
-        raise OSError(errno.EIO, "synthetic unlink failure")
+        if not retry:
+            raise OSError(errno.EIO, "synthetic close failure")
 
-    monkeypatch.setattr(os, "unlink", fail)
+    operation.own(fail)
     with pytest.raises(OSError):
         operation.close()
     assert not files_quiescent(manager.database, operation.owner)
     assert not operation.closed.is_set()
-    monkeypatch.setattr(os, "unlink", unlink)
+    retry.append(True)
     operation.close()
     assert files_quiescent(manager.database, operation.owner)
 
@@ -167,3 +172,68 @@ def test_download_cap_checked_before_source_admission(manager):
     )
     assert error.status == 413
     assert not manager._operations
+
+
+def test_stop_starts_browser_while_files_drain_without_database_lock(manager):
+    ledger = CapacityLedger(manager.database)
+    run = ledger.reserve(("alpha",), "local-host").runs[0]
+    identity = ProcessIdentity(12345, 999)
+    assert ledger.claim(run.ref, "local-host", identity)
+    assert ledger.mark_running(run.ref)
+    run = ledger.get(run.ref)
+    started = threading.Event()
+    events = []
+
+    def stop(profile_id, run_id, timeout):
+        assert (profile_id, run_id) == (run.ref.profile_id, run.ref.run_id)
+        events.append("browser-stop")
+        started.set()
+        return False
+
+    def drain(current):
+        assert started.wait(2)
+        with manager.database.transaction() as db:
+            db.execute("UPDATE capacity_recovery SET blocked = 0")
+        events.append("file-drain")
+        return False
+
+    coordinator = SimpleNamespace(
+        files=SimpleNamespace(cancel_run=lambda _: events.append("cancel"), drain=drain),
+        runtime=SimpleNamespace(request_stop=stop),
+    )
+    assert RuntimeCoordinator._stop_local(coordinator, run, 0.1) is False
+    assert events == ["cancel", "browser-stop", "file-drain"]
+
+
+def test_shutdown_retains_directory_until_owned_pin_closes(manager):
+    operation = begin(manager)
+    operation.pin()
+    operation.close()
+    manager.shutdown()
+    assert manager._directory_fd is not None
+    operation.unpin()
+    assert manager._directory_fd is None
+    manager.shutdown()
+
+
+def test_recovery_requires_dead_master_and_remote_quiescence_proof(manager):
+    local = FilesOwner("local-profile", "local-run")
+    remote = FilesOwner("remote-profile", "remote-run", "worker", "boot", 1)
+    unknown = FilesOwner("unknown-profile", "unknown-run")
+    with manager.database.transaction() as db:
+        for number, owner, host in (
+            (1, local, current_host_id()),
+            (2, remote, current_host_id()),
+            (3, unknown, "unknown-host"),
+        ):
+            db.execute(
+                "INSERT INTO profile_file_transfers VALUES (?, ?, ?, ?, 'upload', 10, ?, 1, NULL, ?)",
+                (f"{number:032x}", owner.profile_id, owner.run_id, owner.run_scope, 2**30, host),
+            )
+    manager.recover_dead()
+    assert files_quiescent(manager.database, local)
+    assert not files_quiescent(manager.database, remote)
+    assert not files_quiescent(manager.database, unknown)
+    manager.recover_dead(remote, worker_quiescent=True)
+    assert files_quiescent(manager.database, remote)
+    assert not files_quiescent(manager.database, unknown)

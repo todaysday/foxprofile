@@ -1,9 +1,10 @@
 """Exercise real Master WebSocket frames, correlation and admin boundaries."""
 
+import asyncio
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
-from threading import Event
+from threading import Event, Lock
 from types import SimpleNamespace
 
 import pytest
@@ -14,8 +15,12 @@ from starlette.websockets import WebSocketDisconnect
 from foxprofile_ext.application import ProtectedApplication
 from foxprofile_ext.dto import BrowserRunRefDTO, PrincipalDTO, PrincipalKind, Role
 from foxprofile_ext.errors import DomainError, ErrorCode
+from foxprofile_ext.files.contracts import FilesError, FilesOwner
+from foxprofile_ext.files.transfers import TransferManager
+from foxprofile_ext.storage.capacity import RunStatus
 from foxprofile_ext.storage.database import ExtensionDatabase
 from foxprofile_ext.workers.channel import MasterWorkerHub
+from foxprofile_ext.workers.coordinator import DistributedCoordinator
 from foxprofile_ext.workers.http import router
 from foxprofile_ext.workers.metrics import NodeMetrics
 from foxprofile_ext.workers.registry import WorkerRegistry
@@ -48,15 +53,18 @@ def channel_api(tmp_path):
     actor = PrincipalDTO("admin", PrincipalKind.PERSONAL, Role.ADMIN, "session")
     app.dependency_overrides[get_request_principal] = lambda: actor
     with TestClient(app, base_url=ORIGIN) as client:
-        yield SimpleNamespace(
-            client=client,
-            registry=registry,
-            token=token,
-            hub=hub,
-            app=app,
-            coordinator=coordinator,
-            dropped=dropped,
-        )
+        try:
+            yield SimpleNamespace(
+                client=client,
+                registry=registry,
+                token=token,
+                hub=hub,
+                app=app,
+                coordinator=coordinator,
+                dropped=dropped,
+            )
+        finally:
+            hub.shutdown()
 
 
 def connect(api, *, token=None):
@@ -359,3 +367,264 @@ def test_worker_inventory_is_personal_admin_only(channel_api):
     assert response.status_code == 200
     assert response.json()["workers"][0]["worker_id"] == "worker-a"
     assert "credential" not in response.text and api.token not in response.text
+
+
+def _stop_proof(run, run_id=None):
+    return {
+        "profile_id": run.ref.profile_id,
+        "run_id": run_id or run.ref.run_id,
+        "worker_id": run.worker_id,
+        "worker_boot_id": run.worker_boot_id,
+        "connection_generation": run.connection_generation,
+        "terminated": True,
+        "process_tree_dead": True,
+        "files_quiescent": True,
+        "reason": "loss",
+    }
+
+
+def _envelope(run):
+    return {
+        "worker_id": run.worker_id,
+        "boot_id": run.worker_boot_id,
+        "connection_generation": run.connection_generation,
+    }
+
+
+def _heartbeat(socket, run, proofs=()):
+    socket.send_json(
+        {
+            "type": "heartbeat",
+            **_envelope(run),
+            "metrics": asdict(NodeMetrics(8 * 1024**3, None, 8 * 1024**3, ("camoufox",))),
+            "active_runs": [],
+            "stopped_runs": list(proofs),
+        }
+    )
+    assert socket.receive_json()["type"] == "heartbeat_ack"
+
+
+def _wait_events(predicate):
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        if predicate():
+            return
+        time.sleep(0.01)
+    assert predicate(), "Event reconciliation did not reach the expected state"
+
+
+@pytest.mark.parametrize("source", ["stopped", "heartbeat"])
+def test_stop_proof_drain_receives_files_cancel_ack_on_same_connection(
+    channel_api, tmp_path, source
+):
+    api = channel_api
+    manager = TransferManager(api.registry.database, tmp_path / "files")
+    accepted, outcomes = Event(), []
+    with connect(api) as socket, ThreadPoolExecutor() as pool:
+        run = ready(socket)
+        owner = FilesOwner.from_run(run)
+        operation = manager.begin(owner, "download", 3, lambda: None)
+        coordinator = SimpleNamespace(
+            files=SimpleNamespace(
+                remote=True,
+                cancel_run=lambda _: manager.cancel_run(owner),
+                prove_worker_quiescent=lambda _: None,
+                drain=lambda _: manager.drain(owner, timeout=1),
+            ),
+            ledger=SimpleNamespace(get=lambda _: SimpleNamespace(status=RunStatus.CLOSED)),
+            _uncertain=lambda _: outcomes.append("uncertain"),
+        )
+
+        def reconcile(connection, message):
+            try:
+                DistributedCoordinator.accept_stop_proof(
+                    coordinator, run, message["proof"], connection
+                )
+                outcomes.append("accepted")
+            except DomainError as error:
+                outcomes.append(error.code.value)
+            finally:
+                accepted.set()
+
+        def transfer():
+            try:
+                with pytest.raises(FilesError):
+                    api.hub.command(run, "files_download", timeout=4, cancel=operation.cancel)
+                reply = api.hub.command(run, "files_cancel", timeout=2)
+                assert reply == {"quiescent": True}
+            finally:
+                operation.close()
+
+        api.hub.on_event = reconcile
+        try:
+            pending = pool.submit(transfer)
+            assert socket.receive_json()["operation"] == "files_download"
+            proof = _stop_proof(run)
+            if source == "heartbeat":
+                _heartbeat(socket, run, [proof])
+            else:
+                socket.send_json({"type": "stopped", **_envelope(run), "proof": proof})
+            command = socket.receive_json()
+            assert command["operation"] == "files_cancel"
+            _heartbeat(socket, run)
+            assert not accepted.is_set(), "Proof reconciliation timed out before reading the ACK"
+            socket.send_json(
+                {**command, "type": "result", "ok": True, "result": {"quiescent": True}}
+            )
+            pending.result(3)
+            assert accepted.wait(2)
+            assert outcomes == ["accepted"]
+            assert operation.closed.is_set() and manager.drain(owner, timeout=0)
+        finally:
+            operation.cancel.set()
+            operation.close()
+            manager.shutdown()
+
+
+def test_proof_events_are_bounded_deduplicated_and_leave_commands_responsive(
+    channel_api, monkeypatch
+):
+    import foxprofile_ext.workers.channel as module
+
+    monkeypatch.setattr(module, "MAX_PENDING_EVENTS", 6)
+    api = channel_api
+    started, release, lock, seen = Event(), Event(), Lock(), []
+
+    def reconcile(_connection, message):
+        with lock:
+            seen.append(message["proof"]["run_id"])
+            if len(seen) == module.MAX_EVENT_WORKERS:
+                started.set()
+        assert release.wait(3)
+
+    api.hub.on_event = reconcile
+    with connect(api) as socket, ThreadPoolExecutor() as pool:
+        run = ready(socket)
+        proofs = [_stop_proof(run, f"run-{index}") for index in range(10)]
+        try:
+            _heartbeat(socket, run, [proofs[0]] * 4 + proofs)
+            assert started.wait(1)
+            _heartbeat(socket, run, [proofs[0]] * 4 + proofs)
+            with api.hub._lock:
+                assert len(api.hub._events) == 6
+                assert api.hub._event_bytes <= module.MAX_MESSAGE_BYTES
+            assert len(seen) == module.MAX_EVENT_WORKERS
+            pending = pool.submit(api.hub.command, run, "files_metadata", timeout=1)
+            command = socket.receive_json()
+            socket.send_json({**command, "type": "result", "ok": True, "result": {"size": 1}})
+            assert pending.result(2) == {"size": 1}
+        finally:
+            release.set()
+        _wait_events(lambda: not api.hub._events)
+        assert sorted(seen) == [f"run-{index}" for index in range(6)]
+        # The next inventory can retry work omitted at the bounded queue limit.
+        _heartbeat(socket, run, proofs[6:])
+        _wait_events(lambda: len(seen) == 10 and not api.hub._events)
+        assert api.hub._event_bytes == 0
+
+
+@pytest.mark.parametrize("invalidation", ["revoke", "register"])
+def test_queued_proof_rechecks_durable_connection_before_callback(channel_api, invalidation):
+    import foxprofile_ext.workers.channel as module
+
+    api = channel_api
+    started, release, lock, seen = Event(), Event(), Lock(), []
+
+    def reconcile(_connection, message):
+        with lock:
+            seen.append(message["proof"]["run_id"])
+            if len(seen) == module.MAX_EVENT_WORKERS:
+                started.set()
+        assert release.wait(3)
+
+    api.hub.on_event = reconcile
+    with connect(api) as socket:
+        run = ready(socket)
+        try:
+            _heartbeat(
+                socket,
+                run,
+                [_stop_proof(run, f"run-{i}") for i in range(module.MAX_EVENT_WORKERS + 1)],
+            )
+            assert started.wait(1)
+            if invalidation == "register":
+                api.registry.register("worker-a", api.token, "boot-a", DIGEST, True)
+            else:
+                api.registry.revoke("worker-a")
+        finally:
+            release.set()
+        _wait_events(lambda: not api.hub._events)
+        assert len(seen) == module.MAX_EVENT_WORKERS
+        assert f"run-{module.MAX_EVENT_WORKERS}" not in seen
+
+
+def test_disconnect_joins_running_reconciliations_and_cancels_queued_callbacks(channel_api):
+    import foxprofile_ext.workers.channel as module
+
+    api = channel_api
+    started, disconnected, release, lock, seen = Event(), Event(), Event(), Lock(), []
+    original_disconnect = api.hub.on_disconnect
+
+    def reconcile(_connection, message):
+        with lock:
+            seen.append(message["proof"]["run_id"])
+            if len(seen) == module.MAX_EVENT_WORKERS:
+                started.set()
+        assert release.wait(3)
+
+    def on_disconnect(connection):
+        original_disconnect(connection)
+        disconnected.set()
+
+    api.hub.on_event = reconcile
+    api.hub.on_disconnect = on_disconnect
+    with connect(api) as socket, ThreadPoolExecutor() as pool:
+        run = ready(socket)
+        connection = api.hub.connection_for(run)
+        try:
+            pending = pool.submit(api.hub.command, run, "files_metadata", timeout=4)
+            socket.receive_json()
+            _heartbeat(
+                socket,
+                run,
+                [_stop_proof(run, f"run-{i}") for i in range(module.MAX_EVENT_WORKERS + 1)],
+            )
+            assert started.wait(1)
+            first = asyncio.run_coroutine_threadsafe(api.hub._drop(connection), connection.loop)
+            assert disconnected.wait(1)
+            with pytest.raises(DomainError):
+                pending.result(1)
+            assert not first.done()
+            first.cancel()
+            second = asyncio.run_coroutine_threadsafe(api.hub._drop(connection), connection.loop)
+            barrier = Event()
+            connection.loop.call_soon_threadsafe(barrier.set)
+            assert barrier.wait(1)
+            assert not second.done() and not connection.drop_task.done()
+        finally:
+            release.set()
+        second.result(2)
+        assert connection.drop_task.done()
+        assert len(seen) == module.MAX_EVENT_WORKERS
+        assert not api.hub._events and api.hub._event_bytes == 0
+        with pytest.raises(WebSocketDisconnect):
+            socket.receive_json()
+
+
+def test_reconciliation_exception_is_observed_and_releases_exact_run_slot(channel_api, caplog):
+    api = channel_api
+    completed = Event()
+
+    def failing(_connection, _message):
+        raise RuntimeError("private-path-must-not-be-logged")
+
+    api.hub.on_event = failing
+    with connect(api) as socket:
+        run = ready(socket)
+        _heartbeat(socket, run, [_stop_proof(run)])
+        _wait_events(lambda: "Worker event reconciliation failed (RuntimeError)" in caplog.text)
+        assert "private-path-must-not-be-logged" not in caplog.text
+        assert not api.hub._events
+        api.hub.on_event = lambda *_: completed.set()
+        _heartbeat(socket, run, [_stop_proof(run)])
+        assert completed.wait(1)

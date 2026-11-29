@@ -456,9 +456,7 @@ class DistributedCoordinator(RuntimeCoordinator):
         if self.files is not None:
             self.files.cancel_run(run)
             if proof.get("files_quiescent") is True and self.files.remote is not None:
-                from ..files.contracts import FilesOwner
-
-                self.files.remote.prove_quiescent(FilesOwner.from_run(run))
+                self.files.prove_worker_quiescent(run)
             if not self.files.drain(run):
                 self._uncertain(run)
                 raise DomainError(ErrorCode.RUN_UNCERTAIN)
@@ -655,10 +653,8 @@ class DistributedCoordinator(RuntimeCoordinator):
                 )
                 self._record_cleanup_proof(db, run)
             if self.files is not None:
-                from ..files.contracts import FilesOwner
-
                 self.files.cancel_run(run)
-                self.files.remote.prove_quiescent(FilesOwner.from_run(run))
+                self.files.prove_worker_quiescent(run)
                 if not self.files.drain(run):
                     return False
             self._uncertain(run)

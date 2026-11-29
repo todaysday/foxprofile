@@ -110,7 +110,7 @@ def test_register_records_real_baseline_and_finite_covering_contracts():
     register = load_register()
     assert register["upstream"]["commit"] == "530b993ff3a7d211aaa0904fba0817b77c75d4c9"
     assert register["candidate"]["status"] in {"uncommitted-draft", "locked"}
-    assert register["schema"]["version"] == 6
+    assert register["schema"]["version"] == 8
     assert register["hooks"] and register["launch_calls"] and register["service_methods"]
     for hook in register["hooks"]:
         assert hook["purpose"] and hook["contract"] and hook["signature"]

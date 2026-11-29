@@ -81,13 +81,18 @@ def create_app(container: Container, self_url: str | None = None) -> FastAPI:
         app.add_middleware(LocalOnlyGuard)
 
     if ext_enabled:
+        from foxprofile_ext.files.worker_http import router as worker_files_router
         from foxprofile_ext.manual.http import router as manual_router
         from foxprofile_ext.workers.http import router as worker_router
+
+        from .routes.ext_files import router as files_router
 
         protected = [Depends(get_request_principal), Depends(require_cookie_csrf)]
         app.include_router(ext_auth_router, prefix=API_PREFIX)
         app.include_router(ext_browser_router, prefix=API_PREFIX)
         app.include_router(ext_transfer_router, prefix=API_PREFIX)
+        app.include_router(files_router, prefix=API_PREFIX)
+        app.include_router(worker_files_router, prefix=API_PREFIX)
         app.include_router(manual_router, prefix=API_PREFIX)
         app.include_router(worker_router, prefix=API_PREFIX)
     else:

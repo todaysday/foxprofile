@@ -123,6 +123,13 @@ class WorkerExecutionDatabase:
                 "CREATE TABLE IF NOT EXISTS profile_file_run_barriers (run_id TEXT PRIMARY KEY, "
                 "profile_id TEXT NOT NULL)"
             )
+            file_columns = {
+                row[1] for row in connection.execute("PRAGMA table_info(profile_file_transfers)")
+            }
+            if "owner_host_id" not in file_columns:
+                connection.execute(
+                    "ALTER TABLE profile_file_transfers ADD COLUMN owner_host_id TEXT"
+                )
             connection.execute(
                 "CREATE VIEW browser_run_placements AS "
                 "SELECT run_id, NULL AS worker_id, NULL AS worker_boot_id, "

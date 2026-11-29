@@ -285,6 +285,47 @@ def test_chrome_snapshot_and_return_keep_numbered_leveldb_logs(tmp_path):
 
 
 @pytest.mark.parametrize("engine", ["camoufox", "chrome"])
+def test_files_listing_filter_preserves_native_partials_in_snapshot_return(tmp_path, engine):
+    from foxprofile_ext.files.storage import Downloads
+
+    cluster = _remote_fixture(tmp_path, engine=engine)
+    expected = {
+        "complete.bin": b"complete user file",
+        "firefox.bin": b"native companion",
+        "firefox.bin.part": b"unfinished firefox bytes",
+        "chromium.bin.crdownload": b"unfinished chromium bytes",
+    }
+    with Downloads(cluster.profile_dir, "initial-scope") as directory:
+        for name, content in expected.items():
+            (cluster.profile_dir / "Downloads" / name).write_bytes(content)
+        assert [item["name"] for item in directory.list_items()] == ["complete.bin"]
+    snapshot = cluster.store.capture(cluster.profile, cluster.run)
+    worker_data = tmp_path / "worker"
+    unpack_browser_data(
+        snapshot.path, worker_data, snapshot.archive_digest, engine, snapshot.identity_digest
+    )
+    expected["worker-result.bin"] = b"completed on Worker"
+    (worker_data / "Downloads/worker-result.bin").write_bytes(expected["worker-result.bin"])
+    returned = tmp_path / "return.zip"
+    packed = pack_browser_data(worker_data, engine, returned)
+    receipt = cluster.store.commit(
+        cluster.profile,
+        _advance_to_syncing(cluster),
+        returned,
+        snapshot.base_revision,
+        packed.archive_digest,
+    )
+    assert receipt.revision == snapshot.base_revision + 1
+    for name, content in expected.items():
+        assert (cluster.profile_dir / "Downloads" / name).read_bytes() == content
+    with Downloads(cluster.profile_dir, "reopened-scope") as directory:
+        assert [item["name"] for item in directory.list_items()] == [
+            "complete.bin",
+            "worker-result.bin",
+        ]
+
+
+@pytest.mark.parametrize("engine", ["camoufox", "chrome"])
 def test_identity_initialization_preserves_existing_engine_identity(tmp_path, monkeypatch, engine):
     cluster = _remote_fixture(tmp_path, engine=engine)
     identity_path = cluster.profile_dir / (

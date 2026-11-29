@@ -5,13 +5,17 @@ from __future__ import annotations
 import contextlib
 import errno
 import os
+import re
+import stat
 import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
 from uuid import uuid4
 
-from ..runtime.registry import process_identity
+from ..dto import ProcessIdentity
+from ..runtime.registry import current_host_id, probe_process, process_identity
+from ..storage.capacity import ProcessLiveness
 from .contracts import (
     MAX_DOWNLOAD_BYTES,
     MAX_MASTER_STAGING_BYTES,
@@ -65,7 +69,7 @@ def wait_for_file_quiescence(database, ref, timeout=STOP_DRAIN_SECONDS) -> bool:
 
 
 class TransferOperation:
-    def __init__(self, manager, owner, kind, expected_size, authorize, staged, operation_id):
+    def __init__(self, manager, owner, kind, expected_size, authorize, operation_id, cancel):
         self.manager = manager
         self.owner = owner
         self.kind = kind
@@ -73,10 +77,10 @@ class TransferOperation:
         self.digest = None
         self.authorize = authorize
         self.deadline = time.monotonic() + manager.total_timeout
-        self.cancel = threading.Event()
+        self.cancel = cancel if cancel is not None else threading.Event()
         self.operation_id = operation_id
         self.stage = None
-        self.stage_name = operation_id if staged else None
+        self.stage_name = None
         self._refs = 1
         self._closing = False
         self._cleaning = False
@@ -141,6 +145,7 @@ class TransferOperation:
             with self.manager._condition:
                 self.manager._operations.pop(self.operation_id, None)
                 self.closed.set()
+                self.manager._close_directory_if_idle()
                 self.manager._condition.notify_all()
         finally:
             with self.manager._condition:
@@ -164,12 +169,15 @@ class TransferManager:
         self.transfer_limit = transfer_limit
         self._condition = threading.Condition(threading.RLock())
         self._operations = {}
+        self._closed = False
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         self._directory_fd = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         os.fchmod(self._directory_fd, 0o700)
         self._identity = process_identity(os.getpid())
+        self._host_id = current_host_id()
+        self.recover_dead()
 
-    def begin(self, owner, kind, expected_size, authorize, *, staged=True):
+    def begin(self, owner, kind, expected_size, authorize, *, staged=True, cancel=None):
         if kind not in {"action", "upload", "download"}:
             raise ValueError("Unknown Files operation")
         cap = MAX_UPLOAD_BYTES if kind == "upload" else MAX_DOWNLOAD_BYTES
@@ -183,9 +191,11 @@ class TransferManager:
         authorize()
         operation_id = uuid4().hex
         operation = TransferOperation(
-            self, owner, kind, expected_size, authorize, staged, operation_id
+            self, owner, kind, expected_size, authorize, operation_id, cancel
         )
         with self._condition:
+            if self._closed:
+                raise FilesError(409, "stale_run")
             with self.database.transaction() as db:
                 if db.execute(
                     "SELECT 1 FROM profile_file_run_barriers WHERE run_id = ?", (owner.run_id,)
@@ -213,7 +223,7 @@ class TransferManager:
                 if reserved and free.f_bavail * free.f_frsize < reserved + occupied:
                     raise FilesError(507, "insufficient_storage")
                 db.execute(
-                    "INSERT INTO profile_file_transfers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO profile_file_transfers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         operation_id,
                         owner.profile_id,
@@ -224,6 +234,7 @@ class TransferManager:
                         self._identity.pid,
                         self._identity.start_ticks,
                         operation.stage_name,
+                        self._host_id,
                     ),
                 )
             self._operations[operation_id] = operation
@@ -231,8 +242,8 @@ class TransferManager:
             operation.check()
             if staged:
                 fd = os.open(
-                    operation_id,
-                    os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_NOFOLLOW,
+                    ".",
+                    os.O_TMPFILE | os.O_RDWR | os.O_CLOEXEC,
                     0o600,
                     dir_fd=self._directory_fd,
                 )
@@ -250,12 +261,66 @@ class TransferManager:
                     operation.cancel.set()
             self._condition.notify_all()
 
+    def recover_dead(self, owner=None, *, worker_quiescent=False):
+        """Reclaim anonymous stages only after exact Master and remote-owner proofs."""
+        with self.database.read() as db:
+            rows = tuple(
+                db.execute(
+                    "SELECT f.*, p.worker_id FROM profile_file_transfers f "
+                    "LEFT JOIN browser_run_placements p ON p.run_id = f.run_id"
+                )
+            )
+        for row in rows:
+            if owner is not None and row["run_scope"] != owner.run_scope:
+                continue
+            if row["worker_id"] is not None and not worker_quiescent:
+                continue
+            if (
+                not worker_quiescent
+                and row["run_scope"] != FilesOwner(row["profile_id"], row["run_id"]).run_scope
+            ):
+                continue
+            if (
+                not row["owner_host_id"]
+                or probe_process(
+                    row["owner_host_id"],
+                    ProcessIdentity(row["owner_pid"], row["owner_start_ticks"]),
+                )
+                is not ProcessLiveness.DEAD
+            ):
+                continue
+            name = row["stage_name"]
+            if name is not None:
+                # Named stages from an interrupted earlier admission remain charged
+                # until their exact generated entry has also been removed safely.
+                if not re.fullmatch(r"[a-f0-9]{32}", name):
+                    continue
+                try:
+                    info = os.stat(name, dir_fd=self._directory_fd, follow_symlinks=False)
+                    if not stat.S_ISREG(info.st_mode):
+                        continue
+                    os.unlink(name, dir_fd=self._directory_fd)
+                except FileNotFoundError:
+                    pass
+                except OSError:
+                    continue
+            with self.database.transaction() as db:
+                db.execute(
+                    "DELETE FROM profile_file_transfers WHERE operation_id = ?",
+                    (row["operation_id"],),
+                )
+
     def drain(self, owner, timeout=STOP_DRAIN_SECONDS):
         return wait_for_file_quiescence(self.database, owner, timeout)
 
     def shutdown(self):
         with self._condition:
+            self._closed = True
             for operation in self._operations.values():
                 operation.cancel.set()
-            if not self._operations:
-                os.close(self._directory_fd)
+            self._close_directory_if_idle()
+
+    def _close_directory_if_idle(self):
+        if self._closed and not self._operations and self._directory_fd is not None:
+            os.close(self._directory_fd)
+            self._directory_fd = None

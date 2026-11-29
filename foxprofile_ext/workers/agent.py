@@ -33,6 +33,7 @@ from src.utils.validation import validate_locale, validate_proxy_format, validat
 
 from ..dto import BrowserRunRefDTO, ProcessIdentity
 from ..errors import DomainError, ErrorCode
+from ..files.contracts import STOP_DRAIN_SECONDS, FilesError
 from ..manual.backend import PrivateVNCBackend
 from ..manual.contracts import BackendSession
 from ..runtime.confinement import ConfinementPurpose, ConfinementSpec
@@ -66,6 +67,13 @@ _OPERATIONS = frozenset(
         "manual_release",
         "manual_close",
         "manual_probe",
+        "files_list",
+        "files_metadata",
+        "files_delete",
+        "files_upload",
+        "files_download",
+        "files_commit",
+        "files_cancel",
     }
 )
 
@@ -135,12 +143,14 @@ async def _reject_redirect(_session, _context, _params) -> None:
     raise ConnectionError("Worker transport redirects are disabled")
 
 
-async def _join_on_cancel(operation):
+async def _join_on_cancel(operation, *, on_cancel=None):
     """Cancellation cannot release a file or run lock while its owner is still working."""
     task = asyncio.create_task(operation)
     try:
         return await asyncio.shield(task)
     except asyncio.CancelledError:
+        if on_cancel is not None:
+            on_cancel()
         joined = asyncio.gather(task, return_exceptions=True)
         while not joined.done():
             with contextlib.suppress(asyncio.CancelledError):
@@ -437,6 +447,9 @@ class WorkerAgent:
         self._shutdown = asyncio.Event()
         self._archive_limit = MAX_ARCHIVE_BYTES
         self._http_timeout = 120.0
+        from .files import WorkerFiles
+
+        self.files = WorkerFiles(self)
 
     @property
     def connect_url(self) -> str:
@@ -484,6 +497,7 @@ class WorkerAgent:
                     await asyncio.sleep(delay)
                     delay = min(30.0, delay * 2)
         finally:
+            self.files.cancel_all()
             active_before_shutdown = ()
             with contextlib.suppress(Exception):
                 active_before_shutdown = self.runtime.ledger.active_runs()
@@ -510,6 +524,7 @@ class WorkerAgent:
                         await asyncio.to_thread(self.watchdog.close, 65)
 
     async def stop(self) -> None:
+        self.files.cancel_all()
         self._shutdown.set()
 
     async def _connect_once(self) -> None:
@@ -571,7 +586,9 @@ class WorkerAgent:
     async def _retire_previous_runs(self) -> None:
         # No assignment predates its own transport. Leave the old watchdog
         # deadline armed until every prior tree has verified death.
+        self.files.cancel_all()
         for ref in self.database.runs_to_reconcile():
+            self.files.cancel_run(ref)
             context = self.database.run_context(ref.run_id)
             if not await self._close_manual_for_run(ref, 2.0):
                 raise ConnectionError("Previous Worker helpers have not stopped")
@@ -585,6 +602,8 @@ class WorkerAgent:
                 # No archive proof or terminal cleanup on a replacement channel.
                 if not await asyncio.to_thread(self.runtime.tree_is_dead, ref):
                     raise ConnectionError("Previous Worker tree death is unconfirmed")
+                if not await self.files.drain(ref):
+                    raise ConnectionError("Previous Worker file handles have not closed")
                 continue
             await self._finalize_stopped(ref, reason="loss", event=False)
         if self.database.active_runs():
@@ -655,6 +674,7 @@ class WorkerAgent:
                 self._commands[command_id] = task
                 task.add_done_callback(lambda _task, key=command_id: self._commands.pop(key, None))
         finally:
+            self.files.cancel_all()
             self.connection_generation = None
             heartbeat.cancel()
             event_sender.cancel()
@@ -701,13 +721,21 @@ class WorkerAgent:
                 message,
                 generation,
                 ok=False,
-                error_code=_redacted_error_code(error),
+                error_code=error.code
+                if isinstance(error, FilesError)
+                else _redacted_error_code(error),
+                error_status=error.status if isinstance(error, FilesError) else None,
             )
         encoded = json.dumps(response, separators=(",", ":"), ensure_ascii=False)
         if len(encoded.encode()) > MAX_MESSAGE_BYTES:
-            response = self._result_message(
-                message, generation, ok=False, error_code=ErrorCode.VALIDATION_ERROR.value
-            )
+            if message["operation"].startswith("files_"):
+                response = self._result_message(
+                    message, generation, ok=False, error_code="folder_too_large", error_status=413
+                )
+            else:
+                response = self._result_message(
+                    message, generation, ok=False, error_code=ErrorCode.VALIDATION_ERROR.value
+                )
         self._cache_result(message["command_id"], signature, response)
         if self.connection_generation == generation:
             with contextlib.suppress(ConnectionError, OSError, RuntimeError):
@@ -748,6 +776,8 @@ class WorkerAgent:
             return await self._manual_activate_command(ref, payload)
         if operation.startswith("manual_"):
             return await self._manual_command(operation, ref, payload)
+        if operation.startswith("files_"):
+            return await self.files.command(operation, ref, payload, generation)
         raise DomainError(ErrorCode.VALIDATION_ERROR)
 
     async def _start_command(
@@ -955,6 +985,7 @@ class WorkerAgent:
                 await _file_io(discard_destination)
 
     async def _stop_command(self, ref: BrowserRunRefDTO, payload: dict[str, Any]) -> dict[str, Any]:
+        self.files.cancel_run(ref)
         lock = self._run_locks.setdefault(ref.run_id, asyncio.Lock())
         async with lock:
             return await self._stop_command_serialized(ref, payload)
@@ -974,19 +1005,37 @@ class WorkerAgent:
             raise DomainError(ErrorCode.STALE_RUN)
         proof = self._proof_for_run(ref.run_id)
         if proof is None:
-            if not await self._close_manual_for_run(ref, float(timeout)):
-                raise DomainError(ErrorCode.RUN_UNCERTAIN)
             clean = context.get("clean_stopped") is True
+
+            async def stop_resources():
+                async def stop_browser():
+                    return (
+                        True
+                        if clean
+                        else await asyncio.to_thread(self.runtime.stop, ref, float(timeout))
+                    )
+
+                return await asyncio.gather(
+                    stop_browser(),
+                    self.files.drain(ref, STOP_DRAIN_SECONDS),
+                    self._close_manual_for_run(ref, float(timeout)),
+                )
+
+            # Browser termination starts alongside the bounded Files drain; no
+            # database lock is held while either resource owner is joining.
+            stopped, files_closed, manual_closed = await _join_on_cancel(stop_resources())
+            if not (stopped and files_closed and manual_closed):
+                raise DomainError(ErrorCode.RUN_UNCERTAIN)
             if not clean:
-                stopped = await asyncio.to_thread(self.runtime.stop, ref, float(timeout))
-                if not stopped:
-                    raise DomainError(ErrorCode.RUN_UNCERTAIN)
                 clean = await asyncio.to_thread(self.runtime.clean_exit, ref, min(2.0, timeout))
                 if clean is None:
                     raise DomainError(ErrorCode.RUN_UNCERTAIN)
             proof = await self._finalize_stopped(
                 ref, reason="clean" if clean else "loss", event=False
             )
+        elif not await self.files.drain(ref, STOP_DRAIN_SECONDS):
+            raise DomainError(ErrorCode.RUN_UNCERTAIN)
+        proof = self._proof_for_run(ref.run_id) or proof
         if proof.get("reason") == "clean" and not _valid_digest(proof.get("archive_digest")):
             raise DomainError(ErrorCode.SYNC_FAILED)
         return {"stopped": True, "proof": proof}
@@ -994,6 +1043,8 @@ class WorkerAgent:
     async def _finalize_stopped(
         self, ref: BrowserRunRefDTO, *, reason: str, event: bool
     ) -> dict[str, Any]:
+        if not await self.files.drain(ref, STOP_DRAIN_SECONDS):
+            raise DomainError(ErrorCode.RUN_UNCERTAIN)
         lock = self._finalize_locks.setdefault(ref.run_id, asyncio.Lock())
         async with lock:
             # An explicit stop and BrowserLauncher callback can arrive at the
@@ -1043,6 +1094,7 @@ class WorkerAgent:
                 "manual_helpers_stopped": manual_ok,
                 "reason": reason,
             }
+        proof["files_quiescent"] = True
         if reason == "clean":
             # Record tree and helper death before any fallible archive work. A
             # retry packages this stopped copy without repeating process control.
@@ -1094,6 +1146,8 @@ class WorkerAgent:
         return proof
 
     def _remove_run_data(self, ref: BrowserRunRefDTO, context: dict[str, Any]) -> bool:
+        if not self.files.quiescent(ref):
+            return False
         expected = self.runtime.profile_directory(ref.run_id)
         try:
             candidate = Path(str(context.get("data_dir", expected)))
@@ -1107,10 +1161,15 @@ class WorkerAgent:
     def _proof_for_run(self, run_id: str) -> dict[str, Any] | None:
         for proof in self.database.stopped_proofs():
             if proof.get("run_id") == run_id:
-                return proof
+                ref = BrowserRunRefDTO(proof["profile_id"], run_id)
+                # Watchdog proofs establish browser death independently. Add
+                # Files proof only after this process owns no remaining handles.
+                return {**proof, "files_quiescent": self.files.quiescent(ref)}
         return None
 
     async def _sync_command(self, ref: BrowserRunRefDTO, payload: dict[str, Any]) -> dict[str, Any]:
+        if not await self.files.drain(ref, STOP_DRAIN_SECONDS):
+            raise DomainError(ErrorCode.RUN_UNCERTAIN)
         context = self.database.run_context(ref.run_id)
         proof = self._proof_for_run(ref.run_id)
         if (
@@ -1208,11 +1267,19 @@ class WorkerAgent:
         proof = self._proof_for_run(ref.run_id)
         submitted_proof = payload.get("proof")
         disposition = payload.get("disposition")
+        # Files quiescence is a current agent observation layered over an
+        # immutable watchdog/archive proof; verify its resources separately.
+        same_proof = (
+            isinstance(submitted_proof, dict)
+            and proof is not None
+            and {key: value for key, value in submitted_proof.items() if key != "files_quiescent"}
+            == {key: value for key, value in proof.items() if key != "files_quiescent"}
+        )
         if (
             context is None
             or context.get("profile_id") != ref.profile_id
             or proof is None
-            or submitted_proof != proof
+            or not same_proof
             or disposition != "closed"
             or proof.get("profile_id") != ref.profile_id
             or proof.get("run_id") != ref.run_id
@@ -1230,6 +1297,7 @@ class WorkerAgent:
             run is None
             or run.status not in {RunStatus.CANCELLED, RunStatus.CLOSED}
             or not self.runtime.tree_is_dead(ref)
+            or not self.files.quiescent(ref)
         ):
             raise DomainError(ErrorCode.RUN_UNCERTAIN)
         if not self._remove_run_data(ref, context):
@@ -1244,6 +1312,7 @@ class WorkerAgent:
                 archive.unlink()
         if not self.database.acknowledge_terminal_run(ref.run_id):
             raise DomainError(ErrorCode.STALE_RUN)
+        self.files.forget(ref)
         return {"cleaned": True, "disposition": disposition}
 
     async def _control_command(self, ref: BrowserRunRefDTO, payload: dict[str, Any]):
@@ -1284,6 +1353,7 @@ class WorkerAgent:
         self._emit_event({"type": "event", "event": "running", **asdict(ref)})
 
     def _browser_exited(self, ref: BrowserRunRefDTO, generation: int, clean: bool) -> None:
+        self.files.cancel_run(ref)
         loop = self._loop
         if loop is None or loop.is_closed():
             return
@@ -1351,7 +1421,14 @@ class WorkerAgent:
     def _heartbeat_sample(self) -> dict:
         stopped = ()
         try:
-            stopped = self.database.stopped_proofs(include_acknowledged=False)
+            proofs = self.database.stopped_proofs(include_acknowledged=False)
+            for proof in proofs:
+                self.files.cancel_run(BrowserRunRefDTO(proof["profile_id"], proof["run_id"]))
+            stopped = tuple(
+                {**proof, "files_quiescent": True}
+                for proof in proofs
+                if self.files.quiescent(BrowserRunRefDTO(proof["profile_id"], proof["run_id"]))
+            )
             running_before_sample = {
                 row["run_id"] for row in self.database.active_runs() if row["status"] == "running"
             }
@@ -1397,7 +1474,9 @@ class WorkerAgent:
             self._result_message(request, generation, ok=ok, result=result, error_code=error_code),
         )
 
-    def _result_message(self, request, generation, *, ok, result=None, error_code=None):
+    def _result_message(
+        self, request, generation, *, ok, result=None, error_code=None, error_status=None
+    ):
         response = {
             "type": "result",
             "command_id": request["command_id"],
@@ -1412,6 +1491,8 @@ class WorkerAgent:
             response["result"] = {} if result is None else result
         else:
             response["error_code"] = error_code or ErrorCode.WORKER_UNAVAILABLE.value
+            if error_status is not None:
+                response["error_status"] = error_status
         return response
 
     async def _send_json(self, websocket, message) -> None:

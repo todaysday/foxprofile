@@ -6,69 +6,26 @@
     "scope": "Stable source-audited hook baseline. merged_upstream identifies the incorporated upstream release."
   },
   "candidate": {
-    "commit": "3fc7d3e06be2cff59b229d348fe42920eae39c09",
-    "status": "locked",
-    "note": "Immutable upstream 2.4.1 merge source. Subsequent evidence-only metadata does not change executable or test source. Native deployment acceptance remains open."
+    "commit": null,
+    "status": "uncommitted-draft",
+    "note": "Profile Files implementation under offline verification. Historical upstream evidence below is not current feature acceptance; source checkpoint is recorded in add-profile-file-exchange handoff."
   },
   "schema": {
-    "version": 6,
+    "version": 8,
     "catalog_id": "immutable UUID hex; locally persisted; excluded from portable archives",
-    "sql_snapshot": "deploy/extension/schema-v6.json",
-    "sql_sha256": "a49280990de1987baf143560858523b87329e1742ae5aaf66b7b0f48dd65adaa"
+    "sql_snapshot": "deploy/extension/schema-v8.json",
+    "sql_sha256": "cbe6f26513b4f88dbb03413aa842c561d77653ad9ea18618cbf3e772748df3a9"
   },
   "offline_evidence": {
-    "status": "PASS on Linux x86_64 / Python 3.12.14; native and deployed-host gates remain open",
-    "record": "openspec/changes/add-distributed-browser-workers/references/upstream-update-2.4.1.md",
-    "checks": [
-      {
-        "command": "python -m pytest -q -rs -m 'not browser' --maxfail=5",
-        "result": "1376 passed, 64 skipped, 24 deselected, 11 warnings in 279.51s (0:04:39)",
-        "log_sha256": "e60907bac8188cf4d036a3b4f7aae543396513c6405961dfb8312f0715d5cef8"
-      },
-      {
-        "command": "python -m pytest -q chrome_engine/tests/test_probe_check.py tests/test_ext_compatibility_gate.py",
-        "result": "81 passed, 2 warnings",
-        "log_sha256": "660156a47b64fac63ded0805f5d19fc22ec771df2240aa4a90ea306dcd1427f4"
-      },
-      {
-        "command": "python tools/check_extension_compatibility.py",
-        "result": "PASS: 84 route/method entries, 94 hooks, 42 launch callsites",
-        "log_sha256": "23584c2be4352404bf642e669cff5d5154dec9c359755e34787c853b46637dc0"
-      },
-      {
-        "command": "python tools/check_extension_compatibility.py --rehearse",
-        "result": "PASS: all four unsafe drift cases rejected; restored disposable candidate passes",
-        "log_sha256": "8f9f15e8aec671d1f3310762e43eb0807cc1f3bada893f169ee2b2715e0e2ca8"
-      },
-      {
-        "command": "ruff check and ruff format --check src tests chrome_engine foxprofile_ext tools",
-        "result": "PASS; 257 files formatted"
-      },
-      {
-        "command": "Package/API version and changed requirement floors",
-        "result": "PASS: both versions are 2.4.1; installed Camoufox 0.5.9, Flet 1.1.3, tzdata 2026.6, pytest 9.2.0 and Ruff 0.17.6 satisfy upstream floors"
-      },
-      {
-        "command": "git diff --check",
-        "result": "PASS"
-      },
-      {
-        "command": "Build from exact git archive and install into an isolated target",
-        "result": "PASS: 2.4.1 wheel/sdist allowlists; 239 runtime payload files match source bytes in both artifacts and isolated installation"
-      },
-      {
-        "command": "python -m pytest -q tests/test_ext_compatibility_gate.py tests/test_ext_compatibility.py tests/test_ext_packaging.py",
-        "result": "39 passed, 3 warnings in 41.56s",
-        "log_sha256": "18d872b4b8a5f27b39e2bc7c8911007bd1f3e8ff240d8d8dd4d6d91c7384aec0"
-      }
-    ],
-    "limits": "64 prerequisite skips: 44 Chromium DOM/module and 20 native/confinement cases; 24 actual Chromium-engine cases deselected. No deployment or two-host acceptance established.",
-    "runtime_source_checkpoint": "3fc7d3e06be2cff59b229d348fe42920eae39c09"
+    "status": "Files source integration in progress; focused offline tests pass; full candidate verification pending",
+    "record": "openspec/changes/add-profile-file-exchange/references/implementation-handoff.md",
+    "checks": [],
+    "limits": "No Files native browser or deployed two-host acceptance has run."
   },
   "live_evidence": {
-    "status": "NOT RUN for the 2.4.1 merge candidate; earlier native receipts remain historical. Deployed two-host acceptance remains open.",
-    "owner": "separate authorized Ubuntu 24.04 deployment acceptance; x86-64 and ARM64",
-    "record": "openspec/changes/add-distributed-browser-workers/references/upstream-update-2.4.1.md"
+    "status": "NOT RUN for add-profile-file-exchange; assigned to a separate deployment agent",
+    "owner": "DEPLOYMENT_AGENT; protected Linux x86-64 and ARM64 Master/Worker",
+    "record": "openspec/changes/add-profile-file-exchange/references/implementation-handoff.md"
   },
   "hooks": [
     {
@@ -1158,6 +1115,9 @@
         },
         {
           "callee": "_runtime_liveness"
+        },
+        {
+          "callee": "wait_for_file_quiescence"
         }
       ],
       "call_order": [
@@ -3532,6 +3492,15 @@
             "process_stopped": "True",
             "quarantined": "True"
           }
+        },
+        {
+          "callee": "self.files.cancel_run"
+        },
+        {
+          "callee": "self.files.prove_worker_quiescent"
+        },
+        {
+          "callee": "self.files.drain"
         }
       ],
       "required_literals": [
@@ -4339,6 +4308,485 @@
         "self.ledger.complete_remote",
         "self._cleanup_snapshot"
       ]
+    },
+    {
+      "file": "foxprofile_ext/files/service.py",
+      "symbol": "ProfileFiles.resolve",
+      "purpose": "Personal access and exact running owner precede file path resolution; automation ownership gates mutations.",
+      "contract": "Personal access and exact running owner precede file path resolution; automation ownership gates mutations.",
+      "covering_test": "tests/test_ext_files_http.py::test_automation_owner_allows_reads_but_denies_mutations",
+      "baseline_commit": "530b993ff3a7d211aaa0904fba0817b77c75d4c9",
+      "signature": {
+        "parameters": [
+          {
+            "name": "self",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "principal",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "profile_id",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "scope",
+            "kind": "positional_or_keyword",
+            "required": false,
+            "default": "None",
+            "annotation": null
+          },
+          {
+            "name": "mutation",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "False",
+            "annotation": null
+          }
+        ],
+        "returns": null
+      },
+      "required_calls": [
+        {
+          "callee": "require_personal"
+        },
+        {
+          "callee": "self.application.current_principal"
+        },
+        {
+          "callee": "self.application.resolve_profile"
+        },
+        {
+          "callee": "self.coordinator._current_run"
+        },
+        {
+          "callee": "self.coordinator.authorize_file_mutation"
+        }
+      ]
+    },
+    {
+      "file": "foxprofile_ext/files/service.py",
+      "symbol": "ProfileFiles.download",
+      "purpose": "Local delivery retains its safe source FD; remote delivery retains one verified reserved stage.",
+      "contract": "Local delivery retains its safe source FD; remote delivery retains one verified reserved stage.",
+      "covering_test": "tests/test_ext_files_http.py::test_upload_download_delete_roundtrip_uses_actual_profile_name",
+      "baseline_commit": "530b993ff3a7d211aaa0904fba0817b77c75d4c9",
+      "signature": {
+        "parameters": [
+          {
+            "name": "self",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "principal",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "profile_id",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "name",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "scope",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "version",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "cancel",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "None",
+            "annotation": null
+          }
+        ],
+        "returns": null
+      },
+      "required_calls": [
+        {
+          "callee": "self.transfers.begin"
+        },
+        {
+          "callee": "directory.open_download"
+        },
+        {
+          "callee": "operation.own"
+        },
+        {
+          "callee": "self.remote.download"
+        }
+      ]
+    },
+    {
+      "file": "foxprofile_ext/files/transfers.py",
+      "symbol": "TransferManager.begin",
+      "purpose": "A durable shared admission reservation precedes private staging and all transfer bytes.",
+      "contract": "A durable shared admission reservation precedes private staging and all transfer bytes.",
+      "covering_test": "tests/test_ext_files_transfers.py::test_one_upload_per_profile_across_two_managers",
+      "baseline_commit": "530b993ff3a7d211aaa0904fba0817b77c75d4c9",
+      "signature": {
+        "parameters": [
+          {
+            "name": "self",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "owner",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "kind",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "expected_size",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "authorize",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "staged",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "True",
+            "annotation": null
+          },
+          {
+            "name": "cancel",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "None",
+            "annotation": null
+          }
+        ],
+        "returns": null
+      },
+      "required_calls": [
+        {
+          "callee": "authorize"
+        },
+        {
+          "callee": "self.database.transaction"
+        },
+        {
+          "callee": "os.fstatvfs"
+        },
+        {
+          "callee": "operation.check"
+        },
+        {
+          "callee": "os.open"
+        }
+      ]
+    },
+    {
+      "file": "foxprofile_ext/files/storage.py",
+      "symbol": "Downloads.publish",
+      "purpose": "Completed private bytes publish without replacement under a folder mutation lock and current authority.",
+      "contract": "Completed private bytes publish without replacement under a folder mutation lock and current authority.",
+      "covering_test": "tests/test_ext_files_storage.py::test_publish_is_no_clobber_and_preserves_existing_bytes",
+      "baseline_commit": "530b993ff3a7d211aaa0904fba0817b77c75d4c9",
+      "signature": {
+        "parameters": [
+          {
+            "name": "self",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "name",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": "str"
+          },
+          {
+            "name": "stage_file",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": "BinaryIO"
+          },
+          {
+            "name": "authorize",
+            "kind": "keyword_only",
+            "required": true,
+            "default": null,
+            "annotation": "Callable[[], object]"
+          }
+        ],
+        "returns": "dict"
+      },
+      "required_calls": [
+        {
+          "callee": "validate_name"
+        },
+        {
+          "callee": "self._authorize"
+        },
+        {
+          "callee": "self._publish_link"
+        },
+        {
+          "callee": "self._publish_copy"
+        }
+      ]
+    },
+    {
+      "file": "foxprofile_ext/files/storage.py",
+      "symbol": "Downloads.delete",
+      "purpose": "Current authority and entry identity are rechecked under the cross-process folder mutation lock before unlink.",
+      "contract": "Current authority and entry identity are rechecked under the cross-process folder mutation lock before unlink.",
+      "covering_test": "tests/test_ext_files_storage.py::test_delayed_delete_cannot_remove_replacement_after_mutation_lock",
+      "baseline_commit": "530b993ff3a7d211aaa0904fba0817b77c75d4c9",
+      "signature": {
+        "parameters": [
+          {
+            "name": "self",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "name",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": "str"
+          },
+          {
+            "name": "entry_version",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": "str"
+          },
+          {
+            "name": "authorize",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "None",
+            "annotation": "Callable[[], object] | None"
+          }
+        ],
+        "returns": "None"
+      },
+      "required_calls": [
+        {
+          "callee": "self._mutation_lock"
+        },
+        {
+          "callee": "self._authorize"
+        },
+        {
+          "callee": "self._open_regular"
+        },
+        {
+          "callee": "self._verify_pinned"
+        },
+        {
+          "callee": "os.unlink"
+        }
+      ]
+    },
+    {
+      "file": "foxprofile_ext/files/remote.py",
+      "symbol": "RemoteFiles.claim",
+      "purpose": "A hash-only, exact bound capability is atomically claimed once and pins the existing logical transfer.",
+      "contract": "A hash-only, exact bound capability is atomically claimed once and pins the existing logical transfer.",
+      "covering_test": "tests/test_ext_files_worker.py::test_capability_binds_every_field_before_one_use_claim",
+      "baseline_commit": "530b993ff3a7d211aaa0904fba0817b77c75d4c9",
+      "signature": {
+        "parameters": [
+          {
+            "name": "self",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "token",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "transfer_id",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "action",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "headers",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          }
+        ],
+        "returns": null
+      },
+      "required_calls": [
+        {
+          "callee": "hashlib.sha256"
+        },
+        {
+          "callee": "self.check"
+        },
+        {
+          "callee": "capability.operation.pin"
+        }
+      ]
+    },
+    {
+      "file": "foxprofile_ext/runtime/coordinator.py",
+      "symbol": "RuntimeCoordinator._stop_local",
+      "purpose": "Exact browser stop begins concurrently with bounded Files drain; uncertainty cannot release the run.",
+      "contract": "Exact browser stop begins concurrently with bounded Files drain; uncertainty cannot release the run.",
+      "covering_test": "tests/test_ext_files_transfers.py::test_stop_starts_browser_while_files_drain_without_database_lock",
+      "baseline_commit": "530b993ff3a7d211aaa0904fba0817b77c75d4c9",
+      "signature": {
+        "parameters": [
+          {
+            "name": "self",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "run",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": "RunRecord"
+          },
+          {
+            "name": "timeout",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": "float"
+          }
+        ],
+        "returns": "bool"
+      },
+      "required_calls": [
+        {
+          "callee": "self.files.cancel_run"
+        },
+        {
+          "callee": "executor.submit"
+        },
+        {
+          "callee": "self.files.drain"
+        },
+        {
+          "callee": "stop.result"
+        }
+      ]
+    },
+    {
+      "file": "foxprofile_ext/files/service.py",
+      "symbol": "ProfileFiles._directory",
+      "purpose": "Register directory cleanup before opening owned descriptors.",
+      "contract": "A failed directory close retains the operation and run until cleanup is confirmed.",
+      "covering_test": "tests/test_ext_files_http.py::test_failed_directory_cleanup_keeps_run_and_reservation_owned",
+      "baseline_commit": "530b993ff3a7d211aaa0904fba0817b77c75d4c9",
+      "signature": {
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "operation",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          }
+        ],
+        "returns": null
+      },
+      "required_calls": [
+        {
+          "callee": "operation.own"
+        },
+        {
+          "callee": "directory.__enter__"
+        }
+      ],
+      "call_order": [
+        "operation.own",
+        "directory.__enter__"
+      ]
     }
   ],
   "routes": [
@@ -4367,6 +4815,17 @@
       "classification": "protected",
       "purpose": "Current personal/service principal; per-profile facade authorization and CSRF on cookie mutations.",
       "covering_test": "tests/test_ext_compatibility_gate.py::test_baseline_route_and_source_contracts"
+    },
+    {
+      "key": "HTTP DELETE /api/v1/ext/profiles/{profile_id}/files/{name:path}",
+      "endpoint": "src.api.routes.ext_files.delete_file",
+      "dependencies": [
+        "src.api.dependencies.get_request_principal",
+        "src.api.dependencies.require_cookie_csrf"
+      ],
+      "classification": "protected-personal-files",
+      "purpose": "Current personal cookie/profile authorization, exact run scope and entry version; mutations require exact Origin and session CSRF.",
+      "covering_test": "tests/test_ext_files_http.py::test_personal_profile_isolation_and_service_rejected"
     },
     {
       "key": "HTTP DELETE /api/v1/profiles/{name}",
@@ -4565,6 +5024,26 @@
       "covering_test": "tests/test_ext_compatibility_gate.py::test_baseline_route_and_source_contracts"
     },
     {
+      "key": "HTTP GET /api/v1/ext/profiles/{profile_id}/files",
+      "endpoint": "src.api.routes.ext_files.list_files",
+      "dependencies": [
+        "src.api.dependencies.get_request_principal"
+      ],
+      "classification": "protected-personal-files",
+      "purpose": "Current personal cookie/profile authorization, exact run scope and entry version; mutations require exact Origin and session CSRF.",
+      "covering_test": "tests/test_ext_files_http.py::test_personal_profile_isolation_and_service_rejected"
+    },
+    {
+      "key": "HTTP GET /api/v1/ext/profiles/{profile_id}/files/{name:path}",
+      "endpoint": "src.api.routes.ext_files.download_file",
+      "dependencies": [
+        "src.api.dependencies.get_request_principal"
+      ],
+      "classification": "protected-personal-files",
+      "purpose": "Current personal cookie/profile authorization, exact run scope and entry version; mutations require exact Origin and session CSRF.",
+      "covering_test": "tests/test_ext_files_http.py::test_personal_profile_isolation_and_service_rejected"
+    },
+    {
       "key": "HTTP GET /api/v1/health",
       "endpoint": "src.api.app.create_app.<locals>.health_check",
       "dependencies": [],
@@ -4687,6 +5166,14 @@
       "classification": "protected-personal-admin",
       "purpose": "Live personal administrator only; cookie mutations require CSRF; inventory and credential material are not exposed to ordinary users or services.",
       "covering_test": "tests/test_ext_worker_channel.py::test_worker_inventory_is_personal_admin_only"
+    },
+    {
+      "key": "HTTP GET /api/v1/workers/files/{transfer_id}",
+      "endpoint": "foxprofile_ext.files.worker_http.pull_upload",
+      "dependencies": [],
+      "classification": "protected-worker-file-capability",
+      "purpose": "One-use hash-only file capability bound to personal actor, exact profile/run/Worker/boot/generation and one streamed action.",
+      "covering_test": "tests/test_ext_files_worker.py::test_https_claim_replay_and_download_digest_validation"
     },
     {
       "key": "HTTP GET /api/v1/workers/runs/{run_id}/snapshot",
@@ -5116,6 +5603,17 @@
       "covering_test": "tests/test_ext_compatibility_gate.py::test_baseline_route_and_source_contracts"
     },
     {
+      "key": "HTTP POST /api/v1/ext/profiles/{profile_id}/files/{name:path}",
+      "endpoint": "src.api.routes.ext_files.upload_file",
+      "dependencies": [
+        "src.api.dependencies.get_request_principal",
+        "src.api.dependencies.require_cookie_csrf"
+      ],
+      "classification": "protected-personal-files",
+      "purpose": "Current personal cookie/profile authorization, exact run scope and entry version; mutations require exact Origin and session CSRF.",
+      "covering_test": "tests/test_ext_files_http.py::test_personal_profile_isolation_and_service_rejected"
+    },
+    {
       "key": "HTTP POST /api/v1/ext/profiles/{profile_id}/manual-sessions",
       "endpoint": "foxprofile_ext.manual.http.open_session",
       "dependencies": [
@@ -5211,6 +5709,14 @@
       "classification": "protected",
       "purpose": "Current personal/service principal; per-profile facade authorization and CSRF on cookie mutations.",
       "covering_test": "tests/test_ext_compatibility_gate.py::test_baseline_route_and_source_contracts"
+    },
+    {
+      "key": "HTTP POST /api/v1/workers/files/{transfer_id}",
+      "endpoint": "foxprofile_ext.files.worker_http.push_download",
+      "dependencies": [],
+      "classification": "protected-worker-file-capability",
+      "purpose": "One-use hash-only file capability bound to personal actor, exact profile/run/Worker/boot/generation and one streamed action.",
+      "covering_test": "tests/test_ext_files_worker.py::test_https_claim_replay_and_download_digest_validation"
     },
     {
       "key": "HTTP POST /api/v1/workers/runs/{run_id}/fence",
@@ -5328,6 +5834,8 @@
     }
   ],
   "source_routes": [
+    "foxprofile_ext/files/worker_http.py:pull_upload:router.get('/{transfer_id}')",
+    "foxprofile_ext/files/worker_http.py:push_download:router.post('/{transfer_id}')",
     "foxprofile_ext/manual/http.py:close_session:router.delete('/manual-sessions/{session_id}', dependencies=[Depends(require_cookie_csrf)])",
     "foxprofile_ext/manual/http.py:open_session:router.post('/profiles/{profile_id}/manual-sessions', dependencies=[Depends(require_cookie_csrf)])",
     "foxprofile_ext/manual/http.py:session_status:router.get('/manual-sessions/{session_id}')",
@@ -5364,6 +5872,10 @@
     "src/api/routes/ext_auth.py:update_user:router.patch('/admin/users/{user_id}', dependencies=[Depends(require_cookie_csrf)])",
     "src/api/routes/ext_browser.py:start_batch:router.post('/start-batch', dependencies=[Depends(require_cookie_csrf)])",
     "src/api/routes/ext_browser.py:stop_batch:router.post('/stop-batch', dependencies=[Depends(require_cookie_csrf)])",
+    "src/api/routes/ext_files.py:delete_file:router.delete('/{profile_id}/files/{name:path}', status_code=204, dependencies=[Depends(require_cookie_csrf)])",
+    "src/api/routes/ext_files.py:download_file:router.get('/{profile_id}/files/{name:path}')",
+    "src/api/routes/ext_files.py:list_files:router.get('/{profile_id}/files')",
+    "src/api/routes/ext_files.py:upload_file:router.post('/{profile_id}/files/{name:path}', status_code=201, dependencies=[Depends(require_cookie_csrf)])",
     "src/api/routes/ext_transfer.py:download_profile:router.get('/downloads/{download_id}')",
     "src/api/routes/ext_transfer.py:export_profile:router.post('/profiles/{profile_id}/export', dependencies=[Depends(require_cookie_csrf)])",
     "src/api/routes/ext_transfer.py:import_profile:router.post('/profiles/import', status_code=201, dependencies=[Depends(require_cookie_csrf)])",
@@ -5484,6 +5996,7 @@
     "src/core/container.py:Container.browser_launcher",
     "src/core/container.py:Container.browser_launcher_adapter",
     "src/core/container.py:Container.event_bus",
+    "src/core/container.py:Container.files",
     "src/core/container.py:Container.manual_gateway",
     "src/core/container.py:Container.profile_manager",
     "src/core/container.py:Container.profile_manager_adapter",
@@ -5520,21 +6033,7 @@
     }
   },
   "release_inputs": {
-    "status": "Verified artifacts from exact upstream 2.4.1 merge source; final evidence metadata is separate",
-    "runtime_source_revision": "3fc7d3e06be2cff59b229d348fe42920eae39c09",
-    "wheel_sha256": "a027fe4d82b8cf5138f3194aae7a17cc30693af41eafebaec26d6fef2e8bffca",
-    "sdist_sha256": "80c8bbc8da24cccf3f065a3ee14d910e2af5f1dcf7994d10108e3189602d834d",
-    "dependency_report": "deploy/extension/dependencies-review-py312-linux.txt",
-    "dependency_report_sha256": "6c8ecc19d7dff777ab69f0296ae68b351ddf1402400e81b7c4d1cf16e5dd2288",
-    "dependency_report_scope": "Observed Linux x86_64 Python 3.12.14 review environment, including inherited build/test tools. Installed package versions; direct-source locations are omitted. This is not a production-only dependency or artifact lock.",
-    "note": "These hashes identify the source-checkpoint artifacts. The subsequent evidence commit changes packaged compatibility.json and is a distinct artifact input. Older 2.4.0 receipts remain historical.",
-    "runtime_source_tree": "0b5be382e7789e9f59ed614cc692bf2f4f9008a3",
-    "wheel_filename": "foxprofile-2.4.1-py3-none-any.whl",
-    "sdist_filename": "foxprofile-2.4.1.tar.gz",
-    "source_date_epoch": 1795433125,
-    "runtime_payload_files": 239,
-    "artifact_verification": "Wheel, sdist and isolated installed runtime bytes match the exact source archive.",
-    "post_lock_verification": "39 passed, 3 warnings in 41.56s; locked metadata, distribution allowlists, sdist rebuild and isolated installed payload verified. Later metadata-build artifacts are distinct from the source-checkpoint hashes above."
+    "status": "Pending exact Files source checkpoint and matching artifacts; historical receipts are retained separately"
   },
   "historical_evidence": [
     {
@@ -5784,6 +6283,80 @@
         }
       },
       "published_evidence_commit": "d62dd92cfdc073d78ddcec1c13342f88c69861dc"
+    },
+    {
+      "change": "Upstream 2.4.1 integration before Files",
+      "offline_evidence": {
+        "status": "PASS on Linux x86_64 / Python 3.12.14; native and deployed-host gates remain open",
+        "record": "openspec/changes/add-distributed-browser-workers/references/upstream-update-2.4.1.md",
+        "checks": [
+          {
+            "command": "python -m pytest -q -rs -m 'not browser' --maxfail=5",
+            "result": "1376 passed, 64 skipped, 24 deselected, 11 warnings in 279.51s (0:04:39)",
+            "log_sha256": "e60907bac8188cf4d036a3b4f7aae543396513c6405961dfb8312f0715d5cef8"
+          },
+          {
+            "command": "python -m pytest -q chrome_engine/tests/test_probe_check.py tests/test_ext_compatibility_gate.py",
+            "result": "81 passed, 2 warnings",
+            "log_sha256": "660156a47b64fac63ded0805f5d19fc22ec771df2240aa4a90ea306dcd1427f4"
+          },
+          {
+            "command": "python tools/check_extension_compatibility.py",
+            "result": "PASS: 84 route/method entries, 94 hooks, 42 launch callsites",
+            "log_sha256": "23584c2be4352404bf642e669cff5d5154dec9c359755e34787c853b46637dc0"
+          },
+          {
+            "command": "python tools/check_extension_compatibility.py --rehearse",
+            "result": "PASS: all four unsafe drift cases rejected; restored disposable candidate passes",
+            "log_sha256": "8f9f15e8aec671d1f3310762e43eb0807cc1f3bada893f169ee2b2715e0e2ca8"
+          },
+          {
+            "command": "ruff check and ruff format --check src tests chrome_engine foxprofile_ext tools",
+            "result": "PASS; 257 files formatted"
+          },
+          {
+            "command": "Package/API version and changed requirement floors",
+            "result": "PASS: both versions are 2.4.1; installed Camoufox 0.5.9, Flet 1.1.3, tzdata 2026.6, pytest 9.2.0 and Ruff 0.17.6 satisfy upstream floors"
+          },
+          {
+            "command": "git diff --check",
+            "result": "PASS"
+          },
+          {
+            "command": "Build from exact git archive and install into an isolated target",
+            "result": "PASS: 2.4.1 wheel/sdist allowlists; 239 runtime payload files match source bytes in both artifacts and isolated installation"
+          },
+          {
+            "command": "python -m pytest -q tests/test_ext_compatibility_gate.py tests/test_ext_compatibility.py tests/test_ext_packaging.py",
+            "result": "39 passed, 3 warnings in 41.56s",
+            "log_sha256": "18d872b4b8a5f27b39e2bc7c8911007bd1f3e8ff240d8d8dd4d6d91c7384aec0"
+          }
+        ],
+        "limits": "64 prerequisite skips: 44 Chromium DOM/module and 20 native/confinement cases; 24 actual Chromium-engine cases deselected. No deployment or two-host acceptance established.",
+        "runtime_source_checkpoint": "3fc7d3e06be2cff59b229d348fe42920eae39c09"
+      },
+      "live_evidence": {
+        "status": "NOT RUN for the 2.4.1 merge candidate; earlier native receipts remain historical. Deployed two-host acceptance remains open.",
+        "owner": "separate authorized Ubuntu 24.04 deployment acceptance; x86-64 and ARM64",
+        "record": "openspec/changes/add-distributed-browser-workers/references/upstream-update-2.4.1.md"
+      },
+      "release_inputs": {
+        "status": "Verified artifacts from exact upstream 2.4.1 merge source; final evidence metadata is separate",
+        "runtime_source_revision": "3fc7d3e06be2cff59b229d348fe42920eae39c09",
+        "wheel_sha256": "a027fe4d82b8cf5138f3194aae7a17cc30693af41eafebaec26d6fef2e8bffca",
+        "sdist_sha256": "80c8bbc8da24cccf3f065a3ee14d910e2af5f1dcf7994d10108e3189602d834d",
+        "dependency_report": "deploy/extension/dependencies-review-py312-linux.txt",
+        "dependency_report_sha256": "6c8ecc19d7dff777ab69f0296ae68b351ddf1402400e81b7c4d1cf16e5dd2288",
+        "dependency_report_scope": "Observed Linux x86_64 Python 3.12.14 review environment, including inherited build/test tools. Installed package versions; direct-source locations are omitted. This is not a production-only dependency or artifact lock.",
+        "note": "These hashes identify the source-checkpoint artifacts. The subsequent evidence commit changes packaged compatibility.json and is a distinct artifact input. Older 2.4.0 receipts remain historical.",
+        "runtime_source_tree": "0b5be382e7789e9f59ed614cc692bf2f4f9008a3",
+        "wheel_filename": "foxprofile-2.4.1-py3-none-any.whl",
+        "sdist_filename": "foxprofile-2.4.1.tar.gz",
+        "source_date_epoch": 1795433125,
+        "runtime_payload_files": 239,
+        "artifact_verification": "Wheel, sdist and isolated installed runtime bytes match the exact source archive.",
+        "post_lock_verification": "39 passed, 3 warnings in 41.56s; locked metadata, distribution allowlists, sdist rebuild and isolated installed payload verified. Later metadata-build artifacts are distinct from the source-checkpoint hashes above."
+      }
     }
   ],
   "merged_upstream": {

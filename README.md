@@ -166,6 +166,8 @@ Protected mode is an optional fork addition and is disabled by default. It adds 
 
 On supported Linux virtual Camoufox runs, **Open in noVNC** reuses the current Viewer and the already-running browser/display. One temporary manual session is allowed per installation. **Back** removes manual access, releases held input and restores the ordinary Viewer while leaving the browser running. Disconnect detection and cleanup share a maximum 60-second budget (20 seconds detection, 40 seconds cleanup). FoxProfile sends no agent messages, judges no CAPTCHA result and adds no Pause/Resume operation; tell your agent separately when ready. Chrome keeps its authorized management and capacity behavior; manual noVNC is unsupported.
 
+While a profile is running, its Viewer has a **Files** panel for the profile's `Downloads` folder. Upload a local file there, or download/delete listed files; use **Refresh** to check for browser downloads after they finish. Uploaded files remain available to the browser's ordinary file chooser, and supported Camoufox noVNC users can select one themselves. Files uses the signed-in personal account; the panel is available in protected mode and does not add Chrome noVNC support.
+
 Set up protected mode in this order:
 
 1. Install the optional Python dependencies in the dedicated environment:

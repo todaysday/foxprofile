@@ -1,4 +1,5 @@
 import { createManualViewer } from "./panel-manual.js";
+import { createFilesPanel } from "./panel-files.js";
 
 const STRINGS = {
   en: {
@@ -70,6 +71,14 @@ const ERROR_KEYS = {
   RUN_UNCERTAIN: "worker_uncertain", SYNC_FAILED: "worker_sync_failed", STALE_RUN: "worker_stale_run",
   RUNTIME_INCOMPATIBLE: "worker_runtime_incompatible", TRANSFER_INVALID: "worker_transfer_invalid", TRANSFER_CONFLICT: "worker_transfer_conflict",
   FORBIDDEN_OR_NOT_FOUND: "resource_unavailable", STALE_BROWSER_RUN: "manual_disconnected", MANUAL_SESSION_CLOSED: "manual_disconnected",
+  profile_not_running: "files_err_profile_not_running", profile_busy: "files_err_profile_busy", stale_run: "files_stale_run",
+  file_exists: "files_err_file_exists", file_partial: "files_err_file_partial", stale_entry: "files_err_stale_entry", file_changed: "files_err_file_changed",
+  folder_too_large: "files_err_folder_too_large", upload_too_large: "files_err_upload_too_large", folder_quota: "files_err_folder_quota",
+  download_too_large: "files_err_download_too_large", staging_budget: "files_err_staging_budget", transfer_limit: "files_err_transfer_limit",
+  insufficient_storage: "files_err_insufficient_storage", transfer_timeout: "files_err_transfer_timeout", file_unavailable: "files_err_file_unavailable",
+  files_unavailable: "files_err_file_unavailable", invalid_name: "files_err_invalid_filename",
+  invalid_source: "files_err_invalid_source", run_scope_required: "files_err_run_scope_required", entry_version_required: "files_err_entry_version_required",
+  length_mismatch: "files_err_length_mismatch", binary_body_required: "files_err_binary_body_required",
 };
 
 export function createPanel(ctx, info) {
@@ -96,12 +105,14 @@ export function createPanel(ctx, info) {
     if (code === "PROFILE_CAPACITY_EXCEEDED" && Number.isInteger(limit) && limit >= 1) return t("capacity_full_limit", { limit });
     return t(ERROR_KEYS[code] || "action_failed");
   }
-  async function request(method, path, body, { raw = false, expectedEpoch = epoch } = {}) {
+  async function request(method, path, body, { raw = false, binary = false, expectedEpoch = epoch, headers: extraHeaders = {}, signal } = {}) {
     const version = expectedEpoch, headers = {};
     if (version !== epoch) throw new ctx.ApiError(401, t("session_expired"));
-    if (body !== undefined) headers["Content-Type"] = "application/json";
+    if (body !== undefined) headers["Content-Type"] = binary ? "application/octet-stream" : "application/json";
+    Object.assign(headers, extraHeaders);
     if (!["GET", "HEAD"].includes(method) && csrf) headers["X-CSRF-Token"] = csrf;
-    const response = await fetch("/api/v1" + path, { method, credentials: "same-origin", headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    const response = await fetch("/api/v1" + path, { method, credentials: "same-origin", headers, signal,
+      body: body === undefined ? undefined : binary ? body : JSON.stringify(body) });
     if (version !== epoch) throw new ctx.ApiError(401, t("session_expired"));
     if (response.status === 401) {
       if (path === "/ext/auth/login") throw new ctx.ApiError(401, t("bad_credentials"));
@@ -113,6 +124,7 @@ export function createPanel(ctx, info) {
         const data = await response.json(); code = data.detail?.code;
         if (ERROR_KEYS[code]) message = errorMessage(code, data.detail?.max_concurrent_profiles);
         else if (typeof data.detail === "string") message = data.detail;
+        else if (typeof code === "string") message = t("action_failed");
         else message = data.detail?.message || t("action_failed");
       } catch {}
       if (version !== epoch) throw new ctx.ApiError(401, t("session_expired"));
@@ -138,7 +150,7 @@ export function createPanel(ctx, info) {
     document.querySelector('a[href="/docs"]').classList.toggle("hidden", !administrator);
   }
   function labels() {
-    admin.textContent = t("admin"); manual?.labels();
+    admin.textContent = t("admin"); manual?.labels(); files?.labels();
     username.labels[0].textContent = t("username"); password.labels[0].textContent = t("password");
   }
   async function enter() {
@@ -279,12 +291,14 @@ export function createPanel(ctx, info) {
       });
     } catch (error) { if (isAdmin(version)) toast(error.message, true); }
   }
-  manual = createManualViewer({ ...ctx, scopedRequest() {
+  function scopedRequest() {
     const version = epoch;
-    return (method, path, body) => request(method, path, body, { expectedEpoch: version });
-  } });
+    return (method, path, body, options = {}) => request(method, path, body, { ...options, expectedEpoch: version });
+  }
+  manual = createManualViewer({ ...ctx, scopedRequest });
+  const files = createFilesPanel({ ...ctx, scopedRequest });
   labels();
-  return { personal, request, enter, labels, manual, errorMessage, isAdmin,
-    clear() { ++epoch; manual.reset(); user = null; csrf = ""; password.value = ""; actor.textContent = ""; admin.classList.add("hidden"); $("mcp-btn").classList.add("hidden"); document.querySelector('a[href="/docs"]').classList.add("hidden"); ctx.reset(); },
+  return { personal, request, enter, labels, manual, files, errorMessage, isAdmin,
+    clear() { ++epoch; files.reset(); manual.reset(); user = null; csrf = ""; password.value = ""; actor.textContent = ""; admin.classList.add("hidden"); $("mcp-btn").classList.add("hidden"); document.querySelector('a[href="/docs"]').classList.add("hidden"); ctx.reset(); },
   };
 }

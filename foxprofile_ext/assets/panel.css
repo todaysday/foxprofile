@@ -8,3 +8,37 @@
 .admin-user b { flex-basis: 100%; }
 .admin-grants { display: grid; gap: 8px; max-height: 240px; overflow: auto; }
 .admin-grants label { display: flex; align-items: center; gap: 8px; }
+
+/* Files stays above the Viewer, including while its existing noVNC session is open. */
+.files-open .modal-bg { z-index: 61; }
+.files-open .toast { z-index: 70; }
+.files-dialog { width: min(920px, 100%); }
+.files-body { display: grid; gap: 12px; }
+.files-drop { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; border: 1px dashed var(--rule-strong); border-radius: 8px; background: var(--paper); color: var(--ink-2); }
+.files-drop.dragging { border-color: var(--cover); background: var(--row-selected); }
+.files-drop.disabled { opacity: .55; }
+.files-drop-copy { font-size: 13px; }
+.files-limits { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 10px 12px; border-radius: 8px; background: var(--paper-sunk); color: var(--ink-2); font-size: 12px; }
+.files-limits > b { color: var(--ink); }
+.files-limits span { white-space: nowrap; }
+.files-limits span b { color: var(--ink-3); font-weight: 500; }
+.files-status { min-height: 0; margin: 0; }
+.files-table { border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
+.files-row { display: grid; grid-template-columns: minmax(180px, 1fr) 100px minmax(150px, 190px) auto; align-items: center; gap: 12px; padding: 8px 12px; border-top: 1px solid var(--rule); }
+.files-row:first-child { border-top: 0; }
+.files-head { color: var(--ink-3); background: var(--paper); font-size: 12px; font-weight: 600; }
+.files-filename { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-size { white-space: nowrap; }
+.files-date { color: var(--ink-2); font-size: 12.5px; }
+.files-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.files-actions .btn { height: 32px; padding: 0 10px; font-size: 12.5px; }
+.files-foot-spacer { flex: 1; }
+.files-download-frame { position: absolute; width: 0; height: 0; border: 0; }
+@media (max-width: 720px) {
+  .files-drop { align-items: flex-start; flex-direction: column; }
+  .files-row { grid-template-columns: minmax(120px, 1fr) auto; gap: 6px 10px; }
+  .files-row > :nth-child(2) { grid-column: 2; }
+  .files-row > :nth-child(3) { grid-column: 1 / -1; }
+  .files-row > :nth-child(4) { grid-column: 1 / -1; justify-content: flex-start; }
+  .files-head > :nth-child(3) { grid-column: 1 / -1; }
+}

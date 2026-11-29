@@ -44,11 +44,11 @@
 
 ## Slice 6 — Общая панель Browser UI/noVNC (`PFUI-001`, `PFUI-002`, `PFUI-003`)
 
-- [ ] 6.1 Создать одну небольшую `panel-files.js` и нужные styles, подключённые к существующему Browser UI extension и Foxprofile noVNC wrapper. Подключить raw-body `application/octet-stream` seam через существующий personal cookie/CSRF request closure; не менять существующие JSON requests.
-- [ ] 6.2 Показывать имя/размер/дату и ручной Refresh, Upload/drop-to-panel, Download и Delete confirmation; показывать limits. Закреплять view `run_scope`: refresh query, upload/delete scope header, delete `If-Match`, download anchor query (не JS Blob). Выводить basename как untrusted через `textContent`/escaping и URL-encode отдельного path segment.
-- [ ] 6.3 Сохранить обычный picker через текущий Camoufox noVNC dialog. Не расширять Chrome noVNC, не автоматизировать picker и не отправлять drop на сайт. Close/switch увеличивает view-generation, отменяет requests, очищает view; поздние ответы discard. `409 stale_run` очищает list/scope и требует явного close/open; no auto-refresh/retry. Files не меняют Downloads.
-- [ ] 6.4 Добавить и проверить все Files labels/messages на английском и вьетнамском, обновить соответствующие bilingual changelog sections. Не добавлять file polling/watcher/WebSocket/notification.
-- [ ] 6.5 Добавить UI contract checks для shared endpoint, scope query/headers, manual refresh, limits, empty/error state, confirm delete, drop scope, close/switch generation discard, stale_run и markup-like filename escaping. Проверка: C3, C11, C13, C17.
+- [x] 6.1 Создать одну небольшую `panel-files.js` и нужные styles, подключённые к существующему Browser UI extension и Foxprofile noVNC wrapper. Подключить raw-body `application/octet-stream` seam через существующий personal cookie/CSRF request closure; не менять существующие JSON requests.
+- [x] 6.2 Показывать имя/размер/дату и ручной Refresh, Upload/drop-to-panel, Download и Delete confirmation; показывать limits. Закреплять view `run_scope`: refresh query, upload/delete scope header, delete `If-Match`, download anchor query (не JS Blob). Выводить basename как untrusted через `textContent`/escaping и URL-encode отдельного path segment.
+- [x] 6.3 Сохранить обычный picker через текущий Camoufox noVNC dialog. Не расширять Chrome noVNC, не автоматизировать picker и не отправлять drop на сайт. Close/switch увеличивает view-generation, отменяет requests, очищает view; поздние ответы discard. `409 stale_run` очищает list/scope и требует явного close/open; no auto-refresh/retry. Files не меняют Downloads.
+- [x] 6.4 Добавить и проверить все Files labels/messages на английском и вьетнамском, обновить соответствующие bilingual changelog sections. Не добавлять file polling/watcher/WebSocket/notification.
+- [x] 6.5 Добавить UI contract checks для shared endpoint, scope query/headers, manual refresh, limits, empty/error state, confirm delete, drop scope, close/switch generation discard, stale_run и markup-like filename escaping. Проверка: C3, C11, C13, C17.
 
 ## Slice 7 — Интеграционная offline-проверка (`PFE-001`–`PFE-009`, `NPD-001`–`NPD-002`, `PFUI-001`–`PFUI-003`)
 

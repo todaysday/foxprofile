@@ -14,7 +14,7 @@ Source: the approved `add-profile-file-exchange` package and shared `foxprofile-
 - `foxprofile_ext/files/remote.py`, `worker_http.py`, `foxprofile_ext/workers/files.py`: separate exact-bound one-use file grants and outbound Worker HTTPS legs; the WSS control channel carries JSON metadata only.
 - `foxprofile_ext/storage/database.py`, `capacity.py`, `runtime/coordinator.py`, `runtime/supervisor.py`, `workers/coordinator.py`, `workers/execution.py`, `workers/agent.py`, `workers/channel.py`, `src/core/container.py`: stop/recovery barriers and composition. Schema 8 records the Master host/process owner of retained file operations.
 - `foxprofile_ext/files/native.py`, `src/services/browser/runner.py`, `chrome_engine/engine.py`, `chrome_engine/runner.py`, `requirements.txt`: protected native download preferences and the exact Playwright 1.62.0 persistent-launch adapter. Legacy launch behavior stays on its existing path.
-- The shared UI is recorded with its separate commit below when final verification is complete.
+- `foxprofile_ext/assets/panel-files.js`, `panel.js`, `panel.css`, `src/web/index.html`: one shared personal Files panel in the existing Viewer/noVNC wrapper, raw-body CSRF transport, EN/VI labels, explicit refresh, confirmed delete, browser attachment links and view-generation cancellation. A closed file picker cannot submit into a newly selected profile. The same-origin attachment iframe observes bounded JSON errors without fetching file bytes into a JS Blob.
 
 ## HTTP contract
 
@@ -44,7 +44,7 @@ Snapshot limits remain 512 MiB compressed, 2 GiB expanded and 100,000 members. N
 
 ## Offline verification record
 
-The foundation commit is `183e2dd66911905904477f0854aef6fe1226fb77`; the personal API/Worker backend commit is `99754929a727b8a36d85eee2dff28546bad8b788`.
+The foundation commit is `183e2dd66911905904477f0854aef6fe1226fb77`; the personal API/Worker backend commit is `99754929a727b8a36d85eee2dff28546bad8b788`. Native launch is `6c766c3ad05f703a873c428400f86c53dff7f62b`; maintenance integration is `c3ed821fe7c6b19c2a49b0742905306d4f9c8027`.
 
 Observed environment: Linux x86-64, Python 3.12.14, Playwright Python/driver 1.62.0 and Camoufox Python 0.5.9. `references/dependency-identities.json` records package/driver source hashes, the input archive hash and unchanged v1 shared-contract hash. `deploy/extension/dependencies-files-py312-linux.txt` records resolved installed versions, without source locations or credentials. These are offline package identities, not live browser executable receipts.
 

@@ -1151,6 +1151,7 @@ async function openMcpGuide() {
 let viewing = null, viewTimer = null, shotUrl = null, shotInFlight = null;
 function page(path) { return `/browser/${enc(viewing)}/page/${path}`; }
 async function openViewer(p) {
+  panel?.files?.close();
   ++privateGeneration;
   if (viewing) {
     const previous = viewerLifetime;
@@ -1164,6 +1165,7 @@ async function openViewer(p) {
   await resumeViewer();
 }
 async function closeViewer() {
+  panel?.files?.close();
   const viewer = ++viewerLifetime;
   ++viewerGeneration;
   if (manualActive) await panel?.manual?.close(false);
@@ -1280,8 +1282,9 @@ $("search").oninput = render;
 document.querySelectorAll("[data-lang]").forEach((b) => { b.onclick = () => { lang = b.dataset.lang; store.set("foxprofile.lang", lang); applyI18n(); panel?.labels(); lastRender = ""; render(); }; });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
-    if (!$("viewer").classList.contains("hidden")) { closeViewer(); return; }
     const topBg = $("modal-root").lastElementChild;
+    if (document.body.classList.contains("files-open") && topBg) { topBg.dismiss(); return; }
+    if (!$("viewer").classList.contains("hidden")) { closeViewer(); return; }
     if (topBg) topBg.dismiss();
   }
   if (e.key === "/" && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "TEXTAREA" && !$("app").classList.contains("hidden")) { e.preventDefault(); $("search").focus(); }

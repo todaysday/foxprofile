@@ -166,6 +166,8 @@ Protected mode là tính năng fork bổ sung, tùy chọn và mặc định t�
 
 Với virtual Camoufox run được hỗ trợ trên Linux, **Mở trong noVNC** dùng Viewer hiện tại cùng browser/display đang chạy. Mỗi installation chỉ có một manual session tạm thời. **Quay lại** đóng quyền điều khiển thủ công, nhả phím/nút đang giữ và khôi phục Viewer thường, đồng thời để browser tiếp tục chạy. Phát hiện mất kết nối và cleanup dùng chung tối đa 60 giây (20 giây phát hiện, 40 giây cleanup). FoxProfile không gửi thông điệp cho agent, không đánh giá kết quả CAPTCHA và không thêm Pause/Resume; hãy tự báo agent khi sẵn sàng. Chrome vẫn có các thao tác quản lý được cấp quyền và capacity; chưa hỗ trợ noVNC thủ công.
 
+Khi profile đang chạy, Viewer có panel **Files** cho thư mục `Downloads` của profile. Tải file từ máy lên đó, hoặc tải xuống/xoá file trong danh sách; bấm **Làm mới** để kiểm tra browser download sau khi hoàn tất. File đã tải lên vẫn có thể được chọn bằng file chooser thông thường của browser; người dùng noVNC Camoufox được hỗ trợ tự chọn file. Files dùng tài khoản cá nhân đang đăng nhập, chỉ có trong protected mode và không bổ sung noVNC cho Chrome.
+
 Thiết lập protected mode theo thứ tự sau:
 
 1. Cài Python dependency tùy chọn trong environment riêng:

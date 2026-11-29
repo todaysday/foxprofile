@@ -1,0 +1,305 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+class Element {
+  constructor(tag, props = {}) {
+    this.tagName = tag.toUpperCase();
+    this.children = [];
+    this.parentNode = null;
+    this.listeners = {};
+    this.attributes = {};
+    this._connected = false;
+    this._text = "";
+    this.className = "";
+    this.classList = {
+      add: (...names) => this.changeClasses(names, true),
+      remove: (...names) => this.changeClasses(names, false),
+      toggle: (name, force) => {
+        const has = this.className.split(/\s+/).includes(name);
+        const next = force === undefined ? !has : Boolean(force);
+        this.changeClasses([name], next);
+        return next;
+      },
+      contains: (name) => this.className.split(/\s+/).includes(name),
+    };
+    for (const [key, value] of Object.entries(props)) {
+      if (key === "class") this.className = value;
+      else if (key.startsWith("on")) this.addEventListener(key.slice(2), value);
+      else if (value !== undefined && value !== null && value !== false) this.setAttribute(key, value);
+    }
+  }
+
+  get isConnected() { return this._connected; }
+  get lastElementChild() { return [...this.children].reverse().find((child) => child instanceof Element) || null; }
+  get textContent() { return this._text + this.children.map((child) => child instanceof Element ? child.textContent : child).join(""); }
+  set textContent(value) { this.replaceChildren(String(value)); }
+
+  setAttribute(name, value) {
+    const text = value === true ? "" : String(value);
+    this.attributes[name] = text;
+    if (name === "class") this.className = text;
+    else this[name] = value === "" && name === "disabled" ? true : value;
+  }
+
+  append(...children) {
+    for (const child of children) {
+      if (child === null || child === undefined || child === false) continue;
+      if (child instanceof Element) {
+        child.parentNode = this;
+        child.markConnected(this.isConnected);
+      }
+      this.children.push(child instanceof Element ? child : String(child));
+    }
+  }
+
+  replaceChildren(...children) {
+    for (const child of this.children) if (child instanceof Element) child.markConnected(false);
+    this.children = [];
+    this._text = "";
+    this.append(...children);
+  }
+
+  addEventListener(name, callback) { this.listeners[name] = callback; }
+  click() { if (!this.disabled) this.dispatch("click"); }
+  dispatch(name, extra = {}) {
+    const callback = this.listeners[name];
+    if (callback) callback({ target: this, currentTarget: this, preventDefault() {}, stopPropagation() {}, ...extra });
+  }
+
+  after(element) {
+    if (!this.parentNode) return;
+    const siblings = this.parentNode.children;
+    const index = siblings.indexOf(this);
+    element.parentNode = this.parentNode;
+    element.markConnected(this.parentNode.isConnected);
+    siblings.splice(index + 1, 0, element);
+  }
+
+  remove() {
+    if (!this.parentNode) return;
+    const siblings = this.parentNode.children;
+    siblings.splice(siblings.indexOf(this), 1);
+    this.parentNode = null;
+    this.markConnected(false);
+  }
+
+  markConnected(value) {
+    this._connected = value;
+    for (const child of this.children) if (child instanceof Element) child.markConnected(value);
+  }
+
+  changeClasses(names, add) {
+    const current = new Set(this.className.split(/\s+/).filter(Boolean));
+    for (const name of names) add ? current.add(name) : current.delete(name);
+    this.className = [...current].join(" ");
+  }
+}
+
+const strings = { en: {}, vi: {} };
+strings.en.close = "Close";
+strings.vi.close = "Đóng";
+const document = {
+  body: new Element("body"),
+  documentElement: { lang: "en" },
+};
+globalThis.document = document;
+document.body.markConnected(true);
+const modalRoot = new Element("div");
+modalRoot.markConnected(true);
+const viewerBar = new Element("div");
+viewerBar.markConnected(true);
+const newTabButton = new Element("button");
+viewerBar.append(newTabButton);
+const controls = { "modal-root": modalRoot, "v-newtab": newTabButton };
+const profile = { profile_id: "profile-a", name: "Fixture A", state: "running" };
+const requests = [];
+const confirmations = [];
+let staleRefresh = false;
+let pendingList = null;
+let requestErrorCode = null;
+
+function h(tag, props = {}, ...children) {
+  const element = new Element(tag, props);
+  element.append(...children.flat());
+  return element;
+}
+
+function findAll(root, predicate) {
+  const found = [];
+  const visit = (node) => {
+    if (!(node instanceof Element)) return;
+    if (predicate(node)) found.push(node);
+    for (const child of node.children) visit(child);
+  };
+  visit(root);
+  return found;
+}
+
+function modal(build, options = {}) {
+  const overlay = new Element("div", { class: "modal-bg" });
+  const close = () => overlay.remove();
+  overlay.dismiss = () => options.onDismiss ? options.onDismiss() : close();
+  const box = build(close);
+  box.classList.add("modal");
+  overlay.append(box);
+  modalRoot.append(overlay);
+  return close;
+}
+
+function t(key, vars = {}) {
+  const value = strings[document.documentElement.lang]?.[key] || strings.en[key] || key;
+  return value.replace(/\{(\w+)\}/g, (_, name) => name in vars ? vars[name] : `{${name}}`);
+}
+
+const ctx = {
+  $: (id) => controls[id], h, t, strings,
+  profile: () => profile,
+  scopedRequest: () => async (method, path, body, options = {}) => {
+    requests.push({ method, path, body, options });
+    if (method === "GET" && path.includes("?run_scope=") && staleRefresh) {
+      const error = new Error("This profile run changed.");
+      error.code = "stale_run";
+      throw error;
+    }
+    if (method === "POST" && requestErrorCode) {
+      const error = new Error("/private/worker/path must not be shown");
+      error.code = requestErrorCode;
+      throw error;
+    }
+    if (method === "GET" && path.endsWith("/files") && !path.includes("?run_scope=") && pendingList) return pendingList.promise;
+    if (method === "GET") return {
+      run_scope: "scope:run/1",
+      items: [{ name: "<img src=x onerror=alert(1)>.txt", size_bytes: 3, modified_at: "2026-11-28T12:00:00Z", entry_version: "entry-1" }],
+      limits: { max_upload_bytes: 100, max_profile_upload_bytes: 256, max_download_bytes: 512, max_master_staging_bytes: 1024, max_transfers: 4, max_uploads_per_profile: 1 },
+    };
+    if (method === "POST") return { name: "raw.bin", size_bytes: body.size || body.length || 4, modified_at: "2026-11-29T12:00:00Z", entry_version: "entry-2" };
+    return "";
+  },
+  modal,
+  modalHead: (title, subtitle, close) => h("div", { class: "modal-head" },
+    h("div", {}, h("h2", {}, title), subtitle ? h("p", {}, subtitle) : null),
+    h("button", { class: "icon-btn", onclick: close }, "Close")),
+  confirmDialog: async (...args) => { confirmations.push(args); return true; },
+  toast() {},
+};
+
+const source = fs.readFileSync(process.argv[2], "utf8");
+const moduleUrl = `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
+const { createFilesPanel } = await import(moduleUrl);
+const panel = createFilesPanel(ctx);
+const openButton = findAll(viewerBar, (node) => node.classList.contains("files-open"))[0];
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+openButton.click();
+await settle();
+assert.equal(requests[0].method, "GET");
+assert.equal(requests[0].path, "/ext/profiles/profile-a/files");
+let fileName = findAll(modalRoot, (node) => node.classList.contains("files-filename"))[0];
+assert.equal(fileName.textContent, "<img src=x onerror=alert(1)>.txt");
+assert.equal(findAll(fileName, (node) => node.tagName === "IMG").length, 0);
+let download = findAll(modalRoot, (node) => node.tagName === "A")[0];
+assert.match(download.href, /%3Cimg%20src%3Dx%20onerror%3Dalert%281%29%3E\.txt/);
+assert.match(download.href, /run_scope=scope%3Arun%2F1&entry_version=entry-1/);
+const downloadFrame = findAll(document.body, (node) => node.tagName === "IFRAME")[0];
+assert.equal(download.target, downloadFrame.name);
+assert.equal(download.attributes.download, undefined);
+
+const input = findAll(modalRoot, (node) => node.tagName === "INPUT" && node.type === "file")[0];
+const file = { name: "raw.bin", size: 4, bytes: new Uint8Array([0, 255, 1, 2]) };
+input.files = [file];
+input.dispatch("change");
+await settle();
+const upload = requests.find((request) => request.method === "POST");
+assert.equal(upload.path, "/ext/profiles/profile-a/files/raw.bin");
+assert.equal(upload.body, file);
+assert.equal(upload.options.binary, true);
+assert.equal(upload.options.headers["X-Foxprofile-Run-Scope"], "scope:run/1");
+fileName = findAll(modalRoot, (node) => node.classList.contains("files-filename") && node.textContent === "<img src=x onerror=alert(1)>.txt")[0];
+const row = fileName.parentNode;
+const deleteButton = findAll(row, (node) => node.tagName === "BUTTON" && node.textContent === "Delete")[0];
+deleteButton.click();
+await settle();
+const removal = requests.find((request) => request.method === "DELETE");
+assert.equal(confirmations.length, 1);
+assert.equal(removal.options.headers["X-Foxprofile-Run-Scope"], "scope:run/1");
+assert.equal(removal.options.headers["If-Match"], "entry-1");
+
+downloadFrame.contentWindow = { location: { href: "about:blank" } };
+downloadFrame.contentDocument = { body: { textContent: "" } };
+downloadFrame.dispatch("load");
+downloadFrame.contentWindow.location.href = download.href;
+downloadFrame.contentDocument.body.textContent = "file bytes";
+downloadFrame.dispatch("load");
+assert.equal(findAll(modalRoot, (node) => node.classList.contains("files-filename")).length, 1);
+downloadFrame.contentDocument.body.textContent = JSON.stringify({ detail: { code: "stale_run", message: "stale_run" } });
+downloadFrame.dispatch("load");
+assert.equal(findAll(modalRoot, (node) => node.classList.contains("files-filename")).length, 0);
+assert.equal(findAll(modalRoot, (node) => node.classList.contains("files-status"))[0].textContent, "This profile run changed. Close Files and open it again to continue.");
+assert.equal(requests.filter((request) => request.method === "GET").length, 1);
+document.documentElement.lang = "vi";
+panel.labels();
+assert.equal(findAll(modalRoot, (node) => node.classList.contains("files-status"))[0].textContent, "Run của profile đã thay đổi. Đóng Files rồi mở lại để tiếp tục.");
+assert.equal(findAll(modalRoot, (node) => node.classList.contains("files-foot"))[0].children.at(-1).textContent, "Đóng");
+assert.equal(findAll(modalRoot, (node) => node.classList.contains("icon-btn"))[0].attributes["aria-label"], "Đóng");
+
+panel.close();
+downloadFrame.contentDocument.body.textContent = JSON.stringify({ detail: { code: "stale_run", message: "stale_run" } });
+downloadFrame.dispatch("load");
+assert.equal(modalRoot.children.length, 0);
+document.documentElement.lang = "en";
+staleRefresh = true;
+openButton.click();
+await settle();
+const refresh = findAll(modalRoot, (node) => node.tagName === "BUTTON" && node.textContent === "Refresh")[0];
+refresh.click();
+await settle();
+assert.equal(findAll(modalRoot, (node) => node.classList.contains("files-filename")).length, 0);
+assert.equal(findAll(modalRoot, (node) => node.classList.contains("files-status"))[0].textContent, "This profile run changed. Close Files and open it again to continue.");
+assert.equal(requests.filter((request) => request.method === "GET").length, 3);
+assert.equal(refresh.disabled, true);
+
+panel.close();
+assert.equal(document.body.classList.contains("files-open"), false);
+requestErrorCode = "unknown_files_failure";
+openButton.click();
+await settle();
+const unknownFileInput = findAll(modalRoot, (node) => node.tagName === "INPUT" && node.type === "file")[0];
+unknownFileInput.files = [file];
+unknownFileInput.dispatch("change");
+await settle();
+let errorStatus = findAll(modalRoot, (node) => node.classList.contains("files-status"))[0];
+assert.equal(errorStatus.textContent, "Could not complete the Files action. Refresh and try again.");
+assert.equal(errorStatus.textContent.includes("/private/worker/path"), false);
+document.documentElement.lang = "vi";
+panel.labels();
+errorStatus = findAll(modalRoot, (node) => node.classList.contains("files-status"))[0];
+assert.equal(errorStatus.textContent, "Không thể hoàn tất thao tác Files. Làm mới rồi thử lại.");
+requestErrorCode = null;
+panel.close();
+document.documentElement.lang = "en";
+profile.profile_id = "profile-b";
+profile.name = "Fixture B";
+openButton.click();
+await settle();
+const requestsBeforeLatePicker = requests.length;
+unknownFileInput.files = [file];
+unknownFileInput.dispatch("change");
+downloadFrame.dispatch("load");
+await settle();
+assert.equal(requests.length, requestsBeforeLatePicker, "A closed picker must not upload into the next profile");
+assert.equal(findAll(modalRoot, (node) => node.classList.contains("files-filename")).length, 1);
+panel.close();
+profile.profile_id = "profile-a";
+profile.name = "Fixture A";
+let resolvePending;
+pendingList = { promise: new Promise((resolve) => { resolvePending = resolve; }) };
+openButton.click();
+const pending = requests.at(-1);
+assert.equal(pending.method, "GET");
+assert.equal(pending.options.signal.aborted, false);
+panel.close();
+assert.equal(pending.options.signal.aborted, true);
+resolvePending({ run_scope: "scope:late", items: [], limits: {} });
+await settle();
+
+console.log("Files panel behavior passed");

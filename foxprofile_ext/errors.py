@@ -23,6 +23,11 @@ class ErrorCode(str, Enum):
     RUN_UNCERTAIN = "RUN_UNCERTAIN"
     SYNC_FAILED = "SYNC_FAILED"
     STALE_RUN = "STALE_RUN"
+    AUTOMATION_REQUEST_CONFLICT = "AUTOMATION_REQUEST_CONFLICT"
+    AUTOMATION_SESSION_CLOSED = "AUTOMATION_SESSION_CLOSED"
+    AUTOMATION_UNSUPPORTED_ENGINE = "AUTOMATION_UNSUPPORTED_ENGINE"
+    AUTOMATION_UNSUPPORTED_IDENTITY = "AUTOMATION_UNSUPPORTED_IDENTITY"
+    AUTOMATION_RUNTIME_UNAVAILABLE = "AUTOMATION_RUNTIME_UNAVAILABLE"
 
 
 _MESSAGES = {
@@ -45,6 +50,11 @@ _MESSAGES = {
     ErrorCode.RUN_UNCERTAIN: "Browser termination has not been verified.",
     ErrorCode.SYNC_FAILED: "Browser data could not be saved.",
     ErrorCode.STALE_RUN: "Browser assignment is no longer current.",
+    ErrorCode.AUTOMATION_REQUEST_CONFLICT: "Request ID is already bound to another profile.",
+    ErrorCode.AUTOMATION_SESSION_CLOSED: "Automation session no longer accepts input.",
+    ErrorCode.AUTOMATION_UNSUPPORTED_ENGINE: "Automation requires a Camoufox profile.",
+    ErrorCode.AUTOMATION_UNSUPPORTED_IDENTITY: "Automation requires a supported saved profile OS.",
+    ErrorCode.AUTOMATION_RUNTIME_UNAVAILABLE: "Accepted automation runtime is unavailable.",
 }
 
 

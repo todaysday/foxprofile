@@ -3,14 +3,14 @@
 **Изменение:** `add-pinprofit-automation-sessions`  
 **База:** `todaysday/foxprofile`, `codex/openspec-multi-user-manual-browser-workflow`, `caccfb674760bc2de1169ca57751c5296f8e8bb8`  
 **Область:** только изменения Foxprofile; изменения client adapter в PinProfit выполняются в отдельном PinProfit ZIP.  
-**Состояние:** только спецификация; реализация не начата, проверки не запускались.  
+**Состояние:** реализация в работе; выполненные offline-проверки записаны в `completion.review`. Live-приёмка остаётся у DEPLOYMENT_AGENT.
 **Общий контракт:** [Foxprofile ↔ PinProfit contract v1](../../contracts/foxprofile-pinprofit-v1.md).  
-**Переиспользование:** [reuse.md](reuse.md). Все проверки ниже предложены и **NOT RUN**.
+**Переиспользование:** [reuse.md](reuse.md). Отмеченные задачи подтверждены offline-проверками; остальные остаются **NOT RUN**.
 
 ## Срез 1 — Фиксация runtime и миграция extension DB
 
 - [ ] 1.1 Обновить Foxprofile `pyproject.toml`, runtime requirements, CI Python matrix и deployment images для Python `>=3.11` (первый общий runtime 3.12), `playwright==1.62.0` и driver `1.62.0`. Зафиксировать owner-side Camoufox/Myuri/Cursory/browser pins; client-side package pin задаётся только общим контрактом и PinProfit ZIP. Offline проверить package metadata и отказ при несовместимом owner manifest. (BR-03)
-- [ ] 1.2 Добавить versioned migration и конкретный DAO в существующий `ExtensionDatabase` для session/idempotency записей и внутренних одноразовых relay grants. Секреты хранить только в виде hash; активные/uncertain owners не удалять по возрасту. Проверить миграцию с текущей схемы, ограничения, отсутствие открытых grants, duplicate request ID и 24-hour retention для terminal state. (AS-01, AS-03, AR-02)
+- [x] 1.2 Добавить versioned migration и конкретный DAO в существующий `ExtensionDatabase` для session/idempotency записей и внутренних одноразовых relay grants. Секреты хранить только в виде hash; активные/uncertain owners не удалять по возрасту. Проверить миграцию с текущей схемы, ограничения, отсутствие открытых grants, duplicate request ID и 24-hour retention для terminal state. (AS-01, AS-03, AR-02)
 
 ## Срез 2 — Durable lease и допуск точного run
 

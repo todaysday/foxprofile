@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-_SCHEMA_VERSION = 6
+_SCHEMA_VERSION = 7
 
 
 class ExtensionDatabase:
@@ -127,6 +127,52 @@ class ExtensionDatabase:
                     "CREATE TABLE workers (worker_id TEXT PRIMARY KEY, credential_hash TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0 CHECK (revoked IN (0, 1)), draining INTEGER NOT NULL DEFAULT 0 CHECK (draining IN (0, 1)), connected INTEGER NOT NULL DEFAULT 0 CHECK (connected IN (0, 1)), boot_id TEXT, connection_generation INTEGER NOT NULL DEFAULT 0 CHECK (connection_generation >= 0), manifest_digest TEXT NOT NULL, preflight_ok INTEGER NOT NULL DEFAULT 0 CHECK (preflight_ok IN (0, 1)), metrics_json TEXT, active_run_ids_json TEXT NOT NULL DEFAULT '[]', last_seen REAL)"
                 )
                 connection.execute("PRAGMA user_version = 6")
+                version = 6
+            if version < 7:
+                connection.execute(
+                    "ALTER TABLE browser_runs ADD COLUMN automation_mode INTEGER NOT NULL "
+                    "DEFAULT 0 CHECK (automation_mode IN (0, 1))"
+                )
+                connection.execute(
+                    "ALTER TABLE runtime_descriptors ADD COLUMN automation_endpoint TEXT"
+                )
+                connection.execute(
+                    "ALTER TABLE runtime_descriptors ADD COLUMN automation_runtime TEXT"
+                )
+                connection.execute(
+                    "CREATE TABLE automation_sessions ("
+                    "session_id TEXT PRIMARY KEY, service_id TEXT NOT NULL, request_id TEXT NOT NULL, "
+                    "client_tag TEXT NOT NULL, profile_id TEXT NOT NULL, "
+                    "run_id TEXT NOT NULL UNIQUE REFERENCES browser_runs(run_id), host_id TEXT NOT NULL, "
+                    "state TEXT NOT NULL CHECK (state IN "
+                    "('starting', 'ready', 'attached', 'stopping', 'recovering', 'closed', 'failed')), "
+                    "worker_id TEXT, worker_boot_id TEXT, connection_generation INTEGER, "
+                    "identity_os TEXT CHECK (identity_os IN ('linux', 'windows', 'macos')), "
+                    "runtime_json TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL, "
+                    "expires_at REAL, attached_at REAL, terminal_at REAL, "
+                    "UNIQUE (service_id, request_id), "
+                    "CHECK ((worker_id IS NULL AND worker_boot_id IS NULL AND connection_generation IS NULL) "
+                    "OR (worker_id IS NOT NULL AND worker_boot_id IS NOT NULL AND connection_generation > 0)), "
+                    "CHECK ((state IN ('closed', 'failed') AND terminal_at IS NOT NULL AND expires_at IS NULL) "
+                    "OR (state NOT IN ('closed', 'failed') AND terminal_at IS NULL)))"
+                )
+                connection.execute(
+                    "CREATE UNIQUE INDEX automation_one_owner ON automation_sessions(profile_id) "
+                    "WHERE state IN ('starting', 'ready', 'attached', 'stopping', 'recovering')"
+                )
+                connection.execute(
+                    "CREATE TABLE automation_relay_grants ("
+                    "token_hash TEXT PRIMARY KEY CHECK (length(token_hash) = 64), "
+                    "session_id TEXT NOT NULL REFERENCES automation_sessions(session_id) ON DELETE CASCADE, "
+                    "profile_id TEXT NOT NULL, run_id TEXT NOT NULL, worker_id TEXT NOT NULL, "
+                    "worker_boot_id TEXT NOT NULL, connection_generation INTEGER NOT NULL CHECK (connection_generation > 0), "
+                    "created_at REAL NOT NULL, expires_at REAL NOT NULL, consumed_at REAL, "
+                    "CHECK (expires_at > created_at))"
+                )
+                connection.execute(
+                    "CREATE INDEX automation_grants_session ON automation_relay_grants(session_id)"
+                )
+                connection.execute("PRAGMA user_version = 7")
             connection.commit()
         except BaseException:
             if connection.in_transaction:

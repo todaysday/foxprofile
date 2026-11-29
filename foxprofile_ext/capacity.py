@@ -16,7 +16,13 @@ class CapacityService:
         self.assignments = assignments
 
     def reserve(
-        self, principal: PrincipalDTO | None, profiles: Iterable[ProfileRefDTO], host_id: str
+        self,
+        principal: PrincipalDTO | None,
+        profiles: Iterable[ProfileRefDTO],
+        host_id: str,
+        *,
+        automation: bool = False,
+        on_reserved=None,
     ) -> AdmissionResult:
         unique: dict[str, ProfileRefDTO] = {}
         for profile in profiles:
@@ -26,4 +32,9 @@ class CapacityService:
             unique.setdefault(profile.profile_id, profile)
         for profile in unique.values():
             require_profile_access(principal, profile, self.assignments.is_assigned)
-        return self.ledger.reserve((profile.profile_id for profile in unique.values()), host_id)
+        return self.ledger.reserve(
+            (profile.profile_id for profile in unique.values()),
+            host_id,
+            automation=automation,
+            on_reserved=on_reserved,
+        )

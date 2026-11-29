@@ -105,3 +105,4 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 - [ ] DEPLOYMENT_AGENT: complete task 9.1 on Linux x86-64 and ARM64; record accepted browser hashes, native bind/attach, private registry/path/UID isolation and exact stop/save evidence. Keep automation fail-closed until its accepted manifest is installed.
 - [ ] DEPLOYMENT_AGENT: complete task 9.2 on isolated Master/Worker hosts, including generation fencing, loss/restart recovery and save acknowledgement. No Pinterest account action is part of this change.
 - [ ] Preserve the separate existing profile-proxy-in-argv follow-up; new automation transport does not close it.
+- [x] Add schema v7, session/idempotency DAO and hashed one-use grants; verify atomic capacity callbacks, duplicate/race handling, save-proof retention and the existing storage/placement contracts (106 passed).

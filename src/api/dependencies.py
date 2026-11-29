@@ -47,6 +47,11 @@ def domain_http_error(error: DomainError) -> HTTPException:
         ErrorCode.RUN_UNCERTAIN: 409,
         ErrorCode.SYNC_FAILED: 503,
         ErrorCode.STALE_RUN: 409,
+        ErrorCode.AUTOMATION_REQUEST_CONFLICT: 409,
+        ErrorCode.AUTOMATION_SESSION_CLOSED: 409,
+        ErrorCode.AUTOMATION_UNSUPPORTED_ENGINE: 422,
+        ErrorCode.AUTOMATION_UNSUPPORTED_IDENTITY: 422,
+        ErrorCode.AUTOMATION_RUNTIME_UNAVAILABLE: 503,
     }[error.code]
     detail = {"code": error.code.value, "message": error.message}
     if isinstance(error, ProfileCapacityExceeded):

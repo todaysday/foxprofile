@@ -309,4 +309,9 @@ def test_machine_error_codes_match_the_api_contract():
         "RUN_UNCERTAIN",
         "SYNC_FAILED",
         "STALE_RUN",
+        "AUTOMATION_REQUEST_CONFLICT",
+        "AUTOMATION_SESSION_CLOSED",
+        "AUTOMATION_UNSUPPORTED_ENGINE",
+        "AUTOMATION_UNSUPPORTED_IDENTITY",
+        "AUTOMATION_RUNTIME_UNAVAILABLE",
     }

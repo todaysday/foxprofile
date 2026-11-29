@@ -57,6 +57,8 @@ class PlacementScheduler:
         local_host_id: str,
         *,
         allow_remote: bool = True,
+        automation: bool = False,
+        on_reserved=None,
     ) -> AdmissionResult:
         """Reserve an authorized batch atomically, preferring local capacity."""
         profile_batch = _profiles(profiles)
@@ -66,6 +68,7 @@ class PlacementScheduler:
             raise ValueError("local_host_id cannot use a Worker identity")
         if type(allow_remote) is not bool:
             raise ValueError("allow_remote must be bool")
+        self.ledger._validate_automation_reservation(automation, on_reserved, len(profile_batch))
         with self.database.read() as connection:
             local_running_before_sample = frozenset(
                 row["run_id"]
@@ -91,6 +94,9 @@ class PlacementScheduler:
 
             existing = {}
             for profile in profile_batch:
+                self.ledger.require_available(profile.profile_id, connection=connection)
+                if automation:
+                    self.ledger._require_no_profile_use(connection, profile.profile_id)
                 row = connection.execute(
                     self.ledger._run_select()
                     + f" WHERE browser_runs.profile_id = ? AND browser_runs.status IN ({_ACTIVE_SQL})",
@@ -98,6 +104,8 @@ class PlacementScheduler:
                 ).fetchone()
                 if row is not None:
                     record = self.ledger._record(row)
+                    if automation or record.automation_mode:
+                        raise DomainError(ErrorCode.PROFILE_BUSY)
                     if record.status is RunStatus.UNCERTAIN:
                         raise DomainError(ErrorCode.RUN_UNCERTAIN)
                     existing[profile.profile_id] = row
@@ -154,9 +162,10 @@ class PlacementScheduler:
             for profile, host_id, worker in placements:
                 run_id = uuid4().hex
                 connection.execute(
-                    "INSERT INTO browser_runs (run_id, profile_id, host_id, status, created_at) "
-                    "VALUES (?, ?, ?, 'reserved', ?)",
-                    (run_id, profile.profile_id, host_id, now),
+                    "INSERT INTO browser_runs "
+                    "(run_id, profile_id, host_id, status, created_at, automation_mode) "
+                    "VALUES (?, ?, ?, 'reserved', ?, ?)",
+                    (run_id, profile.profile_id, host_id, now, int(automation)),
                 )
                 revision = getattr(profile, "base_revision", None)
                 if revision is not None and (type(revision) is not int or revision < 0):
@@ -178,6 +187,8 @@ class PlacementScheduler:
                     self.ledger._run_select() + " WHERE browser_runs.run_id = ?", (run_id,)
                 ).fetchone()
                 newly_reserved.append(BrowserRunRefDTO(profile.profile_id, run_id))
+                if on_reserved is not None:
+                    on_reserved(connection, self.ledger._record(existing[profile.profile_id]))
             return AdmissionResult(
                 tuple(
                     self.ledger._record(existing[profile.profile_id]) for profile in profile_batch

@@ -17,6 +17,7 @@ import foxprofile_ext.locking as locking
 from foxprofile_ext.locking import catalog_lock
 from foxprofile_ext.maintenance import Installation, MaintenanceError, backup, restore
 from foxprofile_ext.storage import AssignmentDAO, ExtensionDatabase, SettingsDAO, UserDAO
+from foxprofile_ext.storage.database import _SCHEMA_VERSION
 
 
 @pytest.fixture
@@ -236,9 +237,9 @@ def test_maintenance_rejects_lock_symlink_without_changing_target(installation, 
 @pytest.mark.parametrize(
     "sql",
     [
-        "INSERT INTO browser_runs VALUES ('run', 'profile', 'host', 'running', 42, 1, 0)",
-        "INSERT INTO browser_runs VALUES ('run', 'profile', 'host', 'reserved', NULL, NULL, 0)",
-        "INSERT INTO browser_runs VALUES ('run', 'profile', 'host', 'cancelled', 42, 1, 0)",
+        "INSERT INTO browser_runs (run_id, profile_id, host_id, status, pid, start_ticks, created_at) VALUES ('run', 'profile', 'host', 'running', 42, 1, 0)",
+        "INSERT INTO browser_runs (run_id, profile_id, host_id, status, pid, start_ticks, created_at) VALUES ('run', 'profile', 'host', 'reserved', NULL, NULL, 0)",
+        "INSERT INTO browser_runs (run_id, profile_id, host_id, status, pid, start_ticks, created_at) VALUES ('run', 'profile', 'host', 'cancelled', 42, 1, 0)",
         "UPDATE capacity_recovery SET blocked = 1",
         "INSERT INTO manual_leases VALUES ('lease', 'owner', 'personal', 'profile', 'run', 'host', 'recovering', 0, 0, 10, 20, NULL, NULL)",
         "INSERT INTO runtime_descriptors VALUES ('run', 'profile', 'host', 42, 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0)",
@@ -253,6 +254,40 @@ def test_active_or_uncertain_runtime_blocks_backup_and_migrate(installation, tmp
     result = cli("migrate", "--installation", descriptor(installation), "--stopped-and-closed")
     assert result.returncode == 1
     assert "fixture-private-value" not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("version", [7, _SCHEMA_VERSION])
+@pytest.mark.parametrize("kind", ["action", "upload", "download"])
+def test_retained_files_ownership_blocks_maintenance_even_without_named_stage(
+    installation, tmp_path, version, kind
+):
+    migrate(installation)
+    with sqlite3.connect(installation.database) as connection:
+        if version == 7:
+            connection.execute("ALTER TABLE profile_file_transfers DROP COLUMN owner_host_id")
+            connection.execute("PRAGMA user_version = 7")
+        connection.execute(
+            "INSERT INTO profile_file_transfers "
+            "(operation_id, profile_id, run_id, run_scope, kind, reserved_bytes, "
+            "owner_pid, owner_start_ticks, stage_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ("operation", "profile", "run", "scope", kind, 0, 42, 1, None),
+        )
+    with pytest.raises(MaintenanceError, match="active or uncertain"):
+        backup(installation, tmp_path / "snapshot")
+    result = cli("migrate", "--installation", descriptor(installation), "--stopped-and-closed")
+    assert result.returncode == 1
+    assert not (tmp_path / "snapshot").exists()
+    with sqlite3.connect(installation.database) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == version
+        assert connection.execute("SELECT count(*) FROM profile_file_transfers").fetchone()[0] == 1
+
+
+def test_closed_files_admission_barrier_does_not_block_quiescent_backup(installation, tmp_path):
+    migrate(installation)
+    with sqlite3.connect(installation.database) as connection:
+        connection.execute("INSERT INTO profile_file_run_barriers VALUES ('closed-run', 'profile')")
+    backup(installation, tmp_path / "snapshot")
+    assert (tmp_path / "snapshot" / "state.sqlite3").is_file()
 
 
 def test_invalid_saved_capacity_fails_without_reset(installation):
@@ -352,14 +387,15 @@ def test_failed_restore_preserves_empty_destination(installation, tmp_path, monk
 
 def test_future_schema_blocks_maintenance_without_modification(installation, tmp_path):
     migrate(installation)
+    future_version = _SCHEMA_VERSION + 1
     with sqlite3.connect(installation.database) as connection:
-        connection.execute("PRAGMA user_version = 999")
+        connection.execute(f"PRAGMA user_version = {future_version}")
     with pytest.raises(MaintenanceError, match="unsupported extension schema"):
         backup(installation, tmp_path / "snapshot")
     result = cli("migrate", "--installation", descriptor(installation), "--stopped-and-closed")
     assert result.returncode == 1
     with sqlite3.connect(installation.database) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 999
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == future_version
 
 
 def test_descriptor_rejects_relative_and_overlapping_roots(installation):

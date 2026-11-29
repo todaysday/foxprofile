@@ -35,10 +35,12 @@
 
 ## Slice 5 — Native downloads для persistent profiles (`NPD-001`, `NPD-002`)
 
-- [ ] 5.1 Настроить Firefox/Camoufox prefs и Chromium `download.default_directory` на browser-visible confined path `/profile/<actual-mounted-profile-basename>/Downloads`; никогда не передавать host path. Для Chromium merge-ить existing `Preferences` без потери user/persona values.
-- [ ] 5.2 Добавить один local exact-version-guarded helper для Playwright Python/driver `1.62.0`: использовать `_browser_type.py:107-175` `launch_persistent_context` и `:299-330` preparation, выполнить штатную подготовку и до protocol launch менять только prepared `acceptDownloads` на `internal-browser-default`. Сохранить Camoufox options, fingerprint/proxy/env и return wiring. Без monkeypatch, fork, listener, `save_as`, watcher или `downloads_path` managed artifacts.
-- [ ] 5.3 Добавить offline launch-contract tests для обеих engine config, merge existing Chromium prefs, enum shape, version mismatch fail-closed и сохранённых launch options. Проверка: C1, C10.
+- [x] 5.1 Настроить Firefox/Camoufox prefs и Chromium `download.default_directory` на browser-visible confined path `/profile/<actual-mounted-profile-basename>/Downloads`; никогда не передавать host path. Для Chromium merge-ить existing `Preferences` без потери user/persona values.
+- [x] 5.2 Добавить один local exact-version-guarded helper для Playwright Python/driver `1.62.0`: использовать `_browser_type.py:107-175` `launch_persistent_context` и `:299-330` preparation, выполнить штатную подготовку и до protocol launch менять только prepared `acceptDownloads` на `internal-browser-default`. Сохранить Camoufox options, fingerprint/proxy/env и return wiring. Без monkeypatch, fork, listener, `save_as`, watcher или `downloads_path` managed artifacts.
+- [x] 5.3 Добавить offline launch-contract tests для обеих engine config, merge existing Chromium prefs, enum shape, version mismatch fail-closed и сохранённых launch options. Проверка: C1, C10.
 - [ ] 5.4 Зафиксировать native binary version/hash и подготовить живую проверку suggested filename, обычного browser Downloads UI, передачи тех же байтов в Files, обычного prompt behavior и clean stop/reopen. Не отмечать этот acceptance выполненным без реального бинарного прогона отдельного deployment slice. Проверка: C10.
+
+**5.4:** Offline preparation and package/driver identities are complete. Actual deployed browser binary versions/hashes and native execution remain assigned to slice 9.1–9.2, as requested by the user; this checkbox stays open.
 
 ## Slice 6 — Общая панель Browser UI/noVNC (`PFUI-001`, `PFUI-002`, `PFUI-003`)
 

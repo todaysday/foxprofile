@@ -175,6 +175,7 @@ class ChromeEngine:
         extra_args: tuple[str, ...] | list[str] = (),
         allow_unsupported: bool = False,
         sandbox: bool | None = None,
+        native_downloads: bool = False,
     ) -> None:
         if headless not in (True, False, "offscreen"):
             raise ValueError("headless must be True, False or 'offscreen'")
@@ -191,6 +192,7 @@ class ChromeEngine:
         self._extra_args = tuple(extra_args)
         self._allow_unsupported = allow_unsupported
         self.sandbox = default_sandbox() if sandbox is None else sandbox
+        self._native_downloads = native_downloads
 
         self.persona: personas.Persona | None = None
         self.geo: ExitGeo | None = None
@@ -248,16 +250,31 @@ class ChromeEngine:
         set_webrtc_policy(
             self.profile_dir, WEBRTC_POLICY_PROXY if self.bridge else WEBRTC_POLICY_DIRECT
         )
-        self.context = await self._playwright.chromium.launch_persistent_context(
-            str(self.profile_dir),
-            executable_path=str(executable),
-            headless=self.headless is True,
-            args=self.args,
-            ignore_default_args=self._ignored_default_args(),
-            no_viewport=True,
-            chromium_sandbox=self.sandbox,
-            accept_downloads=True,
-        )
+        options = {
+            "executable_path": str(executable),
+            "headless": self.headless is True,
+            "args": self.args,
+            "ignore_default_args": self._ignored_default_args(),
+            "no_viewport": True,
+            "chromium_sandbox": self.sandbox,
+            "accept_downloads": True,
+        }
+        if self._native_downloads:
+            from foxprofile_ext.files.native import (
+                browser_download_path,
+                launch_persistent_context_native,
+                merge_chromium_download_preference,
+            )
+
+            directory = browser_download_path(self.profile_dir)
+            merge_chromium_download_preference(self.profile_dir, directory)
+            self.context = await launch_persistent_context_native(
+                self._playwright.chromium, str(self.profile_dir), **options
+            )
+        else:
+            self.context = await self._playwright.chromium.launch_persistent_context(
+                str(self.profile_dir), **options
+            )
         if self.geo and self.geo.latitude is not None and self.geo.longitude is not None:
             # Only the position is emulated; sites still have to ask for permission.
             await self.context.set_geolocation(

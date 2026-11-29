@@ -90,6 +90,8 @@ async def run_browser(
     engine = None
     _say(f"Starting Chrome engine for {profile_name}...")
     try:
+        from foxprofile_ext.config import extension_enabled
+
         engine = ChromeEngine(
             profile_dir,
             platform=os_type,
@@ -99,6 +101,7 @@ async def run_browser(
             timezone=timezone,
             locale=locale,
             executable=runtime_executable("chrome"),
+            native_downloads=extension_enabled(),
         )
         await ensure_installed()
         _emit_runtime_metadata(None)

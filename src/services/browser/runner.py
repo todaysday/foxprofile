@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 sys.path.insert(
     0,
@@ -409,7 +410,24 @@ async def run_browser(
         pin_geoip_locale(launch_config["locale"])
         display = await asyncio.to_thread(start_virtual_display, launch_config)
         _emit_runtime_metadata(launch_config.get("virtual_display"))
-        async with AsyncCamoufox(**launch_config) as context:
+        from foxprofile_ext.config import extension_enabled
+
+        if extension_enabled():
+            from foxprofile_ext.files.native import (
+                browser_download_path,
+                firefox_download_preferences,
+                native_camoufox,
+            )
+
+            download_directory = browser_download_path(Path(profile_dir))
+            user_prefs = dict(launch_config.get("firefox_user_prefs") or {})
+            user_prefs.update(firefox_download_preferences(download_directory))
+            launch_config["firefox_user_prefs"] = user_prefs
+            context_manager = native_camoufox(**launch_config)
+        else:
+            context_manager = AsyncCamoufox(**launch_config)
+
+        async with context_manager as context:
             _emit_runtime_metadata(
                 launch_config.get("virtual_display"),
                 browser_process=browser_process_metadata("camoufox"),

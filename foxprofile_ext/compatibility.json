@@ -4787,6 +4787,151 @@
         "operation.own",
         "directory.__enter__"
       ]
+    },
+    {
+      "file": "foxprofile_ext/files/native.py",
+      "symbol": "_prepare_native_launch",
+      "purpose": "Pinned Python and driver 1.62.0 and validated source preparation precede the native download enum.",
+      "contract": "Pinned Python and driver 1.62.0 and validated source preparation precede the native download enum.",
+      "covering_test": "tests/test_ext_native_downloads.py::test_installed_pinned_playwright_sources_match_native_launch_seam",
+      "baseline_commit": "530b993ff3a7d211aaa0904fba0817b77c75d4c9",
+      "signature": {
+        "parameters": [
+          {
+            "name": "browser_type",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": "Any"
+          },
+          {
+            "name": "user_data_dir",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": "str | Path"
+          },
+          {
+            "name": "options",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": "dict[str, Any]"
+          }
+        ],
+        "returns": "tuple[Any, dict[str, Any], dict[str, Any]]"
+      },
+      "required_calls": [
+        {
+          "callee": "validate_playwright_installation"
+        },
+        {
+          "callee": "impl._prepare_browser_context_params"
+        },
+        {
+          "callee": "normalize_launch_params"
+        }
+      ],
+      "required_literals": [
+        "internal-browser-default"
+      ],
+      "call_order": [
+        "validate_playwright_installation",
+        "impl._prepare_browser_context_params",
+        "normalize_launch_params"
+      ]
+    },
+    {
+      "file": "foxprofile_ext/files/native.py",
+      "symbol": "launch_persistent_context_native",
+      "purpose": "Native launch retains standard protocol send, browser connection, HAR setup and public return mapping without patching Playwright.",
+      "contract": "Native launch retains standard protocol send, browser connection, HAR setup and public return mapping without patching Playwright.",
+      "covering_test": "tests/test_ext_native_downloads.py::test_pinned_launch_helper_changes_only_prepared_accept_downloads_and_keeps_wiring",
+      "baseline_commit": "530b993ff3a7d211aaa0904fba0817b77c75d4c9",
+      "signature": {
+        "parameters": [
+          {
+            "name": "browser_type",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": "Any"
+          },
+          {
+            "name": "user_data_dir",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": "str | Path"
+          },
+          {
+            "name": "options",
+            "kind": "var_keyword",
+            "required": false,
+            "default": null,
+            "annotation": "Any"
+          }
+        ],
+        "returns": "Any"
+      },
+      "required_calls": [
+        {
+          "callee": "_prepare_native_launch"
+        },
+        {
+          "callee": "impl._channel.send_return_as_dict"
+        },
+        {
+          "callee": "browser._connect_to_browser_type"
+        },
+        {
+          "callee": "context._initialize_har_from_options"
+        },
+        {
+          "callee": "mapping.from_impl"
+        }
+      ]
+    },
+    {
+      "file": "foxprofile_ext/files/native.py",
+      "symbol": "merge_chromium_download_preference",
+      "purpose": "Native Downloads changes only the merged directory preference under pinned no-follow profile descriptors.",
+      "contract": "Native Downloads changes only the merged directory preference under pinned no-follow profile descriptors.",
+      "covering_test": "tests/test_ext_native_downloads.py::test_chromium_preference_merge_preserves_existing_values",
+      "baseline_commit": "530b993ff3a7d211aaa0904fba0817b77c75d4c9",
+      "signature": {
+        "parameters": [
+          {
+            "name": "profile_root",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": "Path"
+          },
+          {
+            "name": "directory",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": "str"
+          }
+        ],
+        "returns": "None"
+      },
+      "required_calls": [
+        {
+          "callee": "_open_absolute_directory"
+        },
+        {
+          "callee": "_verify_preferences_directory"
+        },
+        {
+          "callee": "_stat_regular_at"
+        },
+        {
+          "callee": "os.rename"
+        }
+      ]
     }
   ],
   "routes": [

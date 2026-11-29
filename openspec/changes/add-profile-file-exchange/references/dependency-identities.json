@@ -1,0 +1,19 @@
+{
+  "python": "3.12.14",
+  "architecture": "x86_64",
+  "playwright_python": "1.62.0",
+  "playwright_driver": "1.62.0",
+  "camoufox_python": "0.5.9",
+  "dependency_report_sha256": "d6577f5b2e1e0a944091f9276f0925b29f1f2aec3a57a1ac979037ac68f98e79",
+  "source_archive_sha256": "924197eb67f297e6418c071850fec204d4d38e26410c191a91a3f06fdaac603e",
+  "contract_sha256": "5139d0f498340c581be0dd3d4b69fd82ef4f0bed80efd52aee84b490b40facf6",
+  "observed_package_files_sha256": {
+    "_impl/_browser_type.py": "e298cbc8cdb2f4343d225ef4657dbc7a6aed6053b37522cef31d9b473669dfd7",
+    "async_api/_generated.py": "ef23a469d7054e5cbd4b72285ec4e49731cd2ef398535945d192a417cea2c5c2",
+    "driver/package/package.json": "4556ebbf21a31c5e8dabb49c991ec291c5f00ffcad8b18cda45e4070b8a473bd",
+    "driver/node": "acbe4b8d9153b841ed0697cbfc4f93e767386620edb745ab9358306c0a6f31aa",
+    "camoufox/async_api.py": "b80bb43b9896c3fb3c474b4cbd3402961a98a60d2d622ec8171aab8e76adf425",
+    "driver/package/lib/coreBundle.js": "3258d1cf334c6afc95f22aa9c292436cb976b391e0437f1359c83b84f0cb9d66"
+  },
+  "native_browser_binaries": "NOT RUN; deployed x86-64/ARM64 executable identities are assigned to DEPLOYMENT_AGENT"
+}

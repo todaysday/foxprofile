@@ -15,6 +15,8 @@ from .logging import setup_logging
 if TYPE_CHECKING:
     from foxprofile_ext.application import ProtectedApplication
     from foxprofile_ext.auth import AuthService
+    from foxprofile_ext.automation.gateway import AutomationGateway
+    from foxprofile_ext.automation.service import AutomationService
     from foxprofile_ext.manual.factory import ManualGateway
     from foxprofile_ext.run_contracts import RunCoordinator
 
@@ -24,6 +26,7 @@ class _ExtensionServices:
     auth_service: AuthService
     protected_application: ProtectedApplication
     manual_gateway_factory: Callable[[], ManualGateway]
+    automation_service_factory: Callable[[], AutomationService]
 
 
 class _PrincipalScopedAdapter:
@@ -198,6 +201,26 @@ class Container:
         return self._get("manual", self._extension_services.manual_gateway_factory)
 
     @property
+    def automation_service(self) -> AutomationService:
+        """One durable automation lifecycle, composed only in protected mode."""
+        return self._get("automation", self._extension_services.automation_service_factory)
+
+    @property
+    def automation_gateway(self) -> AutomationGateway:
+        """Internal transport composition; each connection authenticates separately."""
+        return self._get("automation_gateway", self._build_automation_gateway)
+
+    def _build_automation_gateway(self):
+        from foxprofile_ext.automation.gateway import AutomationGateway
+        from foxprofile_ext.workers.automation import WorkerAutomationRelay
+
+        service = self.automation_service
+        relay = None
+        if hasattr(self.__run_coordinator, "hub"):
+            relay = WorkerAutomationRelay(service, self.__run_coordinator)
+        return AutomationGateway(service, relay)
+
+    @property
     def worker_coordinator(self):
         """Private infrastructure seam; HTTP callers authorize before using it."""
         _ = self._extension_services
@@ -247,6 +270,9 @@ class Container:
             manual = self.__instances.get("manual")
             if manual is not None:
                 manual.shutdown()
+            automation = self.__instances.get("automation")
+            if automation is not None:
+                automation.shutdown()
             shutdown = getattr(self.__run_coordinator, "shutdown", None)
             if callable(shutdown):
                 shutdown(timeout=timeout)
@@ -332,4 +358,20 @@ class Container:
                 database, catalog, auth_service, protected_application, self.__run_coordinator
             )
 
-        return _ExtensionServices(auth_service, protected_application, manual_gateway_factory)
+        def automation_service_factory() -> AutomationService:
+            from foxprofile_ext.automation.service import AutomationService
+
+            return AutomationService(
+                database, catalog, protected_application, self.__run_coordinator
+            )
+
+        from foxprofile_ext.storage.automation import AutomationSessionDAO
+
+        # Existing sessions must be fenced at startup, even if no service client
+        # returns. Empty installations need no idle automation thread.
+        if AutomationSessionDAO(database).active():
+            self.__instances["automation"] = automation_service_factory()
+
+        return _ExtensionServices(
+            auth_service, protected_application, manual_gateway_factory, automation_service_factory
+        )

@@ -69,6 +69,8 @@ class PlacementScheduler:
         if type(allow_remote) is not bool:
             raise ValueError("allow_remote must be bool")
         self.ledger._validate_automation_reservation(automation, on_reserved, len(profile_batch))
+        if automation and profile_batch[0].engine != "camoufox":
+            raise DomainError(ErrorCode.RUNTIME_INCOMPATIBLE)
         with self.database.read() as connection:
             local_running_before_sample = frozenset(
                 row["run_id"]

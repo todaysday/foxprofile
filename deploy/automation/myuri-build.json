@@ -1,0 +1,26 @@
+{
+  "status": "SOURCE_BUILD_VERIFIED",
+  "source_url": "https://github.com/JWriter20/Myuri",
+  "source_commit": "43da392c62de81227647b545b9278da716f72cc4",
+  "source_subdirectory": "python",
+  "artifact": "myuri-5.1.0-py3-none-any.whl",
+  "size_bytes": 82389,
+  "sha256": "dbb81ffaf46714daf3250860310422d34f17c5e0c2e112c32ede0e8d52373d43",
+  "repeat_build_sha256": "dbb81ffaf46714daf3250860310422d34f17c5e0c2e112c32ede0e8d52373d43",
+  "requires_python": ">=3.11",
+  "build_python": "3.12.14",
+  "license": "LGPL-3.0-or-later",
+  "build_command": "python -m pip wheel --no-deps --no-build-isolation ./python --wheel-dir wheels",
+  "build_packages": {
+    "hatchling": "1.29.0",
+    "packaging": "26.4",
+    "pathspec": "1.1.1",
+    "pluggy": "1.7.0",
+    "trove-classifiers": "2026.9.21.13"
+  },
+  "included_notices": {
+    "myuri-5.1.0.dist-info/licenses/LICENSE": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+    "myuri-5.1.0.dist-info/licenses/NOTICE": "c004dce408d58e3f469f1a696140c14a2b6db82af0ae7fb62db75e7e327143ef"
+  },
+  "native_acceptance": "NOT_RUN"
+}

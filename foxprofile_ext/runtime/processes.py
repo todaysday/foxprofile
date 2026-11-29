@@ -86,12 +86,17 @@ class RuntimeSupervisor:
         self._handles: dict[str, subprocess.Popen[str]] = {}
         self._owned_runs: dict[str, BrowserRunRefDTO] = {}
         self._prepared_runs: set[BrowserRunRefDTO] = set()
+        self._prepared_automation: dict[BrowserRunRefDTO, dict[str, str]] = {}
         self._lock = threading.RLock()
         self._closed = False
 
     def spawn_browser(self, profile: Profile, profile_id: str, run_id: str) -> object:
         """Return a Popen-compatible supervisor handle for BrowserLauncher."""
-        return self._spawn(profile, profile_id, run_id, runner_command(profile))
+        run = self.ledger.get(BrowserRunRefDTO(profile_id, run_id))
+        automation = run is not None and run.automation_mode
+        return self._spawn(
+            profile, profile_id, run_id, runner_command(profile, automation=automation)
+        )
 
     def prepare_browser(self, profile: Profile, profile_id: str, run_id: str) -> None:
         """Prepare one admitted browser launch before the catalog lock is reacquired."""
@@ -106,11 +111,27 @@ class RuntimeSupervisor:
         try:
             if self.prepare_launch is not None:
                 self.prepare_launch(profile)
+            automation_runtime = None
+            run = self.ledger.get(ref)
+            if run is not None and run.automation_mode:
+                from ..automation.runtime import load_runtime_manifest
+
+                if profile.engine != "camoufox":
+                    raise DomainError(ErrorCode.VALIDATION_ERROR)
+                automation_runtime = load_runtime_manifest(
+                    browser_executable=self.settings.get("FOXPROFILE_CAMOUFOX_EXECUTABLE")
+                )
+                if not self.worker_execution:
+                    from ..workers.profile_store import initialize_profile_sync_database
+
+                    initialize_profile_sync_database(self.database)
             self._require_reserved(ref)
             with self._lock:
                 if self._closed:
                     raise RuntimeError("Runtime lifecycle manager has shut down")
                 self._prepared_runs.add(ref)
+                if automation_runtime is not None:
+                    self._prepared_automation[ref] = automation_runtime
         except BaseException:
             self.ledger.cancel_unclaimed(ref)
             self._forget_terminal_run(ref)
@@ -119,6 +140,7 @@ class RuntimeSupervisor:
     def discard_prepared(self, ref: BrowserRunRefDTO) -> None:
         with self._lock:
             self._prepared_runs.discard(ref)
+            self._prepared_automation.pop(ref, None)
         self._forget_terminal_run(ref)
 
     def _spawn(
@@ -157,8 +179,16 @@ class RuntimeSupervisor:
             self._owned_runs[run_id] = ref
             prepared = helper_stdin is None and ref in self._prepared_runs
             self._prepared_runs.discard(ref)
+            automation_runtime = self._prepared_automation.pop(ref, None)
         process = None
         try:
+            if current.automation_mode and (
+                not prepared
+                or helper_stdin is not None
+                or profile.engine != "camoufox"
+                or automation_runtime is None
+            ):
+                raise RuntimeError("Automation runtime must be verified before launch")
             if helper_stdin is None and self.prepare_launch is not None and not prepared:
                 self.prepare_launch(profile)
             self._require_open_and_reserved(ref)
@@ -172,6 +202,15 @@ class RuntimeSupervisor:
                 raise RuntimeError("private runtime directory is unavailable")
             private_tmp.mkdir(mode=0o700, exist_ok=True)
             private_tmp.chmod(0o700)
+            if current.automation_mode:
+                # bwrap would otherwise create this parent with its default
+                # mode while mounting the existing read-only GeoIP leaf.
+                cache = private_tmp / ".cache"
+                if cache.is_symlink():
+                    raise RuntimeError("Automation runtime cache is unavailable")
+                cache.mkdir(mode=0o700, exist_ok=True)
+                if cache.stat().st_uid != os.getuid() or cache.stat().st_mode & 0o777 != 0o700:
+                    raise RuntimeError("Automation runtime cache is not private")
             settings = {
                 **self.settings,
                 "FOXPROFILE_HEADLESS": "virtual",
@@ -191,7 +230,10 @@ class RuntimeSupervisor:
                 "helper_stdin": helper_stdin,
                 "engine": profile.engine,
                 "worker_execution": self.worker_execution,
-                "track_local_browser_data": self.track_local_browser_data,
+                "track_local_browser_data": self.track_local_browser_data
+                or (current.automation_mode and not self.worker_execution),
+                "automation_mode": current.automation_mode,
+                "automation_runtime": automation_runtime,
             }
             with self._lock:
                 if self._closed:
@@ -322,6 +364,8 @@ class RuntimeSupervisor:
             if self._owned_runs.get(ref.run_id) == ref:
                 self._owned_runs.pop(ref.run_id, None)
             self._prepared_runs.discard(ref)
+            self._prepared_automation.pop(ref, None)
+        self.registry.clear_automation(ref)
         root = self.data_dir / ".foxprofile-runtime"
         private_tmp = root / ref.run_id
         try:
@@ -344,6 +388,9 @@ class RuntimeSupervisor:
         timeout: float = 60,
     ) -> object:
         ref = BrowserRunRefDTO(profile_id, run_id)
+        run = self.ledger.get(ref)
+        if run is not None and run.automation_mode:
+            raise DomainError(ErrorCode.PROFILE_BUSY)
         record = self.registry.get(ref)
         if record is None:
             raise RuntimeError("Browser is not running")
@@ -524,6 +571,28 @@ class RuntimeSupervisor:
                 ):
                     self._owned_runs[run.ref.run_id] = run.ref
         return report
+
+    def verified_automation_descriptor(self, ref: BrowserRunRefDTO) -> RuntimeDescriptor | None:
+        """Return an exact live run binding only after full browser readiness."""
+        from ..automation.owner import verify_owner_endpoint
+        from ..automation.runtime import RuntimeUnavailable
+
+        run = self.ledger.get(ref)
+        if run is None or not run.automation_mode or run.status is not RunStatus.RUNNING:
+            return None
+        descriptor = self.verified_descriptor(ref)
+        if (
+            descriptor is None
+            or descriptor.automation_endpoint is None
+            or descriptor.automation_runtime is None
+        ):
+            return None
+        try:
+            verify_owner_endpoint(descriptor.tmp_path, descriptor.automation_endpoint)
+        except RuntimeUnavailable:
+            return None
+        current = self.ledger.get(ref)
+        return descriptor if current == run else None
 
     def _probe_run(self, host_id: str, supervisor: ProcessIdentity) -> ProcessLiveness:
         supervisor_state = probe_process(host_id, supervisor)

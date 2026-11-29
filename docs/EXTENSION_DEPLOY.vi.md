@@ -10,7 +10,9 @@ upstream. [English](EXTENSION_DEPLOY.md).
 
 ## Release, dependency và topology
 
-Khóa đúng fork commit, distribution và dependency artifact tương ứng. Đối chiếu
+Khóa đúng fork commit, distribution và dependency artifact tương ứng, dùng Python
+3.12 (tối thiểu 3.11). Automation thêm [runtime gate](AUTOMATION_RUNTIME.vi.md)
+riêng; dependency report cũ không bật automation. Đối chiếu
 `foxprofile_ext/compatibility.json`; manifest không thay thế acceptance trên host.
 Cài distribution và `requirements-extension.txt` trong environment riêng. Lưu
 riêng kết quả `python -m pip freeze --all` vào `dependencies.txt`, giữ wheel,
@@ -32,7 +34,7 @@ resource policy trước khi dùng.
 
 ## Model fingerprint cho dependency chỉ đọc
 
-Environment Camoufox 0.5.9 đã khóa cần model trong
+Environment Camoufox 0.5.10b2 đã pin cần model trong
 `camoufox/fpgen-model.json` trước khi mount dependency chỉ đọc. `camoufox fetch`
 chuẩn bị cả browser và model đã khóa. Nếu đã có browser được xác minh, chỉ chuẩn
 bị model bằng environment đã khóa:

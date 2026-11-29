@@ -1,4 +1,5 @@
 # Observed Linux Python 3.12 development/test environment, 2026-11-07.
+# Historical observation before automation; use deploy/automation/package-pins.json for its pins.
 # Full pip freeze --all; includes development/test/build tools, not a production-only lock.
 # Preserve matching installable artifacts separately; this report does not contain wheel hashes.
 aiohappyeyeballs==2.7.1

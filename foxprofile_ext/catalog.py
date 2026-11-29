@@ -10,6 +10,7 @@ from src.services.profile.manager import ProfileManager
 from src.services.profile.transfer import read_profile_meta
 
 from .locking import catalog_lock
+from .storage.automation import AutomationSessionDAO
 from .storage.dao import (
     AssignmentDAO,
     CatalogOperationDAO,
@@ -193,6 +194,7 @@ class ProfileCatalog:
         return frozenset(record.profile_id for record in self.operations.pending())
 
     def _recover_one(self, record: CatalogOperationRecord) -> None:
+        AutomationSessionDAO(self.operations.database).require_available(record.profile_id)
         profile = next(
             (
                 item
@@ -244,6 +246,10 @@ class ProfileCatalog:
             stored = raw.get(name)
             identity = stored.get("profile_id") if isinstance(stored, dict) else None
             if not isinstance(identity, str) or not identity or identity in seen:
+                gate = AutomationSessionDAO(self.operations.database)
+                gate.require_available(profile.profile_id)
+                if isinstance(identity, str) and identity:
+                    gate.require_available(identity)
                 profile.profile_id = str(uuid.uuid4())
                 changed = True
             seen.add(profile.profile_id)
@@ -267,6 +273,7 @@ class ProfileCatalog:
         destination: str | None = None,
         target_profile_id: str | None = None,
     ) -> CatalogOperationRecord:
+        AutomationSessionDAO(self.operations.database).require_available(profile_id)
         return self.operations.begin(
             str(uuid.uuid4()),
             kind,

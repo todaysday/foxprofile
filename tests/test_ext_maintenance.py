@@ -236,12 +236,19 @@ def test_maintenance_rejects_lock_symlink_without_changing_target(installation, 
 @pytest.mark.parametrize(
     "sql",
     [
-        "INSERT INTO browser_runs VALUES ('run', 'profile', 'host', 'running', 42, 1, 0)",
-        "INSERT INTO browser_runs VALUES ('run', 'profile', 'host', 'reserved', NULL, NULL, 0)",
-        "INSERT INTO browser_runs VALUES ('run', 'profile', 'host', 'cancelled', 42, 1, 0)",
+        "INSERT INTO browser_runs (run_id, profile_id, host_id, status, pid, start_ticks, created_at) "
+        "VALUES ('run', 'profile', 'host', 'running', 42, 1, 0)",
+        "INSERT INTO browser_runs (run_id, profile_id, host_id, status, pid, start_ticks, created_at) "
+        "VALUES ('run', 'profile', 'host', 'reserved', NULL, NULL, 0)",
+        "INSERT INTO browser_runs (run_id, profile_id, host_id, status, pid, start_ticks, created_at) "
+        "VALUES ('run', 'profile', 'host', 'cancelled', 42, 1, 0)",
         "UPDATE capacity_recovery SET blocked = 1",
-        "INSERT INTO manual_leases VALUES ('lease', 'owner', 'personal', 'profile', 'run', 'host', 'recovering', 0, 0, 10, 20, NULL, NULL)",
-        "INSERT INTO runtime_descriptors VALUES ('run', 'profile', 'host', 42, 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0)",
+        "INSERT INTO manual_leases (session_id, owner_user_id, personal_session_id, profile_id, "
+        "browser_run_id, host_id, state, created_at, updated_at, expires_at, cleanup_deadline, "
+        "helper_pid, helper_start_ticks) "
+        "VALUES ('lease', 'owner', 'personal', 'profile', 'run', 'host', 'recovering', 0, 0, 10, 20, NULL, NULL)",
+        "INSERT INTO runtime_descriptors (run_id, profile_id, host_id, supervisor_pid, "
+        "supervisor_start_ticks, updated_at) VALUES ('run', 'profile', 'host', 42, 1, 0)",
     ],
 )
 def test_active_or_uncertain_runtime_blocks_backup_and_migrate(installation, tmp_path, sql):
@@ -253,6 +260,44 @@ def test_active_or_uncertain_runtime_blocks_backup_and_migrate(installation, tmp
     result = cli("migrate", "--installation", descriptor(installation), "--stopped-and-closed")
     assert result.returncode == 1
     assert "fixture-private-value" not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    "state", ["starting", "ready", "attached", "stopping", "recovering", "closed", "failed"]
+)
+def test_automation_owner_must_be_terminal_even_when_browser_ledger_is_closed(
+    installation, tmp_path, state
+):
+    profile_id = migrate(installation)
+    terminal = state in {"closed", "failed"}
+    with sqlite3.connect(installation.database) as connection:
+        connection.execute(
+            "INSERT INTO browser_runs (run_id, profile_id, host_id, status, created_at, "
+            "automation_mode) VALUES ('run', ?, 'host', 'closed', 0, 1)",
+            (profile_id,),
+        )
+        connection.execute(
+            "INSERT INTO automation_sessions (session_id, service_id, request_id, client_tag, "
+            "profile_id, run_id, host_id, state, created_at, updated_at, terminal_at) "
+            "VALUES ('session', 'service', 'request', 'fixture', ?, 'run', 'host', ?, 0, 0, ?)",
+            (profile_id, state, 0 if terminal else None),
+        )
+    snapshot = tmp_path / "snapshot"
+    if terminal:
+        backup(installation, snapshot)
+        assert migrate(installation) == profile_id
+        with sqlite3.connect(snapshot / "state.sqlite3") as connection:
+            assert (
+                connection.execute("SELECT state FROM automation_sessions").fetchone()[0] == state
+            )
+    else:
+        with pytest.raises(MaintenanceError, match="active or uncertain"):
+            backup(installation, snapshot)
+        result = cli("migrate", "--installation", descriptor(installation), "--stopped-and-closed")
+        assert result.returncode == 1
+        assert not snapshot.exists()
+    with sqlite3.connect(installation.database) as connection:
+        assert connection.execute("SELECT state FROM automation_sessions").fetchone()[0] == state
 
 
 def test_invalid_saved_capacity_fails_without_reset(installation):

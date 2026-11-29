@@ -415,6 +415,9 @@ class CatalogOperationDAO:
         ):
             raise ValueError("catalog names must be strings or None")
         with self.database.transaction() as connection:
+            from .automation import AutomationSessionDAO
+
+            AutomationSessionDAO(self.database).require_available(profile_id, connection)
             connection.execute(
                 "INSERT INTO catalog_operations "
                 "(operation_id, kind, profile_id, source_name, destination_name, status, created_at, updated_at, actor_user_id, target_profile_id) "

@@ -8,6 +8,7 @@ from math import isfinite
 
 from ..dto import ManualSessionState, ProcessIdentity
 from ..errors import DomainError, ErrorCode
+from .automation import AutomationSessionDAO
 from .database import ExtensionDatabase
 
 
@@ -76,6 +77,7 @@ class ManualLeaseDAO:
         if expires_at <= created_at or cleanup_deadline <= created_at:
             raise ValueError("lease expiry and cleanup deadline must follow creation")
         with self.database.transaction() as connection:
+            AutomationSessionDAO(self.database).require_available(profile_id, connection=connection)
             row = connection.execute(
                 "SELECT * FROM manual_leases WHERE state != 'closed' LIMIT 1"
             ).fetchone()

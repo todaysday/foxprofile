@@ -7,7 +7,7 @@ import secrets
 import time
 from collections.abc import Callable
 from contextlib import suppress
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from ..auth import AuthService
 from ..dto import (
@@ -21,6 +21,7 @@ from ..dto import (
 )
 from ..errors import DomainError, ErrorCode
 from ..policy import require_personal
+from ..storage.automation import AutomationSessionDAO
 from ..storage.dao import SessionDAO, UserDAO
 from ..storage.manual import HelperLiveness, ManualLeaseDAO, ManualLeaseRecord
 from .contracts import BackendSession, ManualBackend, ManualRuntime
@@ -296,6 +297,7 @@ class ManualSessionService:
         return lease
 
     def _runtime(self, profile_id: str) -> ManualRuntime:
+        AutomationSessionDAO(self._leases.database).require_available(profile_id)
         runtime = self._resolve_runtime(profile_id)
         if runtime is None or runtime.descriptor.run.profile_id != profile_id:
             raise DomainError(ErrorCode.STALE_BROWSER_RUN)
@@ -410,7 +412,7 @@ class ManualSessionService:
             lease.browser_run_id,
             lease.state,
             f"/api/v1/ext/manual-sessions/{lease.session_id}/ws",
-            datetime.fromtimestamp(lease.expires_at, timezone.utc),
+            datetime.fromtimestamp(lease.expires_at, UTC),
         )
 
     def _now(self) -> float:

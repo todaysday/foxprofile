@@ -1,0 +1,66 @@
+{
+  "status": "PACKAGE_METADATA_VERIFIED",
+  "native_browser_acceptance": "NOT_RUN",
+  "wheels": [
+    {
+      "filename": "camoufox-0.5.10b2-py3-none-any.whl",
+      "sha256": "e387227d256d260f74b71d7c8c57eb1011be06983bfe5ca92d78b283122b3ff4",
+      "version": "0.5.10b2",
+      "requires_python": ">=3.11,<4.0",
+      "notices": [
+        "camoufox-0.5.10b2.dist-info/licenses/LICENSE"
+      ],
+      "matches_specification_digest": true
+    },
+    {
+      "filename": "cursory-2.1.0-py3-none-any.whl",
+      "sha256": "eee566900a6f0356c5fe0cb972fb3bf91bece6a118e7700e576ec50d974c811e",
+      "version": "2.1.0",
+      "requires_python": ">=3.11",
+      "notices": [
+        "cursory-2.1.0.dist-info/licenses/LICENSE"
+      ],
+      "matches_specification_digest": true
+    },
+    {
+      "filename": "playwright-1.62.0-py3-none-manylinux1_x86_64.whl",
+      "sha256": "ba33bae6a13b3d9d354c751cb618af357d20fe1d57767cbcce52079bbef17ad3",
+      "version": "1.62.0",
+      "driver_version": "1.62.0",
+      "requires_python": ">=3.10",
+      "wheel_architecture": "x86_64",
+      "notices": [
+        "playwright-1.62.0.dist-info/licenses/LICENSE",
+        "playwright/driver/LICENSE",
+        "playwright/driver/package/LICENSE",
+        "playwright/driver/package/NOTICE",
+        "playwright/driver/package/ThirdPartyNotices.txt"
+      ]
+    },
+    {
+      "filename": "myuri-5.1.0-py3-none-any.whl",
+      "sha256": "dbb81ffaf46714daf3250860310422d34f17c5e0c2e112c32ede0e8d52373d43",
+      "version": "5.1.0",
+      "requires_python": ">=3.11",
+      "source_build_receipt": "myuri-build.json",
+      "notices": [
+        "myuri-5.1.0.dist-info/licenses/LICENSE",
+        "myuri-5.1.0.dist-info/licenses/NOTICE"
+      ]
+    }
+  ],
+  "isolated_installed_metadata": {
+    "status": "PASS",
+    "runtime": {
+      "python_version": "3.12.14",
+      "playwright_version": "1.62.0",
+      "camoufox_version": "0.5.10b2",
+      "myuri_version": "5.1.0",
+      "cursory_version": "2.1.0",
+      "driver_version": "1.62.0"
+    },
+    "myuri_wheel_sha256": "dbb81ffaf46714daf3250860310422d34f17c5e0c2e112c32ede0e8d52373d43",
+    "method": "Installed the four verified owner wheels without dependencies into a fresh private target; ran the real installed_package_runtime validator and checked Myuri install provenance.",
+    "scope": "Package metadata and embedded driver only; no browser launch or native acceptance."
+  }
+}

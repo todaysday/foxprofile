@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 import shutil
-from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -66,7 +65,7 @@ class DesktopBinding:
         return self.session.application
 
     def profile(self, identifier: str) -> Profile:
-        return self.application.perform_profile(self.actor(), f"id:{identifier}", replace)
+        return self.application.profile_snapshot(self.actor(), f"id:{identifier}")
 
     def fingerprint(self, identifier: str, *, reset: bool = False):
         if not reset:

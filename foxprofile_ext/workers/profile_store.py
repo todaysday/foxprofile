@@ -34,6 +34,8 @@ from src.services.profile.transfer import (
 
 from ..dto import BrowserRunRefDTO, ProcessIdentity
 from ..errors import DomainError, ErrorCode
+from ..storage.automation import AutomationSessionDAO
+from ..storage.capacity import CapacityLedger
 from ..storage.database import ExtensionDatabase
 
 _ENGINES = {"camoufox", "chrome"}
@@ -144,6 +146,48 @@ class CommitReceipt:
     receipt_id: str
 
 
+def initialize_profile_sync_database(database) -> None:
+    """Share the existing save journal with local automation without a second store."""
+    with database.transaction() as connection:
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS profile_sync_revisions ("
+            "profile_id TEXT PRIMARY KEY, revision INTEGER NOT NULL CHECK (revision >= 1), "
+            "archive_digest TEXT NOT NULL, identity_digest TEXT NOT NULL, updated_at REAL NOT NULL)"
+        )
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS profile_archive_contents ("
+            "archive_digest TEXT PRIMARY KEY, content_digest TEXT NOT NULL)"
+        )
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS profile_sync_grants ("
+            "token_hash TEXT PRIMARY KEY, profile_id TEXT NOT NULL, run_id TEXT NOT NULL, "
+            "worker_id TEXT NOT NULL, worker_boot_id TEXT NOT NULL, "
+            "connection_generation INTEGER NOT NULL, operation TEXT NOT NULL "
+            "CHECK (operation IN ('download', 'upload')), base_revision INTEGER NOT NULL, "
+            "archive_digest TEXT NOT NULL, expires_at REAL NOT NULL, consumed_at REAL)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS profile_sync_grants_scope "
+            "ON profile_sync_grants(profile_id, run_id, operation)"
+        )
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS profile_sync_snapshots ("
+            "profile_id TEXT NOT NULL, run_id TEXT NOT NULL, base_revision INTEGER NOT NULL, "
+            "archive_digest TEXT NOT NULL, identity_digest TEXT NOT NULL, archive_name TEXT NOT NULL, "
+            "size_bytes INTEGER NOT NULL, created_at REAL NOT NULL, PRIMARY KEY (profile_id, run_id))"
+        )
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS profile_sync_commits ("
+            "profile_id TEXT NOT NULL, run_id TEXT NOT NULL, worker_id TEXT, "
+            "worker_boot_id TEXT, connection_generation INTEGER, base_revision INTEGER NOT NULL, "
+            "archive_digest TEXT NOT NULL, target_revision INTEGER NOT NULL, "
+            "receipt_id TEXT NOT NULL UNIQUE, status TEXT NOT NULL "
+            "CHECK (status IN ('prepared', 'committed', 'failed')), "
+            "stage_name TEXT, backup_name TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL, "
+            "PRIMARY KEY (profile_id, run_id))"
+        )
+
+
 class ProfileStore:
     """Manage canonical data revisions and exact-run transfer authorization."""
 
@@ -190,7 +234,7 @@ class ProfileStore:
             )
         # A prepared intent must be able to find both roots after restart.
         _fsync_directory(self._journal_dir.parent, required=True)
-        self._initialize_tables()
+        initialize_profile_sync_database(self.database)
         self._check_legacy_journal()
 
     def reserve_upload(self, run_id: str, size: int, reservation: object) -> None:
@@ -247,46 +291,6 @@ class ProfileStore:
                         "SYNC_FAILED", "Legacy profile journal requires verified offline recovery."
                     )
 
-    def _initialize_tables(self) -> None:
-        with self.database.transaction() as connection:
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS profile_sync_revisions ("
-                "profile_id TEXT PRIMARY KEY, revision INTEGER NOT NULL CHECK (revision >= 1), "
-                "archive_digest TEXT NOT NULL, identity_digest TEXT NOT NULL, updated_at REAL NOT NULL)"
-            )
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS profile_archive_contents ("
-                "archive_digest TEXT PRIMARY KEY, content_digest TEXT NOT NULL)"
-            )
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS profile_sync_grants ("
-                "token_hash TEXT PRIMARY KEY, profile_id TEXT NOT NULL, run_id TEXT NOT NULL, "
-                "worker_id TEXT NOT NULL, worker_boot_id TEXT NOT NULL, "
-                "connection_generation INTEGER NOT NULL, operation TEXT NOT NULL "
-                "CHECK (operation IN ('download', 'upload')), base_revision INTEGER NOT NULL, "
-                "archive_digest TEXT NOT NULL, expires_at REAL NOT NULL, consumed_at REAL)"
-            )
-            connection.execute(
-                "CREATE INDEX IF NOT EXISTS profile_sync_grants_scope "
-                "ON profile_sync_grants(profile_id, run_id, operation)"
-            )
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS profile_sync_snapshots ("
-                "profile_id TEXT NOT NULL, run_id TEXT NOT NULL, base_revision INTEGER NOT NULL, "
-                "archive_digest TEXT NOT NULL, identity_digest TEXT NOT NULL, archive_name TEXT NOT NULL, "
-                "size_bytes INTEGER NOT NULL, created_at REAL NOT NULL, PRIMARY KEY (profile_id, run_id))"
-            )
-            connection.execute(
-                "CREATE TABLE IF NOT EXISTS profile_sync_commits ("
-                "profile_id TEXT NOT NULL, run_id TEXT NOT NULL, worker_id TEXT, "
-                "worker_boot_id TEXT, connection_generation INTEGER, base_revision INTEGER NOT NULL, "
-                "archive_digest TEXT NOT NULL, target_revision INTEGER NOT NULL, "
-                "receipt_id TEXT NOT NULL UNIQUE, status TEXT NOT NULL "
-                "CHECK (status IN ('prepared', 'committed', 'failed')), "
-                "stage_name TEXT, backup_name TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL, "
-                "PRIMARY KEY (profile_id, run_id))"
-            )
-
     @staticmethod
     def _secure_directory(path: Path) -> None:
         try:
@@ -301,12 +305,21 @@ class ProfileStore:
                 "TRANSFER_INVALID", "Private staging directory permissions are too broad."
             )
 
-    def initialize_identity(self, profile: object) -> str:
+    def initialize_identity(self, profile: object, *, run: object | None = None) -> str:
         """Initialize the engine identity on Master, then return its digest.
 
         This is deliberately the only generation path in this module. Worker
         helpers below validate the persisted identity and never call it.
         """
+        profile_id = _text_attr(profile, "profile_id")
+        if run is None:
+            AutomationSessionDAO(self.database).require_available(profile_id)
+        else:
+            row = self._ledger_row(profile_id, _run_id(run))
+            self._check_run_binding(row, run, profile_id, _run_id(run))
+            self._require_automation_owner(row)
+            if _phase(row["status"]) not in {"reserved", "transferring"}:
+                raise ProfileStoreError("STALE_RUN", "Identity preparation requires a stopped run.")
         profile_dir = self._profile_dir(profile, create=True)
         engine = self._engine(profile)
         os_type = getattr(profile, "os_type", None)
@@ -370,6 +383,7 @@ class ProfileStore:
             raise ProfileStoreError("STALE_RUN", "Run does not own this profile.")
         row = self._ledger_row(profile_id, run_id)
         self._check_run_binding(row, run, profile_id, run_id)
+        self._require_automation_owner(row)
         phase = _phase(row["status"])
         if phase not in {"reserved", "transferring"}:
             raise ProfileStoreError("STALE_RUN", "Run is not eligible for a startup snapshot.")
@@ -380,7 +394,7 @@ class ProfileStore:
                 raise ProfileStoreError("STALE_RUN", "Snapshot belongs to another profile.")
             return existing
 
-        identity_digest = self.initialize_identity(profile)
+        identity_digest = self.initialize_identity(profile, run=run)
         profile_dir = self._profile_dir(profile)
         run_key = hashlib.sha256(run_id.encode("utf-8")).hexdigest()[:32]
         target = self.staging_dir / f"snapshot-{run_key}.zip"
@@ -764,6 +778,7 @@ class ProfileStore:
                     "SYNC_FAILED", "This run's profile commit previously failed."
                 )
             if receipt["status"] == "prepared":
+                self._require_automation_owner(ledger)
                 revision = self._revision(profile_id)
                 if revision is None:
                     raise ProfileStoreError("SYNC_FAILED", "Canonical revision record is missing.")
@@ -776,6 +791,7 @@ class ProfileStore:
                 )
                 return self._finish_commit(profile_id, run_id)
 
+        self._require_automation_owner(ledger)
         if _phase(ledger["status"]) == "uncertain":
             raise ProfileStoreError("RUN_UNCERTAIN", "Run state is uncertain; upload is blocked.")
         if _phase(ledger["status"]) != "syncing":
@@ -907,7 +923,15 @@ class ProfileStore:
                     "SELECT * FROM profile_sync_commits WHERE status = 'prepared' ORDER BY created_at"
                 )
             )
-        self._remove_unclaimed_stages({row["stage_name"] for row in rows})
+        for row in rows:
+            ledger = self._ledger_row(row["profile_id"], row["run_id"])
+            if _owner_values(ledger) != _owner_values(row):
+                raise ProfileStoreError("STALE_RUN", "Recovery owner is no longer current.")
+            self._require_automation_owner(ledger)
+        # A live lease may own transfer staging not journaled yet. Recover
+        # exact prepared intents, retaining unattributed files until it closes.
+        if not AutomationSessionDAO(self.database).active():
+            self._remove_unclaimed_stages({row["stage_name"] for row in rows})
         recovered: list[CommitReceipt] = []
         for row in rows:
             profile_id = row["profile_id"]
@@ -1264,11 +1288,19 @@ class ProfileStore:
     ) -> None:
         if row["profile_id"] != profile_id or row["run_id"] != run_id:
             raise ProfileStoreError("STALE_RUN", "Run identity is stale.")
+        if _row_value(row, "automation_mode"):
+            for key in ("host_id", "worker_id", "worker_boot_id", "connection_generation"):
+                if _object_value(run, key) != _row_value(row, key):
+                    raise ProfileStoreError("STALE_RUN", "Automation owner is no longer current.")
         for key in ("worker_id", "worker_boot_id", "connection_generation"):
             supplied = _object_value(run, key)
             actual = _row_value(row, key)
             if supplied is not None and actual is not None and supplied != actual:
                 raise ProfileStoreError("STALE_RUN", "Run worker generation is stale.")
+
+    def _require_automation_owner(self, row: sqlite3.Row) -> None:
+        ledger = CapacityLedger(self.database)
+        ledger.require_run_owner(ledger._record(row))
 
     @staticmethod
     def _require_remote_owner(row: sqlite3.Row) -> tuple[str, str, int]:

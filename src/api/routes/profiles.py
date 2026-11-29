@@ -222,12 +222,16 @@ def get_profile(
     principal: PrincipalDTO | None = Depends(get_optional_principal),
 ) -> ProfileResponse | JSONResponse:
     if principal is not None:
-        payload = perform_profile(
-            request,
-            principal,
-            name,
-            lambda profile: _protected_profile_response(profile, bl.is_running(profile.name)),
-        )
+        application = request.app.state.container.protected_application
+        try:
+            profile = application.profile_snapshot(principal, name)
+            is_running = any(
+                item.profile_id == profile.profile_id
+                for item in application.running_profiles(principal)
+            )
+        except DomainError as error:
+            raise domain_http_error(error) from error
+        payload = _protected_profile_response(profile, is_running)
         return JSONResponse(payload)
     require_profile(name, pm)
     return build_profile_response(name, pm, bl)

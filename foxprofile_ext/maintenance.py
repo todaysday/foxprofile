@@ -136,7 +136,7 @@ def _assert_closed(database: Path) -> None:
             and not connection.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone()
         ):
             return  # An interrupted first migration rolled back all schema DDL.
-        if version not in range(1, 7):
+        if version not in range(1, 8):
             raise MaintenanceError("unsupported extension schema")
         checks = []
         if version >= 3:
@@ -150,6 +150,10 @@ def _assert_closed(database: Path) -> None:
             checks.append("SELECT 1 FROM manual_leases WHERE state != 'closed' LIMIT 1")
         if version >= 5:
             checks.append("SELECT 1 FROM runtime_descriptors LIMIT 1")
+        if version >= 7:
+            checks.append(
+                "SELECT 1 FROM automation_sessions WHERE state NOT IN ('closed', 'failed') LIMIT 1"
+            )
         if any(connection.execute(query).fetchone() is not None for query in checks):
             raise MaintenanceError(
                 "active or uncertain runtime state; reconcile with the owning manager first"

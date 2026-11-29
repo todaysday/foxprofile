@@ -38,10 +38,15 @@ def _reserve(dao, ledger, profile="profile", request="request", service="service
     return sessions[0]
 
 
-def _running(dao, record, *, remote=False):
+def _running(dao, record, *, remote=False, ready=True):
     with dao.database.transaction() as db:
         db.execute("UPDATE browser_runs SET status = 'running' WHERE run_id = ?", (record.run_id,))
         if remote:
+            db.execute(
+                "INSERT INTO workers (worker_id, credential_hash, manifest_digest, connected, "
+                "boot_id, connection_generation) VALUES ('worker', 'fixture-hash', 'fixture', "
+                "1, 'boot', 1)"
+            )
             db.execute(
                 "INSERT INTO browser_run_placements "
                 "(run_id, worker_id, worker_boot_id, connection_generation) VALUES (?, 'worker', 'boot', 1)",
@@ -56,9 +61,10 @@ def _running(dao, record, *, remote=False):
                 "worker_boot_id = 'boot', connection_generation = 1 WHERE session_id = ?",
                 (record.session_id,),
             )
-    assert dao.mark_ready(
-        record.session_id, "windows", {"fixture": "runtime"}, now=100, expires_at=160
-    )
+    if ready:
+        assert dao.mark_ready(
+            record.session_id, "windows", {"fixture": "runtime"}, now=100, expires_at=160
+        )
     return dao.get(record.session_id)
 
 
@@ -239,6 +245,72 @@ def test_changed_ledger_generation_invalidates_grant_and_owner(tmp_path):
     with pytest.raises(DomainError):
         dao.require_run_owner(run)
     assert dao.reconcile_terminal(record.session_id).state == "attached"
+
+
+@pytest.mark.parametrize("operation", ["ready", "attach", "renew", "issue", "consume"])
+@pytest.mark.parametrize(
+    "worker_change",
+    [
+        "UPDATE workers SET boot_id = 'new-boot'",
+        "UPDATE workers SET connection_generation = 2",
+        "UPDATE workers SET connected = 0",
+        "UPDATE workers SET revoked = 1",
+        "DELETE FROM workers",
+    ],
+    ids=["boot", "generation", "disconnected", "revoked", "missing"],
+)
+def test_worker_registry_change_fences_every_lease_write_before_placement_cleanup(
+    tmp_path, operation, worker_change
+):
+    dao, ledger = _store(tmp_path)
+    record = _running(dao, _reserve(dao, ledger), remote=True, ready=operation != "ready")
+    if operation in {"renew", "issue", "consume"}:
+        record = dao.attach(record.session_id, "service", now=100, expires_at=130)
+    token = dao.issue_grant(record.session_id, record) if operation == "consume" else None
+    validated_run = ledger.get(record.ref)
+
+    # The hub validated this tuple before I/O; the registry changes before the
+    # lease CAS, while the delayed disconnect handler has not touched placement.
+    with dao.database.transaction() as db:
+        db.execute(worker_change)
+    assert ledger.get(record.ref) == validated_run
+
+    if operation == "ready":
+        assert not dao.mark_ready(
+            record.session_id, "windows", {"fixture": "runtime"}, now=101, expires_at=161
+        )
+    elif operation == "attach":
+        with pytest.raises(DomainError) as failure:
+            dao.attach(record.session_id, "service", now=101, expires_at=131)
+        assert failure.value.code is ErrorCode.STALE_RUN
+    elif operation == "renew":
+        assert not dao.renew(record.session_id, "service", now=101, expires_at=131)
+    elif operation == "issue":
+        with pytest.raises(DomainError) as failure:
+            dao.issue_grant(record.session_id, record)
+        assert failure.value.code is ErrorCode.STALE_RUN
+    else:
+        assert not dao.consume_grant(token, record.session_id, "worker", "boot", 1)
+
+    assert dao.get(record.session_id) == record
+    with dao.database.read() as db:
+        grants = db.execute("SELECT consumed_at FROM automation_relay_grants").fetchall()
+        assert len(grants) == (1 if operation == "consume" else 0)
+        assert all(grant["consumed_at"] is None for grant in grants)
+
+
+def test_draining_worker_preserves_its_existing_automation_lease_and_relay(tmp_path):
+    dao, ledger = _store(tmp_path)
+    record = _running(dao, _reserve(dao, ledger), remote=True, ready=False)
+    with dao.database.transaction() as db:
+        db.execute("UPDATE workers SET draining = 1")
+    assert dao.mark_ready(
+        record.session_id, "windows", {"fixture": "runtime"}, now=100, expires_at=160
+    )
+    record = dao.attach(record.session_id, "service", now=100, expires_at=130)
+    assert dao.renew(record.session_id, "service", now=101, expires_at=131)
+    token = dao.issue_grant(record.session_id, record)
+    assert dao.consume_grant(token, record.session_id, "worker", "boot", 1)
 
 
 def test_lease_claim_rejects_mismatched_profile_and_non_transaction(tmp_path):

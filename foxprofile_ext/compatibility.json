@@ -6,69 +6,50 @@
     "scope": "Stable source-audited hook baseline. merged_upstream identifies the incorporated upstream release."
   },
   "candidate": {
-    "commit": "3fc7d3e06be2cff59b229d348fe42920eae39c09",
-    "status": "locked",
-    "note": "Immutable upstream 2.4.1 merge source. Subsequent evidence-only metadata does not change executable or test source. Native deployment acceptance remains open."
+    "commit": null,
+    "status": "uncommitted-draft",
+    "base_commit": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "note": "PinProfit automation implementation; explicit reviewed route/signature additions. Offline and separate deployment receipts below."
   },
   "schema": {
-    "version": 6,
+    "version": 7,
     "catalog_id": "immutable UUID hex; locally persisted; excluded from portable archives",
-    "sql_snapshot": "deploy/extension/schema-v6.json",
-    "sql_sha256": "a49280990de1987baf143560858523b87329e1742ae5aaf66b7b0f48dd65adaa"
+    "sql_snapshot": "deploy/extension/schema-v7.json",
+    "sql_sha256": "350086d97c44be818d6cd7371b34dc8d6aa27dafceda1910c5bbb582c2e2b2d7"
   },
   "offline_evidence": {
-    "status": "PASS on Linux x86_64 / Python 3.12.14; native and deployed-host gates remain open",
-    "record": "openspec/changes/add-distributed-browser-workers/references/upstream-update-2.4.1.md",
+    "status": "PASS with explicit native prerequisites and real-browser exclusions",
+    "record": "openspec/changes/add-pinprofit-automation-sessions/references/implementation-evidence.md",
     "checks": [
       {
-        "command": "python -m pytest -q -rs -m 'not browser' --maxfail=5",
-        "result": "1376 passed, 64 skipped, 24 deselected, 11 warnings in 279.51s (0:04:39)",
-        "log_sha256": "e60907bac8188cf4d036a3b4f7aae543396513c6405961dfb8312f0715d5cef8"
+        "command": ".venv/bin/python -m pytest -q -rs -m 'not browser' --maxfail=8",
+        "result": "1570 passed, 67 skipped, 24 deselected, 11 warnings in 288.36s",
+        "log_sha256": "eb41d0384e7d7625a65f2098b660bad2c31ada89a243088c56512419e557df85"
       },
       {
-        "command": "python -m pytest -q chrome_engine/tests/test_probe_check.py tests/test_ext_compatibility_gate.py",
-        "result": "81 passed, 2 warnings",
-        "log_sha256": "660156a47b64fac63ded0805f5d19fc22ec771df2240aa4a90ea306dcd1427f4"
+        "command": ".venv/bin/python tools/check_extension_compatibility.py",
+        "result": "PASS: 90 route/method entries, 98 hooks, 42 launch callsites; unsafe-drift rehearsals also passed in the full suite"
       },
       {
-        "command": "python tools/check_extension_compatibility.py",
-        "result": "PASS: 84 route/method entries, 94 hooks, 42 launch callsites",
-        "log_sha256": "23584c2be4352404bf642e669cff5d5154dec9c359755e34787c853b46637dc0"
+        "command": "ruff check and ruff format --check src tests chrome_engine foxprofile_ext tools; git diff --check",
+        "result": "PASS; 274 files formatted"
       },
       {
-        "command": "python tools/check_extension_compatibility.py --rehearse",
-        "result": "PASS: all four unsafe drift cases rejected; restored disposable candidate passes",
-        "log_sha256": "8f9f15e8aec671d1f3310762e43eb0807cc1f3bada893f169ee2b2715e0e2ca8"
+        "command": "npx --yes @fission-ai/openspec@1.16.0 validate add-pinprofit-automation-sessions --type change --strict --no-interactive --json",
+        "result": "PASS: one valid change, no issues"
       },
       {
-        "command": "ruff check and ruff format --check src tests chrome_engine foxprofile_ext tools",
-        "result": "PASS; 257 files formatted"
-      },
-      {
-        "command": "Package/API version and changed requirement floors",
-        "result": "PASS: both versions are 2.4.1; installed Camoufox 0.5.9, Flet 1.1.3, tzdata 2026.6, pytest 9.2.0 and Ruff 0.17.6 satisfy upstream floors"
-      },
-      {
-        "command": "git diff --check",
-        "result": "PASS"
-      },
-      {
-        "command": "Build from exact git archive and install into an isolated target",
-        "result": "PASS: 2.4.1 wheel/sdist allowlists; 239 runtime payload files match source bytes in both artifacts and isolated installation"
-      },
-      {
-        "command": "python -m pytest -q tests/test_ext_compatibility_gate.py tests/test_ext_compatibility.py tests/test_ext_packaging.py",
-        "result": "39 passed, 3 warnings in 41.56s",
-        "log_sha256": "18d872b4b8a5f27b39e2bc7c8911007bd1f3e8ff240d8d8dd4d6d91c7384aec0"
+        "command": "Declared requirements and isolated installed owner-wheel metadata/provenance check",
+        "result": "PASS: 18 requirements; Python 3.12.14, Playwright/driver 1.62.0, Camoufox 0.5.10b2, Myuri 5.1.0 exact source-built wheel, Cursory 2.1.0",
+        "record": "deploy/automation/package-verification.json"
       }
     ],
-    "limits": "64 prerequisite skips: 44 Chromium DOM/module and 20 native/confinement cases; 24 actual Chromium-engine cases deselected. No deployment or two-host acceptance established.",
-    "runtime_source_checkpoint": "3fc7d3e06be2cff59b229d348fe42920eae39c09"
+    "limits": "67 prerequisite skips: 44 browser DOM/module, 20 existing native/confinement, 3 AF_UNIX fixtures blocked by execution-policy EPERM. 24 real Chromium-engine cases deselected. No target deployment or two-host acceptance."
   },
   "live_evidence": {
-    "status": "NOT RUN for the 2.4.1 merge candidate; earlier native receipts remain historical. Deployed two-host acceptance remains open.",
-    "owner": "separate authorized Ubuntu 24.04 deployment acceptance; x86-64 and ARM64",
-    "record": "openspec/changes/add-distributed-browser-workers/references/upstream-update-2.4.1.md"
+    "status": "NOT RUN",
+    "owner": "DEPLOYMENT_AGENT",
+    "record": "openspec/changes/add-pinprofit-automation-sessions/tasks.md"
   },
   "hooks": [
     {
@@ -1326,6 +1307,13 @@
             "required": false,
             "default": "''",
             "annotation": "str"
+          },
+          {
+            "name": "automation",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "False",
+            "annotation": "bool"
           }
         ],
         "returns": "int"
@@ -1348,7 +1336,8 @@
         "CONTROL:",
         "BROWSER_STARTED",
         "BROWSER_CLOSED"
-      ]
+      ],
+      "automation_review": "Additive trusted automation flag/atomic lease callback; normal launch defaults preserved."
     },
     {
       "file": "chrome_engine/runner.py",
@@ -3333,6 +3322,20 @@
             "required": true,
             "default": null,
             "annotation": null
+          },
+          {
+            "name": "automation",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "False",
+            "annotation": null
+          },
+          {
+            "name": "on_reserved",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "None",
+            "annotation": null
           }
         ],
         "returns": null
@@ -3348,7 +3351,8 @@
       "call_order": [
         "require_profile_access",
         "self.scheduler.reserve"
-      ]
+      ],
+      "automation_review": "Additive trusted automation flag/atomic lease callback; normal launch defaults preserved."
     },
     {
       "file": "foxprofile_ext/workers/coordinator.py",
@@ -4339,6 +4343,181 @@
         "self.ledger.complete_remote",
         "self._cleanup_snapshot"
       ]
+    },
+    {
+      "file": "foxprofile_ext/automation/gateway.py",
+      "symbol": "service_principal",
+      "purpose": "Require secure transport and existing Bearer service authority without cookie, API-key or query fallback.",
+      "contract": "Require secure transport and existing Bearer service authority without cookie, API-key or query fallback.",
+      "baseline_commit": "530b993ff3a7d211aaa0904fba0817b77c75d4c9",
+      "covering_test": "tests/test_ext_automation_http.py::test_service_bearer_required_without_cookie_key_or_query_fallback",
+      "signature": {
+        "parameters": [
+          {
+            "name": "connection",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          }
+        ],
+        "returns": null
+      },
+      "required_calls": [
+        {
+          "callee": "_secure_transport"
+        },
+        {
+          "callee": "get_request_principal"
+        }
+      ]
+    },
+    {
+      "file": "foxprofile_ext/automation/owner.py",
+      "symbol": "bind_persistent_context",
+      "purpose": "Bind the one ready persistent owner context with no host/port keyword arguments.",
+      "contract": "Bind the one ready persistent owner context with no host/port keyword arguments.",
+      "baseline_commit": "530b993ff3a7d211aaa0904fba0817b77c75d4c9",
+      "covering_test": "tests/test_ext_automation_runtime.py",
+      "signature": {
+        "parameters": [
+          {
+            "name": "context",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": "object"
+          },
+          {
+            "name": "ready",
+            "kind": "keyword_only",
+            "required": true,
+            "default": null,
+            "annotation": "bool"
+          }
+        ],
+        "returns": "str"
+      },
+      "required_calls": [
+        {
+          "callee": "browser.bind",
+          "arguments": [
+            "'FoxProfile automation'"
+          ]
+        },
+        {
+          "callee": "verify_owner_endpoint"
+        }
+      ]
+    },
+    {
+      "file": "foxprofile_ext/runtime/coordinator.py",
+      "symbol": "RuntimeCoordinator.reserve_automation",
+      "purpose": "Authorize an exact stopped profile and reserve its session in the existing capacity transaction before effects.",
+      "contract": "Authorize an exact stopped profile and reserve its session in the existing capacity transaction before effects.",
+      "baseline_commit": "530b993ff3a7d211aaa0904fba0817b77c75d4c9",
+      "covering_test": "tests/test_ext_automation_admission.py",
+      "signature": {
+        "parameters": [
+          {
+            "name": "self",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "principal",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "profile",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "on_reserved",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          }
+        ],
+        "returns": "RunRecord"
+      },
+      "required_calls": [
+        {
+          "callee": "require_service"
+        },
+        {
+          "callee": "self.capacity.reserve",
+          "keyword_values": {
+            "automation": "True",
+            "on_reserved": "on_reserved"
+          }
+        }
+      ]
+    },
+    {
+      "file": "foxprofile_ext/automation/service.py",
+      "symbol": "AutomationService.create",
+      "purpose": "Resolve idempotency and admit one exact run, then start it after releasing the catalog lock.",
+      "contract": "Resolve idempotency and admit one exact run, then start it after releasing the catalog lock.",
+      "baseline_commit": "530b993ff3a7d211aaa0904fba0817b77c75d4c9",
+      "covering_test": "tests/test_ext_automation_http.py::test_post_is_idempotent_and_conflicting_profile_returns_409",
+      "signature": {
+        "parameters": [
+          {
+            "name": "self",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "principal",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": "PrincipalDTO"
+          },
+          {
+            "name": "profile_id",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "request_id",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "client_tag",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          }
+        ],
+        "returns": null
+      },
+      "required_calls": [
+        {
+          "callee": "self.coordinator.reserve_automation"
+        },
+        {
+          "callee": "self._submit"
+        }
+      ]
     }
   ],
   "routes": [
@@ -4356,6 +4535,16 @@
       "classification": "protected",
       "purpose": "Current personal/service principal; per-profile facade authorization and CSRF on cookie mutations.",
       "covering_test": "tests/test_ext_compatibility_gate.py::test_baseline_route_and_source_contracts"
+    },
+    {
+      "key": "HTTP DELETE /api/v1/ext/automation-sessions/{session_id}",
+      "endpoint": "foxprofile_ext.automation.http.stop_session",
+      "dependencies": [
+        "foxprofile_ext.automation.http._principal"
+      ],
+      "classification": "protected-service",
+      "purpose": "Current service Bearer, exclusive automation lease and exact run ownership.",
+      "covering_test": "tests/test_ext_automation_http.py"
     },
     {
       "key": "HTTP DELETE /api/v1/ext/manual-sessions/{session_id}",
@@ -4543,6 +4732,16 @@
       "classification": "protected",
       "purpose": "Current personal/service principal; per-profile facade authorization and CSRF on cookie mutations.",
       "covering_test": "tests/test_ext_compatibility_gate.py::test_baseline_route_and_source_contracts"
+    },
+    {
+      "key": "HTTP GET /api/v1/ext/automation-sessions/{session_id}",
+      "endpoint": "foxprofile_ext.automation.http.read_session",
+      "dependencies": [
+        "foxprofile_ext.automation.http._principal"
+      ],
+      "classification": "protected-service",
+      "purpose": "Current service Bearer, exclusive automation lease and exact run ownership.",
+      "covering_test": "tests/test_ext_automation_http.py"
     },
     {
       "key": "HTTP GET /api/v1/ext/downloads/{download_id}",
@@ -5061,6 +5260,26 @@
       "covering_test": "tests/test_ext_compatibility_gate.py::test_baseline_route_and_source_contracts"
     },
     {
+      "key": "HTTP POST /api/v1/ext/automation-sessions",
+      "endpoint": "foxprofile_ext.automation.http.create_session",
+      "dependencies": [
+        "foxprofile_ext.automation.http._principal"
+      ],
+      "classification": "protected-service",
+      "purpose": "Current service Bearer, exclusive automation lease and exact run ownership.",
+      "covering_test": "tests/test_ext_automation_http.py"
+    },
+    {
+      "key": "HTTP POST /api/v1/ext/automation-sessions/{session_id}/renew",
+      "endpoint": "foxprofile_ext.automation.http.renew_session",
+      "dependencies": [
+        "foxprofile_ext.automation.http._principal"
+      ],
+      "classification": "protected-service",
+      "purpose": "Current service Bearer, exclusive automation lease and exact run ownership.",
+      "covering_test": "tests/test_ext_automation_http.py"
+    },
+    {
       "key": "HTTP POST /api/v1/ext/browser/start-batch",
       "endpoint": "src.api.routes.ext_browser.start_batch",
       "dependencies": [
@@ -5303,12 +5522,28 @@
       "covering_test": "tests/test_ext_compatibility_gate.py::test_baseline_route_and_source_contracts"
     },
     {
+      "key": "WEBSOCKET * /api/v1/ext/automation-sessions/{session_id}/ws",
+      "endpoint": "foxprofile_ext.automation.gateway.automation_websocket",
+      "dependencies": [],
+      "classification": "protected-service",
+      "purpose": "Current service Bearer, exclusive automation lease and exact run ownership.",
+      "covering_test": "tests/test_ext_automation_http.py"
+    },
+    {
       "key": "WEBSOCKET * /api/v1/ext/manual-sessions/{session_id}/ws",
       "endpoint": "foxprofile_ext.manual.http.session_websocket",
       "dependencies": [],
       "classification": "protected-personal-websocket",
       "purpose": "Live personal owner session, exact Origin, current run; AST hook and gateway integration tests.",
       "covering_test": "tests/test_ext_compatibility_gate.py::test_baseline_route_and_source_contracts"
+    },
+    {
+      "key": "WEBSOCKET * /api/v1/workers/automation/{session_id}",
+      "endpoint": "foxprofile_ext.workers.http.automation_relay",
+      "dependencies": [],
+      "classification": "protected-worker-websocket",
+      "purpose": "Exact generation and one-use relay capability.",
+      "covering_test": "tests/test_ext_automation_worker_relay.py"
     },
     {
       "key": "WEBSOCKET * /api/v1/workers/connect",
@@ -5328,10 +5563,16 @@
     }
   ],
   "source_routes": [
+    "foxprofile_ext/automation/gateway.py:automation_websocket:router.websocket('/{session_id}/ws')",
+    "foxprofile_ext/automation/http.py:create_session:router.post('', status_code=202)",
+    "foxprofile_ext/automation/http.py:read_session:router.get('/{session_id}')",
+    "foxprofile_ext/automation/http.py:renew_session:router.post('/{session_id}/renew')",
+    "foxprofile_ext/automation/http.py:stop_session:router.delete('/{session_id}')",
     "foxprofile_ext/manual/http.py:close_session:router.delete('/manual-sessions/{session_id}', dependencies=[Depends(require_cookie_csrf)])",
     "foxprofile_ext/manual/http.py:open_session:router.post('/profiles/{profile_id}/manual-sessions', dependencies=[Depends(require_cookie_csrf)])",
     "foxprofile_ext/manual/http.py:session_status:router.get('/manual-sessions/{session_id}')",
     "foxprofile_ext/manual/http.py:session_websocket:router.websocket('/manual-sessions/{session_id}/ws')",
+    "foxprofile_ext/workers/http.py:automation_relay:router.websocket('/automation/{session_id}')",
     "foxprofile_ext/workers/http.py:connect_worker:router.websocket('/connect')",
     "foxprofile_ext/workers/http.py:download_snapshot:router.get('/runs/{run_id}/snapshot')",
     "foxprofile_ext/workers/http.py:drain_worker:router.post('/{worker_id}/drain', dependencies=[Depends(require_cookie_csrf)])",
@@ -5463,6 +5704,7 @@
     "foxprofile_ext/application.py:ProtectedApplication.perform_authenticated",
     "foxprofile_ext/application.py:ProtectedApplication.perform_profile",
     "foxprofile_ext/application.py:ProtectedApplication.profile_count",
+    "foxprofile_ext/application.py:ProtectedApplication.profile_snapshot",
     "foxprofile_ext/application.py:ProtectedApplication.replace_assignments",
     "foxprofile_ext/application.py:ProtectedApplication.resolve_profile",
     "foxprofile_ext/application.py:ProtectedApplication.run_status",
@@ -5481,6 +5723,8 @@
     "foxprofile_ext/runtime/contracts.py:BrowserRuntimeAdapter.shutdown",
     "foxprofile_ext/runtime/contracts.py:BrowserRuntimeAdapter.spawn_browser",
     "src/core/container.py:Container.auth_service",
+    "src/core/container.py:Container.automation_gateway",
+    "src/core/container.py:Container.automation_service",
     "src/core/container.py:Container.browser_launcher",
     "src/core/container.py:Container.browser_launcher_adapter",
     "src/core/container.py:Container.event_bus",
@@ -5496,45 +5740,38 @@
   "runtime": {
     "python": "3.12.14",
     "libraries": {
-      "camoufox": "0.5.9",
+      "camoufox": "0.5.10b2",
       "playwright": "1.62.0",
       "fastapi": "0.165.0",
       "starlette": "1.6.0",
       "argon2-cffi": "25.1.0",
       "websockets": "16.0",
       "aiohttp": "3.14.5",
-      "flet": "1.1.3"
+      "flet": "1.1.4",
+      "myuri": "5.1.0",
+      "cursory": "2.1.0",
+      "uvicorn": "0.55.0"
     },
-    "camoufox_browser": "NOT RUN for this review: real browser binaries and native display/helper prerequisites are unavailable. Historical target versions are recorded in historical_evidence.",
+    "camoufox_browser": "NOT RUN; accepted per-architecture deployment manifest required.",
     "novnc": "63107bd06d9e1f6136ff21aeda8cd62cbf0d433e",
     "vnc_adapter": "Native x11vnc tests unavailable in this review environment; no new installed-host claim.",
-    "confinement": "Exact supervisor/watchdog/descriptor logic tested with owned process fixtures and offline checks. Native browser/helper confinement remains a deployed-host acceptance gate."
+    "confinement": "Exact supervisor/watchdog/descriptor logic tested with owned process fixtures and offline checks. Native browser/helper confinement remains a deployed-host acceptance gate.",
+    "automation_contract": 1,
+    "automation_pins": "deploy/automation/package-pins.json"
   },
   "deployment": {
     "topology": "One Master lifecycle manager and one ASGI worker per installation, optional outbound-only Ubuntu 24.04 Workers, shared exact-run SQLite admission. Worker PIDs are never local Master death proof.",
     "engines": "Camoufox and Chrome management/capacity; manual access only for supported Camoufox confinement.",
     "offline_host": "Linux/x86_64",
     "live_hosts": {
-      "linux_arm64": "NOT RUN for distributed Worker review; historical single-host evidence remains separate.",
-      "linux_x86_64": "NOT RUN for distributed Worker review; historical single-host evidence remains separate."
+      "linux_arm64": "NOT RUN for PinProfit automation; task 9.1/9.2 belongs to DEPLOYMENT_AGENT.",
+      "linux_x86_64": "NOT RUN for PinProfit automation; task 9.1/9.2 belongs to DEPLOYMENT_AGENT."
     }
   },
   "release_inputs": {
-    "status": "Verified artifacts from exact upstream 2.4.1 merge source; final evidence metadata is separate",
-    "runtime_source_revision": "3fc7d3e06be2cff59b229d348fe42920eae39c09",
-    "wheel_sha256": "a027fe4d82b8cf5138f3194aae7a17cc30693af41eafebaec26d6fef2e8bffca",
-    "sdist_sha256": "80c8bbc8da24cccf3f065a3ee14d910e2af5f1dcf7994d10108e3189602d834d",
-    "dependency_report": "deploy/extension/dependencies-review-py312-linux.txt",
-    "dependency_report_sha256": "6c8ecc19d7dff777ab69f0296ae68b351ddf1402400e81b7c4d1cf16e5dd2288",
-    "dependency_report_scope": "Observed Linux x86_64 Python 3.12.14 review environment, including inherited build/test tools. Installed package versions; direct-source locations are omitted. This is not a production-only dependency or artifact lock.",
-    "note": "These hashes identify the source-checkpoint artifacts. The subsequent evidence commit changes packaged compatibility.json and is a distinct artifact input. Older 2.4.0 receipts remain historical.",
-    "runtime_source_tree": "0b5be382e7789e9f59ed614cc692bf2f4f9008a3",
-    "wheel_filename": "foxprofile-2.4.1-py3-none-any.whl",
-    "sdist_filename": "foxprofile-2.4.1.tar.gz",
-    "source_date_epoch": 1795433125,
-    "runtime_payload_files": 239,
-    "artifact_verification": "Wheel, sdist and isolated installed runtime bytes match the exact source archive.",
-    "post_lock_verification": "39 passed, 3 warnings in 41.56s; locked metadata, distribution allowlists, sdist rebuild and isolated installed payload verified. Later metadata-build artifacts are distinct from the source-checkpoint hashes above."
+    "status": "PENDING final source build",
+    "dependency_report": "deploy/automation/package-verification.json",
+    "note": "Source-built dependencies are verified separately; no accepted browser hash supplied."
   },
   "historical_evidence": [
     {
@@ -5784,6 +6021,116 @@
         }
       },
       "published_evidence_commit": "d62dd92cfdc073d78ddcec1c13342f88c69861dc"
+    },
+    {
+      "candidate": {
+        "commit": "3fc7d3e06be2cff59b229d348fe42920eae39c09",
+        "status": "locked",
+        "note": "Immutable upstream 2.4.1 merge source. Subsequent evidence-only metadata does not change executable or test source. Native deployment acceptance remains open."
+      },
+      "schema": {
+        "version": 6,
+        "catalog_id": "immutable UUID hex; locally persisted; excluded from portable archives",
+        "sql_snapshot": "deploy/extension/schema-v6.json",
+        "sql_sha256": "a49280990de1987baf143560858523b87329e1742ae5aaf66b7b0f48dd65adaa"
+      },
+      "offline_evidence": {
+        "status": "PASS on Linux x86_64 / Python 3.12.14; native and deployed-host gates remain open",
+        "record": "openspec/changes/add-distributed-browser-workers/references/upstream-update-2.4.1.md",
+        "checks": [
+          {
+            "command": "python -m pytest -q -rs -m 'not browser' --maxfail=5",
+            "result": "1376 passed, 64 skipped, 24 deselected, 11 warnings in 279.51s (0:04:39)",
+            "log_sha256": "e60907bac8188cf4d036a3b4f7aae543396513c6405961dfb8312f0715d5cef8"
+          },
+          {
+            "command": "python -m pytest -q chrome_engine/tests/test_probe_check.py tests/test_ext_compatibility_gate.py",
+            "result": "81 passed, 2 warnings",
+            "log_sha256": "660156a47b64fac63ded0805f5d19fc22ec771df2240aa4a90ea306dcd1427f4"
+          },
+          {
+            "command": "python tools/check_extension_compatibility.py",
+            "result": "PASS: 84 route/method entries, 94 hooks, 42 launch callsites",
+            "log_sha256": "23584c2be4352404bf642e669cff5d5154dec9c359755e34787c853b46637dc0"
+          },
+          {
+            "command": "python tools/check_extension_compatibility.py --rehearse",
+            "result": "PASS: all four unsafe drift cases rejected; restored disposable candidate passes",
+            "log_sha256": "8f9f15e8aec671d1f3310762e43eb0807cc1f3bada893f169ee2b2715e0e2ca8"
+          },
+          {
+            "command": "ruff check and ruff format --check src tests chrome_engine foxprofile_ext tools",
+            "result": "PASS; 257 files formatted"
+          },
+          {
+            "command": "Package/API version and changed requirement floors",
+            "result": "PASS: both versions are 2.4.1; installed Camoufox 0.5.9, Flet 1.1.3, tzdata 2026.6, pytest 9.2.0 and Ruff 0.17.6 satisfy upstream floors"
+          },
+          {
+            "command": "git diff --check",
+            "result": "PASS"
+          },
+          {
+            "command": "Build from exact git archive and install into an isolated target",
+            "result": "PASS: 2.4.1 wheel/sdist allowlists; 239 runtime payload files match source bytes in both artifacts and isolated installation"
+          },
+          {
+            "command": "python -m pytest -q tests/test_ext_compatibility_gate.py tests/test_ext_compatibility.py tests/test_ext_packaging.py",
+            "result": "39 passed, 3 warnings in 41.56s",
+            "log_sha256": "18d872b4b8a5f27b39e2bc7c8911007bd1f3e8ff240d8d8dd4d6d91c7384aec0"
+          }
+        ],
+        "limits": "64 prerequisite skips: 44 Chromium DOM/module and 20 native/confinement cases; 24 actual Chromium-engine cases deselected. No deployment or two-host acceptance established.",
+        "runtime_source_checkpoint": "3fc7d3e06be2cff59b229d348fe42920eae39c09"
+      },
+      "live_evidence": {
+        "status": "NOT RUN for the 2.4.1 merge candidate; earlier native receipts remain historical. Deployed two-host acceptance remains open.",
+        "owner": "separate authorized Ubuntu 24.04 deployment acceptance; x86-64 and ARM64",
+        "record": "openspec/changes/add-distributed-browser-workers/references/upstream-update-2.4.1.md"
+      },
+      "release_inputs": {
+        "status": "Verified artifacts from exact upstream 2.4.1 merge source; final evidence metadata is separate",
+        "runtime_source_revision": "3fc7d3e06be2cff59b229d348fe42920eae39c09",
+        "wheel_sha256": "a027fe4d82b8cf5138f3194aae7a17cc30693af41eafebaec26d6fef2e8bffca",
+        "sdist_sha256": "80c8bbc8da24cccf3f065a3ee14d910e2af5f1dcf7994d10108e3189602d834d",
+        "dependency_report": "deploy/extension/dependencies-review-py312-linux.txt",
+        "dependency_report_sha256": "6c8ecc19d7dff777ab69f0296ae68b351ddf1402400e81b7c4d1cf16e5dd2288",
+        "dependency_report_scope": "Observed Linux x86_64 Python 3.12.14 review environment, including inherited build/test tools. Installed package versions; direct-source locations are omitted. This is not a production-only dependency or artifact lock.",
+        "note": "These hashes identify the source-checkpoint artifacts. The subsequent evidence commit changes packaged compatibility.json and is a distinct artifact input. Older 2.4.0 receipts remain historical.",
+        "runtime_source_tree": "0b5be382e7789e9f59ed614cc692bf2f4f9008a3",
+        "wheel_filename": "foxprofile-2.4.1-py3-none-any.whl",
+        "sdist_filename": "foxprofile-2.4.1.tar.gz",
+        "source_date_epoch": 1795433125,
+        "runtime_payload_files": 239,
+        "artifact_verification": "Wheel, sdist and isolated installed runtime bytes match the exact source archive.",
+        "post_lock_verification": "39 passed, 3 warnings in 41.56s; locked metadata, distribution allowlists, sdist rebuild and isolated installed payload verified. Later metadata-build artifacts are distinct from the source-checkpoint hashes above."
+      },
+      "runtime": {
+        "python": "3.12.14",
+        "libraries": {
+          "camoufox": "0.5.9",
+          "playwright": "1.62.0",
+          "fastapi": "0.165.0",
+          "starlette": "1.6.0",
+          "argon2-cffi": "25.1.0",
+          "websockets": "16.0",
+          "aiohttp": "3.14.5",
+          "flet": "1.1.3"
+        },
+        "camoufox_browser": "NOT RUN for this review: real browser binaries and native display/helper prerequisites are unavailable. Historical target versions are recorded in historical_evidence.",
+        "novnc": "63107bd06d9e1f6136ff21aeda8cd62cbf0d433e",
+        "vnc_adapter": "Native x11vnc tests unavailable in this review environment; no new installed-host claim.",
+        "confinement": "Exact supervisor/watchdog/descriptor logic tested with owned process fixtures and offline checks. Native browser/helper confinement remains a deployed-host acceptance gate."
+      },
+      "deployment": {
+        "topology": "One Master lifecycle manager and one ASGI worker per installation, optional outbound-only Ubuntu 24.04 Workers, shared exact-run SQLite admission. Worker PIDs are never local Master death proof.",
+        "engines": "Camoufox and Chrome management/capacity; manual access only for supported Camoufox confinement.",
+        "offline_host": "Linux/x86_64",
+        "live_hosts": {
+          "linux_arm64": "NOT RUN for distributed Worker review; historical single-host evidence remains separate.",
+          "linux_x86_64": "NOT RUN for distributed Worker review; historical single-host evidence remains separate."
+        }
+      }
     }
   ],
   "merged_upstream": {

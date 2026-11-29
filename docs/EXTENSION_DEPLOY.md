@@ -12,7 +12,9 @@ and records every required live case and resource measurement. Keep existing
 ## Locked inputs and topology
 
 Deploy an exact fork commit plus its matching built distribution and dependency
-lock/artifacts. `foxprofile_ext/compatibility.json` describes the tested extension
+lock/artifacts using Python 3.12 (minimum 3.11). Automation adds the separate
+[accepted runtime gate](AUTOMATION_RUNTIME.md); legacy dependency observation
+files do not enable it. `foxprofile_ext/compatibility.json` describes the tested extension
 contracts; it is not proof that a target host passed. Install the distribution and
 `requirements-extension.txt` in a dedicated environment. Record `python -m pip
 freeze --all` privately as `dependencies.txt`; retain the corresponding dependency
@@ -36,7 +38,7 @@ TLS, service/container topology, namespace and resource policy before use.
 
 ## Read-only fingerprint model prerequisite
 
-The locked Camoufox 0.5.9 environment needs the model pinned by its installed
+The pinned Camoufox 0.5.10b2 environment needs the model pinned by its installed
 `camoufox/fpgen-model.json` before dependency directories become read-only.
 `camoufox fetch` prepares both browser and pinned model. When a verified browser
 is already installed, prepare only the model with the locked environment:

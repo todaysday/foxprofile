@@ -69,9 +69,9 @@ def _emit_runtime_metadata(
     _safe_print("RUNTIME:" + json.dumps(metadata, separators=(",", ":")))
 
 
-def camoufox_runtime_options(headless: bool | str) -> dict:
+def camoufox_runtime_options(headless: bool | str, *, automation: bool = False) -> dict:
     """Keep browser and stopped-profile helpers on the same native policy."""
-    options = {"headless": headless, "humanize": True}
+    options = {"headless": headless, "humanize": not automation}
     executable = runtime_executable("camoufox")
     if executable is not None:
         options["executable_path"] = executable
@@ -369,6 +369,8 @@ async def run_browser(
     os_type: str,
     timezone: str = "",
     locale: str = "",
+    *,
+    automation: bool = False,
 ) -> int:
     profile_dir = os.path.join(os.getcwd(), DATA_DIR, profile_name)
 
@@ -393,7 +395,11 @@ async def run_browser(
     # record lets the launcher stop it if this process is killed instead.
     display = None
     try:
-        launch_config.update(camoufox_runtime_options(HEADLESS))
+        if automation:
+            from foxprofile_ext.automation.owner import prepare_owner_registry
+
+            prepare_owner_registry()
+        launch_config.update(camoufox_runtime_options(HEADLESS, automation=automation))
         from foxprofile_ext.config import extension_enabled
 
         if extension_enabled():
@@ -437,6 +443,13 @@ async def run_browser(
             context.on("close", lambda: close_event.set())
 
             control_runner, port, token = await control.serve(context)
+            if automation:
+                from foxprofile_ext.automation.owner import bind_persistent_context
+
+                endpoint = await bind_persistent_context(context, ready=True)
+                _safe_print(
+                    "AUTOMATION:" + json.dumps({"endpoint": endpoint}, separators=(",", ":"))
+                )
             # CONTROL must precede BROWSER_STARTED: the launcher reports the
             # profile ready on BROWSER_STARTED and callers may control it at once.
             _safe_print(f"CONTROL:{port}:{token}")
@@ -475,7 +488,11 @@ async def run_browser(
         _safe_print("LAUNCH_CANCELLED")
         return 1
     except Exception as e:
-        _safe_print(f"LAUNCH_FAILED: {type(e).__name__}: {_compact_error(e, 220)}")
+        if automation:
+            # Driver bind errors can contain private registry and launch data.
+            _safe_print("LAUNCH_FAILED: Automation browser launch failed")
+        else:
+            _safe_print(f"LAUNCH_FAILED: {type(e).__name__}: {_compact_error(e, 220)}")
         return 1
     finally:
         if display:
@@ -486,7 +503,11 @@ async def run_browser(
 async def _async_main() -> int:
     loop = asyncio.get_running_loop()
     _setup_signals(loop)
-    return await run_browser(*sys.argv[1:6])
+    options = sys.argv[6:]
+    if options not in ([], ["--automation"]):
+        _safe_print("LAUNCH_FAILED: Invalid runner mode")
+        return 1
+    return await run_browser(*sys.argv[1:6], automation=bool(options))
 
 
 if __name__ == "__main__":

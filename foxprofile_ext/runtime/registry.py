@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import socket
 import time
 from dataclasses import dataclass
@@ -168,6 +169,42 @@ class RuntimeRegistry:
             (port, token, time.time()),
         )
 
+    def publish_automation(
+        self,
+        ref: BrowserRunRefDTO,
+        supervisor: ProcessIdentity,
+        endpoint: str,
+        runtime: dict[str, str],
+    ) -> bool:
+        """Accept only the exact admitted automation runner's private binding."""
+        from ..automation.owner import validate_endpoint
+        from ..automation.runtime import RuntimeUnavailable, validate_public_runtime
+
+        try:
+            validate_endpoint(endpoint)
+            runtime = validate_public_runtime(runtime)
+        except RuntimeUnavailable:
+            return False
+        return self._update(
+            ref,
+            supervisor,
+            "automation_endpoint = ?, automation_runtime = ?, updated_at = ?",
+            (endpoint, json.dumps(runtime, sort_keys=True, separators=(",", ":")), time.time()),
+            automation_only=True,
+        )
+
+    def clear_automation(self, ref: BrowserRunRefDTO) -> None:
+        """Discard private binding metadata only after confirmed terminal cleanup."""
+        with self.database.transaction() as connection:
+            connection.execute(
+                "UPDATE runtime_descriptors SET automation_endpoint = NULL, automation_runtime = NULL "
+                "WHERE run_id = ? AND profile_id = ? AND EXISTS "
+                "(SELECT 1 FROM browser_runs WHERE browser_runs.run_id = runtime_descriptors.run_id "
+                "AND browser_runs.profile_id = runtime_descriptors.profile_id "
+                "AND browser_runs.status IN ('closed', 'cancelled'))",
+                (ref.run_id, ref.profile_id),
+            )
+
     def get(self, ref: BrowserRunRefDTO) -> RuntimeRecord | None:
         run = self.ledger.get(ref)
         if run is None or run.status not in {
@@ -202,6 +239,10 @@ class RuntimeRegistry:
             ProcessIdentity(row["boundary_pid"], row["boundary_start_ticks"])
             if row["boundary_pid"] is not None
             else None,
+            automation_endpoint=row["automation_endpoint"],
+            automation_runtime=json.loads(row["automation_runtime"])
+            if row["automation_runtime"] is not None
+            else None,
         )
         return RuntimeRecord(descriptor, row["updated_at"])
 
@@ -211,14 +252,23 @@ class RuntimeRegistry:
         supervisor: ProcessIdentity,
         assignments: str,
         values: tuple[object, ...],
+        *,
+        automation_only: bool = False,
     ) -> bool:
         with self.database.transaction() as connection:
+            automation_gate = (
+                " AND browser_runs.automation_mode = 1 AND browser_runs.status = 'starting'"
+                if automation_only
+                else ""
+            )
             cursor = connection.execute(
                 f"UPDATE runtime_descriptors SET {assignments} WHERE run_id = ? "
                 "AND profile_id = ? AND supervisor_pid = ? AND supervisor_start_ticks = ? "
                 "AND EXISTS (SELECT 1 FROM browser_runs WHERE browser_runs.run_id = runtime_descriptors.run_id "
                 "AND browser_runs.profile_id = runtime_descriptors.profile_id "
-                "AND browser_runs.status IN ('starting', 'running', 'stopping'))",
+                "AND browser_runs.status IN ('starting', 'running', 'stopping')"
+                + automation_gate
+                + ")",
                 (*values, ref.run_id, ref.profile_id, supervisor.pid, supervisor.start_ticks),
             )
             return cursor.rowcount == 1

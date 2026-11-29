@@ -125,6 +125,9 @@ class FakeProtectedApplication:
     def perform_profile(self, principal: PrincipalDTO, identifier: str, effect):
         return effect(self._resolve(principal, identifier))
 
+    def profile_snapshot(self, principal: PrincipalDTO, identifier: str):
+        return SimpleNamespace(**vars(self._resolve(principal, identifier)))
+
     def replace_assignments(self, principal, user_id, profile_ids):
         principal = self.current_principal(principal)
         for profile_id in profile_ids:

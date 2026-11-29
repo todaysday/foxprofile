@@ -195,7 +195,12 @@ class AutomationSessionDAO:
             if record is None or record.state != "starting":
                 return False
             run = self._run(connection, record.ref)
-            if run is None or _owner(run) != record.owner or run.status is not RunStatus.RUNNING:
+            if (
+                run is None
+                or _owner(run) != record.owner
+                or run.status is not RunStatus.RUNNING
+                or not self._current_worker(connection, record)
+            ):
                 return False
             connection.execute(
                 "UPDATE automation_sessions SET state = 'ready', identity_os = ?, runtime_json = ?, "
@@ -212,7 +217,12 @@ class AutomationSessionDAO:
             if record.state != "ready" or record.attached_at is not None:
                 raise DomainError(ErrorCode.PROFILE_BUSY)
             run = self._run(connection, record.ref)
-            if run is None or _owner(run) != record.owner or run.status is not RunStatus.RUNNING:
+            if (
+                run is None
+                or _owner(run) != record.owner
+                or run.status is not RunStatus.RUNNING
+                or not self._current_worker(connection, record)
+            ):
                 raise DomainError(ErrorCode.STALE_RUN)
             connection.execute(
                 "UPDATE automation_sessions SET state = 'attached', attached_at = ?, updated_at = ?, "
@@ -227,7 +237,12 @@ class AutomationSessionDAO:
             if record is None or record.service_id != service_id or record.state != "attached":
                 return False
             run = self._run(connection, record.ref)
-            if run is None or _owner(run) != record.owner or run.status is not RunStatus.RUNNING:
+            if (
+                run is None
+                or _owner(run) != record.owner
+                or run.status is not RunStatus.RUNNING
+                or not self._current_worker(connection, record)
+            ):
                 return False
             connection.execute(
                 "UPDATE automation_sessions SET updated_at = ?, expires_at = ? WHERE session_id = ?",
@@ -318,7 +333,12 @@ class AutomationSessionDAO:
             ):
                 raise DomainError(ErrorCode.STALE_RUN)
             run = self._run(connection, record.ref)
-            if run is None or _owner(run) != record.owner or run.status is not RunStatus.RUNNING:
+            if (
+                run is None
+                or _owner(run) != record.owner
+                or run.status is not RunStatus.RUNNING
+                or not self._current_worker(connection, record)
+            ):
                 raise DomainError(ErrorCode.STALE_RUN)
             connection.execute(
                 "DELETE FROM automation_relay_grants WHERE session_id = ?", (session_id,)
@@ -359,7 +379,12 @@ class AutomationSessionDAO:
             ):
                 return False
             run = self._run(connection, record.ref)
-            if run is None or _owner(run) != record.owner or run.status is not RunStatus.RUNNING:
+            if (
+                run is None
+                or _owner(run) != record.owner
+                or run.status is not RunStatus.RUNNING
+                or not self._current_worker(connection, record)
+            ):
                 return False
             return (
                 connection.execute(
@@ -381,6 +406,20 @@ class AutomationSessionDAO:
                 ).rowcount
                 == 1
             )
+
+    @staticmethod
+    def _current_worker(connection, record) -> bool:
+        """Fence lease writes against generation changes in this same transaction."""
+        if record.worker_id is None:
+            return True
+        return (
+            connection.execute(
+                "SELECT 1 FROM workers WHERE worker_id = ? AND boot_id = ? "
+                "AND connection_generation = ? AND connected = 1 AND revoked = 0",
+                (record.worker_id, record.worker_boot_id, record.connection_generation),
+            ).fetchone()
+            is not None
+        )
 
     def _run(self, connection, ref):
         row = connection.execute(

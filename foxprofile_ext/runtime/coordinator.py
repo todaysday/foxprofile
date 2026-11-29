@@ -12,6 +12,7 @@ from ..capacity import CapacityService
 from ..dto import BrowserRunRefDTO, PrincipalDTO, ProfileRefDTO
 from ..errors import DomainError, ErrorCode
 from ..locking import catalog_lock
+from ..policy import require_service
 from ..run_contracts import RunLaunchResult, RunStatusResult
 from ..storage.capacity import CapacityLedger, RunRecord, RunStatus
 from .processes import RuntimeSupervisor
@@ -114,6 +115,58 @@ class RuntimeCoordinator:
             )
         return tuple(results)
 
+    def reserve_automation(self, principal, profile, on_reserved) -> RunRecord:
+        """Atomically reserve one new run and its lease before any runtime effect."""
+        if not isinstance(profile, ProfileRefDTO) or not callable(on_reserved):
+            raise DomainError(ErrorCode.VALIDATION_ERROR)
+        with catalog_lock(self.lock_path):
+            actor = require_service(self.authorize(principal, profile))
+            current = self.profile_by_id(profile.profile_id)
+            if current.profile_id != profile.profile_id or current.name != profile.name:
+                raise DomainError(ErrorCode.FORBIDDEN_OR_NOT_FOUND)
+            if current.engine != "camoufox":
+                raise DomainError(ErrorCode.RUNTIME_INCOMPATIBLE)
+            admitted = self.capacity.reserve(
+                actor,
+                (profile,),
+                self.host_id,
+                automation=True,
+                on_reserved=on_reserved,
+            )
+            return admitted.runs[0]
+
+    def start_reserved_automation(self, principal, ref: BrowserRunRefDTO) -> None:
+        """Start only the exact reservation already committed by admission."""
+        if not isinstance(ref, BrowserRunRefDTO):
+            raise DomainError(ErrorCode.VALIDATION_ERROR)
+        with catalog_lock(self.lock_path):
+            profile = self.profile_by_id(ref.profile_id)
+            current = ProfileRefDTO(profile.profile_id, profile.name)
+            require_service(self.authorize(principal, current))
+            run = self.ledger.get(ref)
+            if run is None or not run.automation_mode:
+                raise DomainError(ErrorCode.STALE_RUN)
+            if run.status is not RunStatus.RESERVED:
+                return
+            self._require_start_owner(run, principal)
+        self._prepare_and_start(principal, profile, ref, current.name)
+
+    def _require_start_owner(self, run: RunRecord, principal: PrincipalDTO) -> None:
+        if not run.automation_mode:
+            self.ledger.require_available(run.ref.profile_id)
+            return
+        from ..storage.automation import AutomationSessionDAO
+
+        self.ledger.require_run_owner(run)
+        session = AutomationSessionDAO(self.ledger.database).active_for_profile(run.ref.profile_id)
+        if (
+            session is None
+            or session.ref != run.ref
+            or session.state != "starting"
+            or session.service_id != require_service(principal).subject_id
+        ):
+            raise DomainError(ErrorCode.STALE_RUN)
+
     def _prepare_and_start(
         self, principal: PrincipalDTO, profile: Profile, ref: BrowserRunRefDTO, expected_name: str
     ) -> None:
@@ -124,8 +177,8 @@ class RuntimeCoordinator:
             self.runtime.discard_prepared(ref)
             return
 
-        with catalog_lock(self.lock_path):
-            try:
+        try:
+            with catalog_lock(self.lock_path):
                 current_profile = self.profile_by_id(ref.profile_id)
                 if (
                     current_profile.profile_id != ref.profile_id
@@ -134,38 +187,42 @@ class RuntimeCoordinator:
                     raise DomainError(ErrorCode.FORBIDDEN_OR_NOT_FOUND)
                 current_ref = ProfileRefDTO(current_profile.profile_id, current_profile.name)
                 self.authorize(principal, current_ref)
-            except DomainError:
-                self.ledger.cancel_unclaimed(ref)
-                self.runtime.discard_prepared(ref)
-                return
+                run = self.ledger.get(ref)
+                if (
+                    run is None
+                    or run.host_id != self.host_id
+                    or run.status is not RunStatus.RESERVED
+                ):
+                    raise DomainError(ErrorCode.STALE_RUN)
+                self._require_start_owner(run, principal)
+        except DomainError:
+            self.ledger.cancel_unclaimed(ref)
+            self.runtime.discard_prepared(ref)
+            return
 
-            run = self.ledger.get(ref)
-            if run is None or run.host_id != self.host_id or run.status is not RunStatus.RESERVED:
+        # Reservation and exact child claim fence a concurrent Stop. No process
+        # preparation, spawn, or wait may keep the catalog admission lock held.
+        try:
+            started = self.launcher.start_thread(
+                current_profile,
+                lambda _message: None,
+                on_ready=lambda: self.ledger.mark_running(ref),
+                on_stop=lambda: self._launch_stopped(ref),
+                run_id=ref.run_id,
+                profile_id=ref.profile_id,
+            )
+            if not started:
                 self.ledger.cancel_unclaimed(ref)
-                self.runtime.discard_prepared(ref)
-                return
-
-            try:
-                started = self.launcher.start_thread(
-                    current_profile,
-                    lambda _message: None,
-                    on_ready=lambda: self.ledger.mark_running(ref),
-                    on_stop=lambda: self._launch_stopped(ref),
-                    run_id=ref.run_id,
-                    profile_id=ref.profile_id,
-                )
-                if not started:
-                    self.ledger.cancel_unclaimed(ref)
-            except Exception:
-                self.ledger.cancel_unclaimed(ref)
-                record = self.ledger.get(ref)
-                if record is not None and record.status in {
-                    RunStatus.STARTING,
-                    RunStatus.RUNNING,
-                }:
-                    self.runtime.request_stop(ref.profile_id, ref.run_id, 1.0)
-            finally:
-                self.runtime.discard_prepared(ref)
+        except Exception:
+            self.ledger.cancel_unclaimed(ref)
+            record = self.ledger.get(ref)
+            if record is not None and record.status in {
+                RunStatus.STARTING,
+                RunStatus.RUNNING,
+            }:
+                self.runtime.request_stop(ref.profile_id, ref.run_id, 1.0)
+        finally:
+            self.runtime.discard_prepared(ref)
 
     def _launch_stopped(self, ref) -> None:
         if not self.ledger.cancel_unclaimed(ref):
@@ -181,7 +238,40 @@ class RuntimeCoordinator:
         self, principal: PrincipalDTO, profile: ProfileRefDTO, *, timeout: float = 30.0
     ) -> bool:
         _, run = self._current_run(principal, profile)
+        if run is not None and run.automation_mode:
+            return self.stop_automation(run, timeout=timeout)
         return self._stop_local(run, timeout) if run is not None else False
+
+    def stop_automation(self, run: RunRecord, *, timeout: float = 30.0) -> bool:
+        current = self._exact_automation_run(run)
+        if current.status in {RunStatus.CANCELLED, RunStatus.CLOSED}:
+            return True
+        self.ledger.require_run_owner(current)
+        self.ledger.revoke_automation(current.ref)
+        return self._stop_local(current, timeout)
+
+    def _exact_automation_run(self, run: RunRecord) -> RunRecord:
+        if not isinstance(run, RunRecord) or not run.automation_mode:
+            raise DomainError(ErrorCode.STALE_RUN)
+        current = self.ledger.get(run.ref)
+        if (
+            current is None
+            or not current.automation_mode
+            or (
+                current.host_id,
+                current.worker_id,
+                current.worker_boot_id,
+                current.connection_generation,
+            )
+            != (
+                run.host_id,
+                run.worker_id,
+                run.worker_boot_id,
+                run.connection_generation,
+            )
+        ):
+            raise DomainError(ErrorCode.STALE_RUN)
+        return current
 
     def _stop_local(self, run: RunRecord, timeout: float) -> bool:
         if run.status is RunStatus.RESERVED:
@@ -198,6 +288,7 @@ class RuntimeCoordinator:
         params: dict[str, object] | None = None,
     ) -> object:
         _, run = self._current_run(principal, profile)
+        self.ledger.require_available(profile.profile_id)
         if run is None:
             raise DomainError(ErrorCode.STALE_BROWSER_RUN)
         return self._control_local(run.ref, action, params)

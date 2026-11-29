@@ -1,0 +1,167 @@
+# Bàn giao live acceptance cho automation
+
+[English](AUTOMATION_ACCEPTANCE.md).
+
+**Công việc deployment agent vẫn PENDING.** Người dùng đã cho phép một agent
+khác thực hiện live acceptance cuối cùng. Tài liệu này không deploy, không bật
+runtime, không xác nhận browser test đã pass. Browser/target host checks là
+**NOT RUN**. Trong workspace triển khai, `socket(AF_UNIX)` bị `EPERM`; transport
+report ghi 34 offline test pass và ba native socket fixture bị chặn. Phải chạy lại
+trên target runtime, không thay bằng TCP.
+
+Dùng [acceptance matrix](../deploy/automation/acceptance-matrix.json),
+[contract v1](../openspec/contracts/foxprofile-pinprofit-v1.md),
+[tasks 9.1/9.2](../openspec/changes/add-pinprofit-automation-sessions/tasks.md) và
+[hướng dẫn artifact/manifest](AUTOMATION_RUNTIME.vi.md). Chỉ dùng profile dùng
+một lần, Master/Worker state cô lập và fixture origin kiểm soát được, với cookie,
+localStorage, text và upload giả lập. Không publish Pinterest, sửa Google Sheets,
+đăng nhập tài khoản, xử lý CAPTCHA hay tác động tài khoản bên ngoài.
+
+## 1. Khóa candidate thực tế
+
+Lấy commit triển khai cuối từ kết quả root agent. Matrix cố ý để
+`candidate_source_commit` null; checkpoint chỉ có storage không phải candidate
+cuối. Điền bản private bằng commit đầy đủ 40 ký tự, application wheel hash,
+source-build receipt, interpreter version và installed deployment receipt. Master
+và Worker dùng cùng source revision đã chọn, runtime pin tương thích. Ghi cả
+revision/hash của client harness.
+
+Repo không định nghĩa container image. Ghi interpreter service, wheel/native
+artifact và systemd/configuration receipt thực tế. Chỉ ghi image digest nếu
+deployment thực sự có image; không tự tạo revision hoặc thay commit bằng branch
+có thể thay đổi.
+
+Chạy từ checkout đã chọn bằng Python của service; lưu đường dẫn, account data và
+receipt gốc trong evidence private:
+
+```bash
+git rev-parse HEAD
+git status --porcelain
+.venv/bin/python --version
+.venv/bin/python -m pip freeze --all
+.venv/bin/python -c 'import json; from foxprofile_ext.automation.runtime import installed_package_runtime; print(json.dumps(installed_package_runtime(), sort_keys=True))'
+```
+
+So wheel hash với `deploy/automation/package-pins.json`,
+`package-verification.json`, `myuri-build.json`; giữ LICENSE/NOTICE. Hash riêng
+executable Camoufox thực tế trên **x86_64** và **aarch64**, đọc `version.json`
+cạnh executable. Kiểm tra `direct_url.json` của Myuri đã cài chỉ đúng wheel
+build từ source đã giữ. Package metadata/browser version chưa chứng minh native
+compatibility.
+
+## 2. Offline gate trên candidate đã cài
+
+Giữ `FOXPROFILE_RUN_NATIVE_X_TESTS` chưa đặt hoặc bằng `0`. Các lệnh sau không bật
+real-browser suites:
+
+```bash
+.venv/bin/ruff check src tests chrome_engine foxprofile_ext
+.venv/bin/ruff format --check src tests chrome_engine foxprofile_ext
+.venv/bin/python -m pytest -q tests/test_ext_automation_store.py tests/test_ext_automation_admission.py tests/test_ext_automation_gate.py tests/test_ext_automation_http.py tests/test_ext_automation_runtime.py tests/test_ext_automation_transport.py tests/test_ext_automation_worker_relay.py
+.venv/bin/python -m pytest -q tests/test_ext_manual_service.py tests/test_ext_manual_http.py tests/test_ext_runtime_hooks.py tests/test_process.py tests/test_control.py tests/test_session.py tests/test_ext_packaging.py chrome_engine/tests/test_engine_unit.py
+```
+
+Ghi command, revision, interpreter, exit code, số pass/fail/skip và lý do case bị
+chặn. Native case skip/blocked vẫn chưa được xác minh. Khi thiếu accepted
+manifest, automation POST phải fail closed. Thiếu/sai service authority vẫn bị
+từ chối; personal browser session không cấp quyền automation.
+
+## 3. Native evidence trước khi bật session backend
+
+Thực hiện hai giai đoạn. **Không sửa source gate, monkeypatch acceptance, tạo
+PASS giả hoặc tạm tắt authentication.**
+
+Theo authorization live acceptance hiện có của người dùng, deployment agent
+chuẩn bị rồi chạy **owner harness** dùng một lần, độc lập session API. Harness dùng Python/package đã
+chọn, private run mount thật, confinement builder thật, các helper
+`prepare_owner_registry` và `bind_persistent_context`. Nó chỉ mở persistent
+Camoufox profile tổng hợp của chính nó, `humanize=False`. Harness private chưa là
+CLI được đóng gói trong repo; ghi source hash và invocation chính xác, không giả
+định repo đã có executable test command. Không dùng fake process/socket function
+của offline tests để tạo native evidence.
+
+Chạy độc lập trên hai Linux architecture:
+
+| Native check bắt buộc | Evidence cần ghi |
+| --- | --- |
+| `persistent_context` | Một context có sẵn; synthetic cookie/localStorage, fingerprint và saved identity OS ổn định, gồm OS khác Linux host |
+| `native_pipe_bind` | Title positional bắt buộc; không truyền `host`/`port`; pathname socket từ đúng owner |
+| `private_registry` | `HOME=/tmp`, `TMPDIR=/tmp`, umask `0077`, directory mode `0700`, registry ghi được, GeoIP leaf mapping chỉ đọc không đổi |
+| `long_path_connect` | Host path sâu kết nối qua parent fd đã pin và alias `/proc/self/fd/...`; thiếu procfs/alias quá dài phải fail closed |
+| `symlink_rejection` | Từ chối traversal, basename sai, non-socket, symlink và thay root/parent/socket trước khi target khác nhận traffic |
+| `unrelated_uid_denied` | UID test khác không truy cập được pipe private |
+| `other_run_denied` | Run cô lập khác không truy cập được pipe; dừng R1 không ảnh hưởng R2 |
+| `no_tcp_listener` | Không có raw Playwright TCP/public Worker listener mới; xác định riêng PageController/fixture HTTP listener hiện có |
+| `stop_save` | Xác nhận cleanup process chính xác và persistent save; mở lại profile vẫn giữ synthetic state |
+
+Host service UID và root thuộc phía tin cậy; không tuyên bố cô lập khỏi chúng.
+Nếu namespace/socket/procfs bị chặn, ghi lỗi thực tế và giữ architecture chưa
+accepted. Không dùng abstract socket hoặc TCP thay thế.
+
+Sau khi các check pass, agent có thể tạo accepted automation manifest cho
+architecture **trong installation acceptance cô lập**, bằng runtime đã đo,
+Myuri source-wheel hash và evidence digest theo `AUTOMATION_RUNTIME.vi.md`.
+Overall deployment acceptance vẫn pending. Chạy `load_runtime_manifest()` thật
+dưới service identity, không giả return value. Artifact/interpreter thay đổi làm
+evidence cũ không còn hợp lệ và phải acceptance lại.
+
+Giữ Worker native manifest/preflight riêng. Lệnh hiện có
+`python tools/worker_preflight.py --measure-pins OUTPUT` tạo `MEASURED_ONLY`, không
+PASS. Chỉ dùng generate/verify flow đã mô tả với baseline native evidence thật.
+Evidence automation là phần bổ sung.
+
+## 4. Tích hợp Master/Worker có authentication
+
+Dùng bốn session route và WSS route bình thường trong contract v1. Harness đọc
+credential từ nguồn private hiện có và đặt `Authorization: Bearer ...` header
+trong bộ nhớ process. Không để token/grant trong browser argv, shell command
+argument, query string, payload capture hoặc log. Personal/Worker credential
+không thay service auth. Chỉ lưu opaque session/run ID và exact Worker owner tuple
+trong evidence private; report công khai giữ kết quả/hash, bỏ endpoint/path/host.
+
+Chạy matrix với local và remote ownership trên **cả hai owner architecture**.
+Remote trial cần Master/Worker host riêng, state cô lập. Có thể đổi vai trò sau
+cleanup đầy đủ; không bắt buộc bốn host thường trực. Xác minh một browser/context,
+một client được admission, placement thật và one-use relay grant gắn generation.
+Từ chối client thứ hai không được đóng kết nối đầu tiên.
+
+Client harness tương thích PinProfit dùng `firefox.connect`, đúng một borrowed
+context và page mới bên trong context đó. Gọi Camoufox Myuri adapter một lần với
+saved `identity_os`, `mistake_multiplier=0`; attach lỗi phải kết thúc session.
+Kiểm tra text/contenteditable/Unicode trên fixture, không tuyên bố physical key
+event cho Unicode fallback. Kiểm tra `set_input_files` remote bằng byte/hash nhận
+ở fixture. Chỉ đóng page do client tạo, detach bằng `browser.close()` của remote
+Browser đã connect rồi release
+session. Không đóng borrowed context hoặc tạo Browser/context khác.
+
+Matrix còn yêu cầu Text/NUL fragmentation/coalescing, đúng thứ tự, queue giới hạn,
+backpressure, từ chối rõ ràng message lớn hơn 16 MiB, binary/malformed record
+không log payload. Kiểm tra idempotency/race, mọi shared gate, assigned-user Stop
+được phép, DELETE cũ, attach deadline 60 giây, renew mỗi 10 giây và expiry 30 giây.
+Expiry thu hồi input, không chứng minh process chết hay giới hạn thời gian snapshot.
+
+Trên run dùng một lần, gây WSS/pipe/Worker control loss, generation change, Master
+restart, mất/chậm save acknowledgment và save failure. Xác minh route cũ mất quyền,
+ownership chưa rõ vẫn giữ capacity, không browser mới adopt session cũ, cleanup/save
+chỉ giải phóng đúng run. Sau cleanup kiểm tra lại manual/noVNC, cookie/fingerprint
+helper, PageController, REST/MCP status và Chrome/Camoufox bình thường.
+
+## 5. Recovery, rollback và báo cáo
+
+Dùng quy trình backup profile/catalog/extension DB hiện có trước test. Giữ
+canonical data, Worker snapshot/receipt và run/lease state tại cùng recovery point.
+Drain công việc mới trước rollback. Không xoá lease, clear busy, ép run mới hoặc
+restore profile khi process/save ownership chưa rõ. Dùng recovery path hiện có để
+xác minh exact owner tuple.
+
+Sau clean stop/save đã xác nhận, nếu cần rollback thì restore application,
+environment artifact và data/schema backup phù hợp. Không chạy application cũ trên
+schema v7 hoặc dùng backup không liên quan. Dùng artifact đã giữ, không download
+mới trong recovery.
+
+Trả matrix private đã điền, candidate/application/environment hash, harness
+receipt, runtime manifest đo trên từng architecture và report đã lọc
+PASS/FAIL/BLOCKED/NOT_RUN. Kèm latency/memory, stop/save outcome. Chỉ hoàn tất
+overall acceptance khi mọi required local/remote case pass trên hai architecture;
+nếu chưa, ghi blocker chính xác và giữ ownership bị ảnh hưởng. Acceptance runtime
+không cho phép tác động Pinterest hoặc rollout production ngoài scope hiện có.

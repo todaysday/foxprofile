@@ -443,3 +443,11 @@
 - Fresh source-archive distributions: `foxprofile-2.4.1-py3-none-any.whl` SHA-256 `a027fe4d82b8cf5138f3194aae7a17cc30693af41eafebaec26d6fef2e8bffca`; `foxprofile-2.4.1.tar.gz` SHA-256 `80c8bbc8da24cccf3f065a3ee14d910e2af5f1dcf7994d10108e3189602d834d`. All 239 runtime files match source bytes in both archives and isolated installation. These are the source-checkpoint artifacts; the subsequent evidence-only register update is a distinct packaging input.
 - Code Simplifier before this evidence commit: reviewed the four metadata/documentation changes. Retained the existing register, report, TODO and completion record; no executable, test, schema or hook-contract change is introduced. Historical 2.4.0 evidence stays bound to its original source.
 - Final locked-metadata/compatibility/packaging selection: **39 passed, 3 warnings in 41.56s**; log SHA-256 `18d872b4b8a5f27b39e2bc7c8911007bd1f3e8ff240d8d8dd4d6d91c7384aec0`. The final receipt changes only evidence fields, with no executable or hook change.
+
+
+## PinProfit automation sessions — specification import (2026-11-30)
+
+- Imported only add-pinprofit-automation-sessions and the shared Foxprofile–PinProfit contract v1 from the supplied archive. Base caccfb674760bc2de1169ca57751c5296f8e8bb8 matches the archive; implementation uses a separate feature branch.
+- Scoped the historical no-agent/no-interlock rule to its original manual-workflow change, preserving the prohibition on automatic pause/resume/continuation. File exchange remains a separate change.
+- Code Simplifier pre-commit review: documentation-only import, no new executable abstraction or runtime modification. Archive content preserved exactly except repository-owned TODO/config/review additions.
+- Live acceptance tasks 9.1/9.2 remain pending; no browser hashes or runtime evidence fabricated.

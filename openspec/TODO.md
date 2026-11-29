@@ -96,3 +96,12 @@ Initial implementation evidence: `openspec/changes/add-distributed-browser-worke
 - [x] Lock merged source `3fc7d3e06be2cff59b229d348fe42920eae39c09`, matching 2.4.1 wheel/sdist hashes and publish to the existing user-authorized feature branch. Keep prior source/artifact receipts historical.
 
 Native deployment, supported-host and two-host acceptance remain covered by the existing open items above; this source update does not close them.
+
+
+## `add-pinprofit-automation-sessions` (2026-11-30)
+
+- [x] Import the supplied change and shared contract v1 from Foxprofile_OpenSpec.zip onto a feature branch based on caccfb674760bc2de1169ca57751c5296f8e8bb8; preserve existing changes and review history.
+- [ ] Complete implementation slices 1–8: pinned runtime, durable admission/session DAO, API/lifecycle, shared gate, owner bind, local/Worker relay, offline regressions and deployment handoff.
+- [ ] DEPLOYMENT_AGENT: complete task 9.1 on Linux x86-64 and ARM64; record accepted browser hashes, native bind/attach, private registry/path/UID isolation and exact stop/save evidence. Keep automation fail-closed until its accepted manifest is installed.
+- [ ] DEPLOYMENT_AGENT: complete task 9.2 on isolated Master/Worker hosts, including generation fencing, loss/restart recovery and save acknowledgement. No Pinterest account action is part of this change.
+- [ ] Preserve the separate existing profile-proxy-in-argv follow-up; new automation transport does not close it.

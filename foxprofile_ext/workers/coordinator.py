@@ -320,11 +320,18 @@ class DistributedCoordinator(RuntimeCoordinator):
         current, run = self._current_run(principal, profile)
         if run is None:
             return None
+        state = run.status.value
+        if (
+            self.files is not None
+            and run.status is RunStatus.STOPPING
+            and not self.files.quiescent(run)
+        ):
+            state = "recovering"
         return RunStatusResult(
             current.profile_id,
             current.name,
             run.ref.run_id,
-            run.status.value,
+            state,
             execution_location="remote" if run.worker_id else "local",
         )
 
@@ -363,6 +370,8 @@ class DistributedCoordinator(RuntimeCoordinator):
             return True
         if run.status in {RunStatus.RESERVED, RunStatus.TRANSFERRING}:
             return self._discard_unstarted(run)
+        if self.files is not None:
+            self.files.cancel_run(run)
         if run.status is RunStatus.UNCERTAIN:
             # A lost result need not mean a lost connection. An explicit Stop
             # may still terminate this exact assignment; ordinary control and
@@ -387,6 +396,9 @@ class DistributedCoordinator(RuntimeCoordinator):
         run = self.ledger.get(run.ref)
         if run.status is RunStatus.CLOSED:
             return True
+        if self.files is not None and not self.files.drain(run):
+            self._uncertain(run)
+            raise DomainError(ErrorCode.RUN_UNCERTAIN)
         with self.ledger.database.read() as db:
             proof = db.execute(
                 "SELECT archive_digest FROM worker_stop_proofs WHERE run_id = ?", (run.ref.run_id,)
@@ -441,6 +453,15 @@ class DistributedCoordinator(RuntimeCoordinator):
             connection.worker_id != run.worker_id or connection.boot_id != run.worker_boot_id
         ):
             raise DomainError(ErrorCode.STALE_RUN)
+        if self.files is not None:
+            self.files.cancel_run(run)
+            if proof.get("files_quiescent") is True and self.files.remote is not None:
+                from ..files.contracts import FilesOwner
+
+                self.files.remote.prove_quiescent(FilesOwner.from_run(run))
+            if not self.files.drain(run):
+                self._uncertain(run)
+                raise DomainError(ErrorCode.RUN_UNCERTAIN)
         if proof.get("manual_helpers_stopped") is True:
             with self.ledger.database.transaction() as db:
                 self._record_cleanup_proof(db, run)
@@ -491,6 +512,8 @@ class DistributedCoordinator(RuntimeCoordinator):
                 self._phase(run, latest.status, RunStatus.SYNCING)
 
     def commit_upload(self, run, archive, digest):
+        if self.files is not None and not self.files.quiescent(run):
+            raise DomainError(ErrorCode.RUN_UNCERTAIN)
         # The stop caller is waiting on the worker's HTTPS upload while holding
         # its operation lock. The durable syncing phase owns exclusivity here.
         receipt = self.profiles.replay_committed_receipt(run, archive, run.base_revision, digest)
@@ -546,6 +569,8 @@ class DistributedCoordinator(RuntimeCoordinator):
                 connection.boot_id,
                 connection.generation,
             ):
+                if self.files is not None:
+                    self.files.cancel_run(run)
                 self._uncertain(run)
 
     def _event(self, connection, message):
@@ -629,6 +654,13 @@ class DistributedCoordinator(RuntimeCoordinator):
                     (run.ref.run_id, evidence, time.time()),
                 )
                 self._record_cleanup_proof(db, run)
+            if self.files is not None:
+                from ..files.contracts import FilesOwner
+
+                self.files.cancel_run(run)
+                self.files.remote.prove_quiescent(FilesOwner.from_run(run))
+                if not self.files.drain(run):
+                    return False
             self._uncertain(run)
             if self._reconcile_remote_commit(run):
                 return self.ledger.get(run.ref).status is RunStatus.CLOSED

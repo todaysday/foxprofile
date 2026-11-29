@@ -272,6 +272,8 @@ class CapacityLedger:
                 "UPDATE browser_runs SET status = 'closed' WHERE run_id = ? AND profile_id = ? "
                 "AND host_id = ? AND pid = ? AND start_ticks = ? "
                 "AND status IN ('starting', 'running', 'stopping') AND NOT EXISTS "
+                "(SELECT 1 FROM profile_file_transfers f WHERE f.run_id = browser_runs.run_id) "
+                "AND NOT EXISTS "
                 "(SELECT 1 FROM browser_run_placements WHERE browser_run_placements.run_id = browser_runs.run_id "
                 f"AND browser_run_placements.worker_id IS NOT NULL) AND host_id NOT GLOB '{_REMOTE_HOST_GLOB}'",
                 (ref.run_id, ref.profile_id, current.host_id, process.pid, process.start_ticks),
@@ -366,6 +368,10 @@ class CapacityLedger:
             return False
         with self.database.transaction() as connection:
             allowed_states = "'syncing', 'uncertain'"
+            if connection.execute(
+                "SELECT 1 FROM profile_file_transfers WHERE run_id = ? LIMIT 1", (ref.run_id,)
+            ).fetchone():
+                return False
             if commit_receipt_id is not None:
                 if not sync_verified or quarantined or no_process_created:
                     return False
@@ -476,7 +482,9 @@ class CapacityLedger:
                 elif liveness is ProcessLiveness.DEAD:
                     cursor = connection.execute(
                         "UPDATE browser_runs SET status = 'closed' WHERE run_id = ? "
-                        "AND pid = ? AND start_ticks = ? AND status IN ('starting', 'running', 'stopping')",
+                        "AND pid = ? AND start_ticks = ? AND status IN ('starting', 'running', 'stopping') "
+                        "AND NOT EXISTS (SELECT 1 FROM profile_file_transfers f "
+                        "WHERE f.run_id = browser_runs.run_id)",
                         (row["run_id"], row["pid"], row["start_ticks"]),
                     )
                     released += cursor.rowcount

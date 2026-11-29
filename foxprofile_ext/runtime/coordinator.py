@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 import math
 import time
 from collections.abc import Callable, Sequence
@@ -39,6 +40,22 @@ class RuntimeCoordinator:
         self.authorize = authorize
         self.lock_path = lock_path
         self.host_id = runtime.host_id
+        self.files = None
+
+    def authorize_file_mutation(self, principal, profile):
+        """The session owner marks its admitted run; reads do not use this gate."""
+        self.authorize(principal, profile)
+        with self.ledger.database.read() as db:
+            busy = db.execute(
+                "SELECT 1 FROM browser_runs WHERE profile_id = ? "
+                "AND automation_session_id IS NOT NULL "
+                "AND status NOT IN ('closed', 'cancelled')",
+                (profile.profile_id,),
+            ).fetchone()
+        if busy:
+            from ..files.contracts import FilesError
+
+            raise FilesError(409, "profile_busy")
 
     def reserve_and_start(
         self,
@@ -175,7 +192,14 @@ class RuntimeCoordinator:
         current, run = self._current_run(principal, profile)
         if run is None:
             return None
-        return RunStatusResult(current.profile_id, current.name, run.ref.run_id, run.status.value)
+        state = run.status.value
+        if (
+            self.files is not None
+            and run.status is RunStatus.STOPPING
+            and not self.files.quiescent(run)
+        ):
+            state = "recovering"
+        return RunStatusResult(current.profile_id, current.name, run.ref.run_id, state)
 
     def stop(
         self, principal: PrincipalDTO, profile: ProfileRefDTO, *, timeout: float = 30.0
@@ -188,7 +212,21 @@ class RuntimeCoordinator:
             with catalog_lock(self.lock_path):
                 if self.ledger.cancel_unclaimed(run.ref):
                     return True
-        return self.runtime.request_stop(run.ref.profile_id, run.ref.run_id, timeout)
+        if self.files is None:
+            return self.runtime.request_stop(run.ref.profile_id, run.ref.run_id, timeout)
+        self.files.cancel_run(run)
+        # Browser stop starts immediately; file I/O drains without catalog/DB locks.
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+            stop = executor.submit(
+                self.runtime.request_stop, run.ref.profile_id, run.ref.run_id, timeout
+            )
+            drained = self.files.drain(run)
+            stopped = stop.result()
+        if not drained:
+            return False
+        if not stopped:
+            return self.runtime.request_stop(run.ref.profile_id, run.ref.run_id, timeout)
+        return True
 
     def control(
         self,

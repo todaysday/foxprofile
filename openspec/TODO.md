@@ -96,3 +96,10 @@ Initial implementation evidence: `openspec/changes/add-distributed-browser-worke
 - [x] Lock merged source `3fc7d3e06be2cff59b229d348fe42920eae39c09`, matching 2.4.1 wheel/sdist hashes and publish to the existing user-authorized feature branch. Keep prior source/artifact receipts historical.
 
 Native deployment, supported-host and two-host acceptance remain covered by the existing open items above; this source update does not close them.
+
+## Profile file exchange (2026-11-30)
+
+- [ ] Complete `add-profile-file-exchange` implementation slices 1–8 and record offline evidence in the change's handoff. The approved package and shared contract are imported from `Foxprofile_OpenSpec.zip`; unrelated automation-session implementation is outside this change.
+- [ ] The separate deployment agent must complete slice 9 on protected Linux Master/Worker x86-64 and ARM64: native Camoufox/Chromium filenames and Downloads UI, ordinary file picker, both UI entry points, cross-host hashes, clean return/reopen, full disk, Worker loss and failed snapshots. Never treat offline fixtures as these live results.
+- [ ] When implementing `add-pinprofit-automation-sessions`, stamp `browser_runs.automation_session_id` at trusted session admission and retain it through cleanup; Files mutation authorization already reads that durable owner marker. The current branch has no automation-session admission endpoint.
+- [ ] Resolve retained Files stages after a Master crash using exact process/Worker quiescence proof before removing their durable reservations. A timeout or service restart alone must never free an unproven Worker write.

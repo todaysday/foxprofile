@@ -330,6 +330,13 @@ def supervise(config_stream: TextIO, output: TextIO) -> int:
             except (OSError, subprocess.SubprocessError):
                 clean = False
         if clean and claimed and ledger is not None:
+            from ..files.transfers import wait_for_file_quiescence
+
+            # Natural browser exit uses the same admission/drain barrier as explicit Stop.
+            ledger.mark_stopping(ref)
+            if not wait_for_file_quiescence(database, ref):
+                clean = False
+        if clean and claimed and ledger is not None:
             # The trusted supervisor has completed its final cleanup, will
             # create no further children, and verified the browser boundary.
             clean_session = clean_session and child.returncode == 0

@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-_SCHEMA_VERSION = 6
+_SCHEMA_VERSION = 7
 
 
 class ExtensionDatabase:
@@ -127,6 +127,25 @@ class ExtensionDatabase:
                     "CREATE TABLE workers (worker_id TEXT PRIMARY KEY, credential_hash TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0 CHECK (revoked IN (0, 1)), draining INTEGER NOT NULL DEFAULT 0 CHECK (draining IN (0, 1)), connected INTEGER NOT NULL DEFAULT 0 CHECK (connected IN (0, 1)), boot_id TEXT, connection_generation INTEGER NOT NULL DEFAULT 0 CHECK (connection_generation >= 0), manifest_digest TEXT NOT NULL, preflight_ok INTEGER NOT NULL DEFAULT 0 CHECK (preflight_ok IN (0, 1)), metrics_json TEXT, active_run_ids_json TEXT NOT NULL DEFAULT '[]', last_seen REAL)"
                 )
                 connection.execute("PRAGMA user_version = 6")
+                version = 6
+            if version < 7:
+                connection.execute("ALTER TABLE browser_runs ADD COLUMN automation_session_id TEXT")
+                connection.execute(
+                    "CREATE TABLE profile_file_transfers (operation_id TEXT PRIMARY KEY, "
+                    "profile_id TEXT NOT NULL, run_id TEXT NOT NULL, run_scope TEXT NOT NULL, "
+                    "kind TEXT NOT NULL CHECK (kind IN ('action', 'upload', 'download')), "
+                    "reserved_bytes INTEGER NOT NULL CHECK (reserved_bytes >= 0), "
+                    "owner_pid INTEGER NOT NULL, owner_start_ticks INTEGER NOT NULL, "
+                    "stage_name TEXT)"
+                )
+                connection.execute(
+                    "CREATE INDEX profile_file_transfers_run ON profile_file_transfers(run_id)"
+                )
+                connection.execute(
+                    "CREATE TABLE profile_file_run_barriers (run_id TEXT PRIMARY KEY, "
+                    "profile_id TEXT NOT NULL)"
+                )
+                connection.execute("PRAGMA user_version = 7")
             connection.commit()
         except BaseException:
             if connection.in_transaction:

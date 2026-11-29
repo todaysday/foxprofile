@@ -196,7 +196,13 @@ def test_worker_execution_database_has_only_exact_run_process_tables(tmp_path):
                 "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
             )
         }
-        assert names == {"browser_runs", "capacity_recovery", "runtime_descriptors"}
+        assert names == {
+            "browser_runs",
+            "capacity_recovery",
+            "runtime_descriptors",
+            "profile_file_transfers",
+            "profile_file_run_barriers",
+        }
         assert tuple(
             connection.execute(
                 "SELECT worker_id, connection_generation FROM browser_run_placements"

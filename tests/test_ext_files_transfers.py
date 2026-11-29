@@ -1,0 +1,169 @@
+"""Logical transfer admission and stop proofs use real files and SQLite."""
+
+import errno
+import os
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from foxprofile_ext.dto import ProcessIdentity
+from foxprofile_ext.files.contracts import FilesError, FilesOwner
+from foxprofile_ext.files.transfers import (
+    TransferManager,
+    files_quiescent,
+    wait_for_file_quiescence,
+)
+from foxprofile_ext.storage import CapacityLedger, ExtensionDatabase
+from foxprofile_ext.storage.capacity import ProcessLiveness
+
+
+@pytest.fixture
+def manager(tmp_path):
+    value = TransferManager(ExtensionDatabase(tmp_path / "state.db"), tmp_path / "staging")
+    yield value
+    for operation in tuple(value._operations.values()):
+        operation.close()
+    value.shutdown()
+
+
+def begin(manager, profile="alpha", run="run-a", *, kind="upload", size=10, staged=True):
+    return manager.begin(FilesOwner(profile, run), kind, size, lambda: None, staged=staged)
+
+
+def assert_error(code, callable):
+    with pytest.raises(FilesError) as caught:
+        callable()
+    assert caught.value.code == code
+    return caught.value
+
+
+def test_run_scope_includes_run_and_remote_generation():
+    first = FilesOwner("profile", "run")
+    assert first.run_scope == FilesOwner("profile", "run").run_scope
+    assert first.run_scope != FilesOwner("profile", "new-run").run_scope
+    remote = FilesOwner("profile", "run", "worker", "boot", 1)
+    assert remote.run_scope != FilesOwner("profile", "run", "worker", "boot", 2).run_scope
+    assert remote.run_scope != first.run_scope
+    assert "profile" not in first.run_scope
+
+
+def test_permits_count_logical_operations_and_second_leg_reuses_one(manager):
+    operations = [begin(manager, profile=str(index), run=str(index)) for index in range(4)]
+    operations[0].pin()
+    operations[0].unpin()
+    assert_error("transfer_limit", lambda: begin(manager, "fifth", "fifth"))
+    metadata = begin(manager, kind="action", staged=False, size=0)
+    metadata.close()
+    operations[0].close()
+    replacement = begin(manager, "replacement", "replacement")
+    replacement.close()
+    for operation in operations:
+        operation.close()
+
+
+def test_one_upload_per_profile_across_two_managers(manager, tmp_path):
+    operation = begin(manager)
+    second = TransferManager(manager.database, manager.directory)
+    try:
+        assert_error("transfer_limit", lambda: begin(second))
+    finally:
+        second.shutdown()
+        operation.close()
+
+
+def test_reserved_stage_remains_charged_until_http_pin_closes(manager):
+    manager.staging_limit = 10
+    operation = begin(manager)
+    operation.stage.write(b"1234567890")
+    operation.stage.flush()
+    operation.pin()
+    operation.close()
+    assert not operation.closed.is_set()
+    assert (manager.directory / operation.stage_name).exists()
+    assert_error("staging_budget", lambda: begin(manager, "other", "other", size=1))
+    operation.unpin()
+    assert operation.closed.is_set()
+    assert not (manager.directory / operation.stage_name).exists()
+    replacement = begin(manager, "other", "other", size=10)
+    replacement.close()
+
+
+def test_failed_unlink_retains_budget_and_occupied_run(manager, monkeypatch):
+    operation = begin(manager)
+    unlink = os.unlink
+
+    def fail(*args, **kwargs):
+        raise OSError(errno.EIO, "synthetic unlink failure")
+
+    monkeypatch.setattr(os, "unlink", fail)
+    with pytest.raises(OSError):
+        operation.close()
+    assert not files_quiescent(manager.database, operation.owner)
+    assert not operation.closed.is_set()
+    monkeypatch.setattr(os, "unlink", unlink)
+    operation.close()
+    assert files_quiescent(manager.database, operation.owner)
+
+
+def test_unknown_upload_reserves_full_cap_before_body(manager):
+    manager.staging_limit = 99 * 1024 * 1024
+    assert_error("staging_budget", lambda: begin(manager, size=None))
+    assert not list(manager.directory.iterdir())
+
+
+def test_disk_preflight_rejects_without_stage_or_reservation(manager, monkeypatch):
+    monkeypatch.setattr(os, "fstatvfs", lambda _: SimpleNamespace(f_bavail=0, f_frsize=4096))
+    error = assert_error("insufficient_storage", lambda: begin(manager))
+    assert error.status == 507
+    assert not manager._operations
+    assert not list(manager.directory.iterdir())
+
+
+def test_cancel_blocks_only_exact_run_and_wait_does_not_free_open_handle(manager):
+    operation = begin(manager)
+    manager.cancel_run(operation.owner)
+    assert_error("stale_run", operation.check)
+    assert_error("stale_run", lambda: begin(manager, kind="action", staged=False, size=0))
+    assert not manager.drain(operation.owner, timeout=0.01)
+    newer = begin(manager, run="run-b", kind="download", staged=False, size=0)
+    newer.close()
+    operation.close()
+    assert manager.drain(operation.owner, timeout=0.01)
+
+
+def test_deadline_does_not_extend_when_chunk_activity_occurs(manager):
+    operation = begin(manager)
+    operation.deadline = time.monotonic() - 1
+    error = assert_error("transfer_timeout", operation.check)
+    assert error.status == 504
+    assert not operation.closed.is_set()
+    operation.close()
+
+
+def test_local_process_death_cannot_release_run_with_owned_files(manager):
+    ledger = CapacityLedger(manager.database)
+    run = ledger.reserve(("alpha",), "local-host").runs[0]
+    identity = ProcessIdentity(12345, 999)
+    assert ledger.claim(run.ref, "local-host", identity)
+    assert ledger.mark_running(run.ref)
+    operation = begin(manager, profile="alpha", run=run.ref.run_id)
+    assert not ledger.release_after_exit(run.ref, identity, lambda *_: ProcessLiveness.DEAD)
+    assert not wait_for_file_quiescence(manager.database, run.ref, timeout=0.01)
+    operation.close()
+    assert ledger.release_after_exit(run.ref, identity, lambda *_: ProcessLiveness.DEAD)
+
+
+def test_stage_permissions_and_source_handle_are_private(manager):
+    operation = begin(manager)
+    assert os.fstat(operation.stage.fileno()).st_mode & 0o777 == 0o600
+    assert manager.directory.stat().st_mode & 0o777 == 0o700
+    operation.close()
+
+
+def test_download_cap_checked_before_source_admission(manager):
+    error = assert_error(
+        "download_too_large", lambda: begin(manager, kind="download", size=2 * 1024**3 + 1)
+    )
+    assert error.status == 413
+    assert not manager._operations

@@ -13,7 +13,15 @@ from pathlib import Path
 from ..dto import BrowserRunRefDTO
 from ..storage.capacity import RunStatus
 
-_WORKER_TABLES = frozenset({"browser_runs", "capacity_recovery", "runtime_descriptors"})
+_WORKER_TABLES = frozenset(
+    {
+        "browser_runs",
+        "capacity_recovery",
+        "runtime_descriptors",
+        "profile_file_transfers",
+        "profile_file_run_barriers",
+    }
+)
 _MAX_STATE_JSON_BYTES = 4 * 1024 * 1024
 _MAX_RETAINED_PROOFS = 2048
 _MAX_RETAINED_ACKNOWLEDGED = 32
@@ -105,6 +113,16 @@ class WorkerExecutionDatabase:
                 "CREATE INDEX IF NOT EXISTS runtime_descriptors_profile ON runtime_descriptors(profile_id)"
             )
             connection.execute("DROP VIEW IF EXISTS browser_run_placements")
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS profile_file_transfers (operation_id TEXT PRIMARY KEY, "
+                "profile_id TEXT NOT NULL, run_id TEXT NOT NULL, run_scope TEXT NOT NULL, "
+                "kind TEXT NOT NULL, reserved_bytes INTEGER NOT NULL, "
+                "owner_pid INTEGER NOT NULL, owner_start_ticks INTEGER NOT NULL, stage_name TEXT)"
+            )
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS profile_file_run_barriers (run_id TEXT PRIMARY KEY, "
+                "profile_id TEXT NOT NULL)"
+            )
             connection.execute(
                 "CREATE VIEW browser_run_placements AS "
                 "SELECT run_id, NULL AS worker_id, NULL AS worker_boot_id, "

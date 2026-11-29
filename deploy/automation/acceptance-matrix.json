@@ -4,16 +4,17 @@
   "change_id": "add-pinprofit-automation-sessions",
   "contract_version": 1,
   "status": "PENDING",
-  "candidate_source_commit": null,
+  "candidate_source_commit": "d275ec07c02d82185f5b5b98a4013cccdcd55117",
   "candidate": {
     "repository": "todaysday/foxprofile",
     "branch": "codex/add-pinprofit-automation-sessions",
-    "source_tree_clean": null,
-    "application_wheel_sha256": null,
+    "source_tree_clean": true,
+    "application_wheel_sha256": "ac87d8a311b2a316d570632fd11c66e05e1a09a8c7ba8d01dd064a91b486ddc9",
     "installed_deployment_receipt_sha256": null,
     "actual_image_digest": null,
     "image_definition_in_repository": false,
-    "note": "Use the final root delivery commit; an intermediate storage-only checkpoint is not the final candidate."
+    "note": "This exact source checkpoint produced the recorded artifacts. Later evidence-only metadata is a distinct artifact input; rebuild and record new hashes when testing a different commit.",
+    "artifact_manifest": "application-artifacts.json"
   },
   "scope": {
     "host_os": "linux",
@@ -28,7 +29,7 @@
     "contract": "../../openspec/contracts/foxprofile-pinprofit-v1.md",
     "tasks": "../../openspec/changes/add-pinprofit-automation-sessions/tasks.md",
     "known_workspace_constraint": "AF_UNIX socket creation returned EPERM. Native target tests remain NOT_RUN; no TCP fallback.",
-    "prior_offline_report": "Transport checkpoint: 34 passed and 3 blocked native socket fixtures; not native acceptance.",
+    "prior_offline_report": "1570 passed, 67 prerequisite skips, 24 real-browser cases deselected. Three AF_UNIX fixtures remain BLOCKED/NOT RUN; no native or deployed-host acceptance.",
     "package_pins": "package-pins.json",
     "package_verification": "package-verification.json",
     "myuri_build_receipt": "myuri-build.json"

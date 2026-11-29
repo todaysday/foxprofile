@@ -5,9 +5,11 @@
 **Công việc deployment agent vẫn PENDING.** Người dùng đã cho phép một agent
 khác thực hiện live acceptance cuối cùng. Tài liệu này không deploy, không bật
 runtime, không xác nhận browser test đã pass. Browser/target host checks là
-**NOT RUN**. Trong workspace triển khai, `socket(AF_UNIX)` bị `EPERM`; transport
-report ghi 34 offline test pass và ba native socket fixture bị chặn. Phải chạy lại
-trên target runtime, không thay bằng TCP.
+**NOT RUN**. Trong workspace triển khai, `socket(AF_UNIX)` bị `EPERM`. Full offline
+suite có 1570 test pass, 67 prerequisite skip và 24 real-browser case bị deselect.
+Ba skip là native socket fixture bị chặn; chạy chúng trên target runtime, không
+thay bằng TCP. Xem
+[implementation evidence](../openspec/changes/add-pinprofit-automation-sessions/references/implementation-evidence.md).
 
 Dùng [acceptance matrix](../deploy/automation/acceptance-matrix.json),
 [contract v1](../openspec/contracts/foxprofile-pinprofit-v1.md),
@@ -19,11 +21,14 @@ localStorage, text và upload giả lập. Không publish Pinterest, sửa Googl
 
 ## 1. Khóa candidate thực tế
 
-Lấy commit triển khai cuối từ kết quả root agent. Matrix cố ý để
-`candidate_source_commit` null; checkpoint chỉ có storage không phải candidate
-cuối. Điền bản private bằng commit đầy đủ 40 ký tự, application wheel hash,
-source-build receipt, interpreter version và installed deployment receipt. Master
-và Worker dùng cùng source revision đã chọn, runtime pin tương thích. Ghi cả
+Runtime-source checkpoint đã ghi là
+`d275ec07c02d82185f5b5b98a4013cccdcd55117`. Matrix và
+[application artifact manifest](../deploy/automation/application-artifacts.json)
+gắn wheel/sdist hash với đúng source tree đó. Commit chỉ bổ sung evidence sau này
+thay đổi compatibility metadata trong package nên là artifact input khác; build
+lại và ghi hash mới nếu chọn commit đó hoặc revision khác. Điền installed
+deployment receipt và interpreter vào bản private trước khi kiểm thử. Master và
+Worker dùng cùng source revision đã chọn, runtime pin tương thích. Ghi cả
 revision/hash của client harness.
 
 Repo không định nghĩa container image. Ghi interpreter service, wheel/native
@@ -57,7 +62,8 @@ real-browser suites:
 ```bash
 .venv/bin/ruff check src tests chrome_engine foxprofile_ext
 .venv/bin/ruff format --check src tests chrome_engine foxprofile_ext
-.venv/bin/python -m pytest -q tests/test_ext_automation_store.py tests/test_ext_automation_admission.py tests/test_ext_automation_gate.py tests/test_ext_automation_http.py tests/test_ext_automation_runtime.py tests/test_ext_automation_transport.py tests/test_ext_automation_worker_relay.py
+.venv/bin/python tools/check_extension_compatibility.py
+.venv/bin/python -m pytest -q tests/test_ext_automation_store.py tests/test_ext_automation_admission.py tests/test_ext_automation_gate.py tests/test_ext_automation_http.py tests/test_ext_automation_service.py tests/test_ext_automation_runtime.py tests/test_ext_automation_transport.py tests/test_ext_automation_worker_relay.py
 .venv/bin/python -m pytest -q tests/test_ext_manual_service.py tests/test_ext_manual_http.py tests/test_ext_runtime_hooks.py tests/test_process.py tests/test_control.py tests/test_session.py tests/test_ext_packaging.py chrome_engine/tests/test_engine_unit.py
 ```
 

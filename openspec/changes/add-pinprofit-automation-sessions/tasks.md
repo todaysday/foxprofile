@@ -3,7 +3,7 @@
 **Изменение:** `add-pinprofit-automation-sessions`  
 **База:** `todaysday/foxprofile`, `codex/openspec-multi-user-manual-browser-workflow`, `caccfb674760bc2de1169ca57751c5296f8e8bb8`  
 **Область:** только изменения Foxprofile; изменения client adapter в PinProfit выполняются в отдельном PinProfit ZIP.  
-**Состояние:** реализация и общий offline regression завершены (1570 passed); фиксация source/artifact receipt и окончательного handoff выполняется отдельным коммитом. Live-приёмка остаётся у DEPLOYMENT_AGENT. См. [implementation evidence](references/implementation-evidence.md).
+**Состояние:** срезы 1–8 завершены; общий offline regression — 1570 passed. Source checkpoint `d275ec07c02d82185f5b5b98a4013cccdcd55117`, artifacts и handoff зафиксированы в [implementation evidence](references/implementation-evidence.md). Срез 9 остаётся у DEPLOYMENT_AGENT; live acceptance не выполнялась.
 **Общий контракт:** [Foxprofile ↔ PinProfit contract v1](../../contracts/foxprofile-pinprofit-v1.md).  
 **Переиспользование:** [reuse.md](reuse.md). Отмеченные задачи подтверждены offline-проверками; остальные остаются **NOT RUN**.
 
@@ -43,12 +43,12 @@
 
 - [x] 7.1 Добавить focused offline проверки API/DAO/capacity, shared gate через REST/MCP/direct/UI/PageController/manual/helper/config/data/sync entry points, exact Stop/owner cleanup, lifecycle, mocked bind без `host`/`port`, path parsing/dirfd contract, WSS-to-NUL pipe framing (fragmented/coalesced), bounds/privacy/stale-generation/cleanup/recovery. Выполнить их с extension/runtime regression suites и записать команды/результаты; execution-policy socket denial отмечать `BLOCKED/NOT RUN`, не подменять TCP тестом. Не обозначать source-inspected tests как пройденные. (AS-01–AS-04, AR-01–AR-05)
 - [x] 7.2 Выполнить существующие offline checks для manual-session, cookie/helper, profile persistence, `PageController` и Chrome engine против обновлённых packages. Подтвердить отсутствие регрессии в REST/MCP/status, stopped-profile helpers и обычном Chrome/Camoufox launch; tests, требующие browser binaries, отметить как пропущенные. (AS-02, AR-05, BR-03)
-- [ ] 7.3 Собрать package из выбранных source pins и офлайн-проверить metadata/driver version, зависимые версии, встроенные лицензии/NOTICE и reproducible artifact manifest. На этом этапе не проверять live browser, архитектурные binary hashes или связность Worker. (BR-03)
+- [x] 7.3 Собрать package из выбранных source pins и офлайн-проверить metadata/driver version, зависимые версии, встроенные лицензии/NOTICE и reproducible artifact manifest. На этом этапе не проверять live browser, архитектурные binary hashes или связность Worker. (BR-03)
 
 ## Срез 8 — Подготовка передачи без live runtime
 
 - [x] 8.1 Подготовить acceptance matrix и пустые evidence fields для Linux x86-64/ARM64: Python/wheel hashes, Playwright driver, Camoufox browser SHA-256, Myuri source-build digest, Cursory digest, native pipe bind/attach, long host path, symlink/substitution rejection, unrelated-UID denial, connected persistent-context identity и stop/save outcome. До DEPLOYMENT_AGENT только проверить форму/instructions; runtime checks остаются pending. Если `AF_UNIX` блокируется execution policy, записать `BLOCKED/NOT RUN`, без TCP fallback. (AR-01, AR-04, AR-05, BR-03)
-- [ ] 8.2 Подготовить deployment-agent handoff с exact Master/Worker image revisions, runbook, dirfd/procfs native pipe path checks, owner tuple checks, recovery/rollback notes, credential handling и live acceptance cases. Offline проверить ссылки на актуальный контракт и task 9; не применять конфигурацию и не обращаться к целевым host. (AS-04, AR-01, AR-04, AR-05, BR-03)
+- [x] 8.2 Подготовить deployment-agent handoff с exact Master/Worker image revisions, runbook, dirfd/procfs native pipe path checks, owner tuple checks, recovery/rollback notes, credential handling и live acceptance cases. Offline проверить ссылки на актуальный контракт и task 9; не применять конфигурацию и не обращаться к целевым host. (AS-04, AR-01, AR-04, AR-05, BR-03)
 
 ## Срез 9 — Только live acceptance через DEPLOYMENT_AGENT
 

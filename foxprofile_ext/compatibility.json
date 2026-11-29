@@ -6,10 +6,10 @@
     "scope": "Stable source-audited hook baseline. merged_upstream identifies the incorporated upstream release."
   },
   "candidate": {
-    "commit": null,
-    "status": "uncommitted-draft",
+    "commit": "d275ec07c02d82185f5b5b98a4013cccdcd55117",
+    "status": "locked",
     "base_commit": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
-    "note": "PinProfit automation implementation; explicit reviewed route/signature additions. Offline and separate deployment receipts below."
+    "note": "Exact automation runtime-source checkpoint. Later evidence-only metadata is a distinct artifact input; native acceptance stays pending."
   },
   "schema": {
     "version": 7,
@@ -42,14 +42,20 @@
         "command": "Declared requirements and isolated installed owner-wheel metadata/provenance check",
         "result": "PASS: 18 requirements; Python 3.12.14, Playwright/driver 1.62.0, Camoufox 0.5.10b2, Myuri 5.1.0 exact source-built wheel, Cursory 2.1.0",
         "record": "deploy/automation/package-verification.json"
+      },
+      {
+        "command": ".venv/bin/python -m pytest -q tests/test_ext_compatibility_gate.py tests/test_ext_compatibility.py tests/test_ext_packaging.py",
+        "result": "39 passed, 3 warnings in 42.94s",
+        "log_sha256": "b85f8a9e56157cd4f9e05a3cc19a1abe11d037a987126830bb6d6aaacf05cb4e"
       }
     ],
-    "limits": "67 prerequisite skips: 44 browser DOM/module, 20 existing native/confinement, 3 AF_UNIX fixtures blocked by execution-policy EPERM. 24 real Chromium-engine cases deselected. No target deployment or two-host acceptance."
+    "limits": "67 prerequisite skips: 44 browser DOM/module, 20 existing native/confinement, 3 AF_UNIX fixtures blocked by execution-policy EPERM. 24 real Chromium-engine cases deselected. No target deployment or two-host acceptance.",
+    "runtime_source_checkpoint": "d275ec07c02d82185f5b5b98a4013cccdcd55117"
   },
   "live_evidence": {
     "status": "NOT RUN",
     "owner": "DEPLOYMENT_AGENT",
-    "record": "openspec/changes/add-pinprofit-automation-sessions/tasks.md"
+    "record": "docs/AUTOMATION_ACCEPTANCE.md"
   },
   "hooks": [
     {
@@ -5769,9 +5775,20 @@
     }
   },
   "release_inputs": {
-    "status": "PENDING final source build",
+    "status": "Verified artifacts from exact automation runtime-source checkpoint; final evidence metadata is separate",
+    "runtime_source_revision": "d275ec07c02d82185f5b5b98a4013cccdcd55117",
+    "runtime_source_tree": "c9c55fa5e519260f66c681e2e17e788943d77c97",
+    "source_date_epoch": 1795996168,
+    "wheel_filename": "foxprofile-2.4.1-py3-none-any.whl",
+    "wheel_sha256": "ac87d8a311b2a316d570632fd11c66e05e1a09a8c7ba8d01dd064a91b486ddc9",
+    "sdist_filename": "foxprofile-2.4.1.tar.gz",
+    "sdist_sha256": "df1aef806d59ee176255722534e4f90891b19b6b9428d32f4803268429c6ba5d",
+    "runtime_payload_files": 248,
+    "artifact_manifest": "deploy/automation/application-artifacts.json",
     "dependency_report": "deploy/automation/package-verification.json",
-    "note": "Source-built dependencies are verified separately; no accepted browser hash supplied."
+    "artifact_verification": "Wheel, sdist and isolated installed runtime bytes match the exact git source archive.",
+    "note": "These artifacts were built from the exact source checkpoint. A later evidence-only commit changes packaged compatibility metadata and is a distinct artifact input.",
+    "post_lock_verification": "39 passed, 3 warnings in 42.94s; locked metadata, distribution allowlists, sdist rebuild and isolated installed resources verified. This metadata is a distinct build input from the source-checkpoint artifacts."
   },
   "historical_evidence": [
     {

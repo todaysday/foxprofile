@@ -101,9 +101,11 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 ## `add-pinprofit-automation-sessions` (2026-11-30)
 
 - [x] Import the supplied change and shared contract v1 from Foxprofile_OpenSpec.zip onto a feature branch based on caccfb674760bc2de1169ca57751c5296f8e8bb8; preserve existing changes and review history.
-- [ ] Complete implementation slices 1–8: pinned runtime, durable admission/session DAO, API/lifecycle, shared gate, owner bind, local/Worker relay, offline regressions and deployment handoff.
+- [x] Complete implementation slices 1–8: pinned runtime, durable admission/session DAO, API/lifecycle, shared gate, owner bind, local/Worker relay, offline regressions and deployment handoff.
 - [ ] DEPLOYMENT_AGENT: complete task 9.1 on Linux x86-64 and ARM64; record accepted browser hashes, native bind/attach, private registry/path/UID isolation and exact stop/save evidence. Keep automation fail-closed until its accepted manifest is installed.
 - [ ] DEPLOYMENT_AGENT: complete task 9.2 on isolated Master/Worker hosts, including generation fencing, loss/restart recovery and save acknowledgement. No Pinterest account action is part of this change.
 - [ ] Preserve the separate existing profile-proxy-in-argv follow-up; new automation transport does not close it.
 - [x] Add schema v7, session/idempotency DAO and hashed one-use grants; verify atomic capacity callbacks, duplicate/race handling, save-proof retention and the existing storage/placement contracts (106 passed).
-- [x] Implement the service API/lifecycle, shared gate, owner bind/private registry, local/Worker relay and current-generation fencing; complete the integrated offline regression (1570 passed, 67 prerequisite skips, 24 real-browser cases deselected). Record exact source artifacts and final handoff in the following evidence commit; native acceptance remains with DEPLOYMENT_AGENT.
+- [x] Implement the service API/lifecycle, shared gate, owner bind/private registry, local/Worker relay and current-generation fencing; complete the integrated offline regression (1570 passed, 67 prerequisite skips, 24 real-browser cases deselected). Exact source artifacts and final handoff are recorded in deploy/automation/application-artifacts.json and docs/AUTOMATION_ACCEPTANCE.md; native acceptance remains with DEPLOYMENT_AGENT.
+
+- [x] Lock automation source checkpoint `d275ec07c02d82185f5b5b98a4013cccdcd55117`; verify 248 source payload files in wheel/sdist and isolated installation, and hand off the 31-case native/local/Worker matrix with task 9 evidence still pending.

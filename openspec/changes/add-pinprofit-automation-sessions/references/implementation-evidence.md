@@ -8,9 +8,10 @@
   `caccfb674760bc2de1169ca57751c5296f8e8bb8`.
 - Input: the supplied `Foxprofile_OpenSpec.zip`, this change and the shared
   [contract v1](../../../contracts/foxprofile-pinprofit-v1.md).
-- Source checkpoint and matching application artifacts: pending the final
-  implementation commit. The compatibility register retains historical receipts
-  under their original revisions.
+- Source checkpoint: `d275ec07c02d82185f5b5b98a4013cccdcd55117`,
+  tree `c9c55fa5e519260f66c681e2e17e788943d77c97`. The compatibility register retains historical
+  receipts under their original revisions. The later evidence-only commit changes
+  packaged metadata and is a distinct artifact input.
 
 This implementation is limited to FoxProfile. The PinProfit adapter, file
 exchange change, connected-client smoke and deployment acceptance are separate.
@@ -55,6 +56,22 @@ or native PASS was supplied or fabricated. The committed automation manifest
 example cannot enable automation. Activation requires the installed artifacts
 to match a separately accepted, architecture-specific manifest and real native
 evidence. Existing Worker manifest/evidence requirements also remain in force.
+
+### Application source artifacts
+
+The [application artifact manifest](../../../../deploy/automation/application-artifacts.json)
+records a fresh build from the exact git archive, build tool versions and source
+timestamp. All **248 runtime payload files** match the source bytes in
+the wheel, sdist and isolated no-dependency installation.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `foxprofile-2.4.1-py3-none-any.whl` | `ac87d8a311b2a316d570632fd11c66e05e1a09a8c7ba8d01dd064a91b486ddc9` |
+| `foxprofile-2.4.1.tar.gz` | `df1aef806d59ee176255722534e4f90891b19b6b9428d32f4803268429c6ba5d` |
+
+These hashes identify the stated source checkpoint, including its packaged
+compatibility register. Build a new artifact and record a new receipt when using
+the later evidence-only commit or any other revision.
 
 ## Offline verification
 
@@ -116,3 +133,11 @@ separate deployment agent the exact evidence fields, owner-harness sequence,
 native path/ownership cases, local/Worker scenarios and recovery/rollback steps.
 All target evidence is pending. Remaining work is also tracked in
 [the repository TODO](../../../TODO.md).
+
+## Final evidence metadata gate
+
+The locked-register compatibility and distribution selection completed with
+**39 passed, 3 warnings in 42.94s**. Log SHA-256:
+`b85f8a9e56157cd4f9e05a3cc19a1abe11d037a987126830bb6d6aaacf05cb4e`. It covers the explicit compatibility inventory, deliberate
+unsafe-drift rejection, wheel/sdist allowlists, sdist rebuild and isolated installed
+resources. The subsequent receipt fields add no executable, schema or hook change.

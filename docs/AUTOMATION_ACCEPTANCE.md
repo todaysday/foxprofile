@@ -5,9 +5,11 @@
 **Deployment-agent work remains PENDING.** The user authorized another agent to
 perform final live acceptance. This handoff does not deploy, enable a runtime, or
 claim a passing browser test. Target browser/host checks are **NOT RUN**. In the
-implementation workspace, `socket(AF_UNIX)` returned `EPERM`; the transport run
-reported 34 passing offline tests and three blocked native socket fixtures.
-Those blocked cases must run on the target runtime, without a TCP fallback.
+implementation workspace, `socket(AF_UNIX)` returned `EPERM`. The full offline
+suite passed 1570 tests, with 67 prerequisite skips and 24 real-browser cases
+deselected. Three of those skips are blocked native socket fixtures; run them on
+the target runtime without a TCP fallback. See the
+[implementation evidence](../openspec/changes/add-pinprofit-automation-sessions/references/implementation-evidence.md).
 
 Use the [acceptance matrix](../deploy/automation/acceptance-matrix.json),
 [shared contract v1](../openspec/contracts/foxprofile-pinprofit-v1.md),
@@ -20,13 +22,15 @@ action belongs to this acceptance.
 
 ## 1. Freeze the actual candidate
 
-Take the final implementation commit from the root agent's delivery. The matrix
-leaves `candidate_source_commit` null deliberately; an intermediate storage-only
-checkpoint is not the final candidate. Fill a private working copy with the exact
-40-character commit, application wheel hash, source-build receipt, interpreter
-version and installed deployment receipt before testing. Master and Worker must
-use the same selected source revision and compatible pinned runtime. Record the
-client harness revision/hash too.
+The recorded runtime-source checkpoint is
+`d275ec07c02d82185f5b5b98a4013cccdcd55117`. The matrix and
+[application artifact manifest](../deploy/automation/application-artifacts.json)
+bind the wheel/sdist hashes to that exact source tree. The later evidence-only
+commit changes packaged compatibility metadata and is a distinct artifact input;
+rebuild and record new hashes if you select it or any other revision. Fill the
+private working copy with the installed deployment receipt and interpreter
+before testing. Master and Worker must use the same selected source revision and
+compatible pinned runtime. Record the client harness revision/hash too.
 
 There is no container image definition in this repo. Record the real service
 interpreter, installed wheels/native artifacts and systemd/configuration receipt;
@@ -59,7 +63,8 @@ real-browser suites:
 ```bash
 .venv/bin/ruff check src tests chrome_engine foxprofile_ext
 .venv/bin/ruff format --check src tests chrome_engine foxprofile_ext
-.venv/bin/python -m pytest -q tests/test_ext_automation_store.py tests/test_ext_automation_admission.py tests/test_ext_automation_gate.py tests/test_ext_automation_http.py tests/test_ext_automation_runtime.py tests/test_ext_automation_transport.py tests/test_ext_automation_worker_relay.py
+.venv/bin/python tools/check_extension_compatibility.py
+.venv/bin/python -m pytest -q tests/test_ext_automation_store.py tests/test_ext_automation_admission.py tests/test_ext_automation_gate.py tests/test_ext_automation_http.py tests/test_ext_automation_service.py tests/test_ext_automation_runtime.py tests/test_ext_automation_transport.py tests/test_ext_automation_worker_relay.py
 .venv/bin/python -m pytest -q tests/test_ext_manual_service.py tests/test_ext_manual_http.py tests/test_ext_runtime_hooks.py tests/test_process.py tests/test_control.py tests/test_session.py tests/test_ext_packaging.py chrome_engine/tests/test_engine_unit.py
 ```
 

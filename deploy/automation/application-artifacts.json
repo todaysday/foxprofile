@@ -1,0 +1,35 @@
+{
+  "status": "VERIFIED_SOURCE_CHECKPOINT_ARTIFACTS",
+  "source_commit": "d275ec07c02d82185f5b5b98a4013cccdcd55117",
+  "source_tree": "c9c55fa5e519260f66c681e2e17e788943d77c97",
+  "source_date_epoch": 1795996168,
+  "python": "3.12.14",
+  "application_version": "2.4.1",
+  "requires_python": ">=3.11",
+  "runtime_payload_files": 248,
+  "artifacts": [
+    {
+      "filename": "foxprofile-2.4.1-py3-none-any.whl",
+      "size_bytes": 1045200,
+      "sha256": "ac87d8a311b2a316d570632fd11c66e05e1a09a8c7ba8d01dd064a91b486ddc9"
+    },
+    {
+      "filename": "foxprofile-2.4.1.tar.gz",
+      "size_bytes": 958596,
+      "sha256": "df1aef806d59ee176255722534e4f90891b19b6b9428d32f4803268429c6ba5d"
+    }
+  ],
+  "verified": [
+    "wheel payload equals source bytes",
+    "sdist payload equals source bytes",
+    "isolated no-dependency installed payload equals source bytes"
+  ],
+  "native_acceptance": "NOT_RUN",
+  "attribution": "These artifacts were built from the exact source checkpoint. A later evidence-only commit changes packaged compatibility metadata and is a distinct artifact input.",
+  "build_packages": {
+    "setuptools": "84.2.1",
+    "wheel": "0.48.0",
+    "packaging": "26.4"
+  },
+  "builder": "setuptools.build_meta.build_sdist and build_wheel; SOURCE_DATE_EPOCH from the exact git source commit"
+}

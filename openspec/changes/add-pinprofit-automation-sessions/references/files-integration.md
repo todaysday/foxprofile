@@ -48,12 +48,37 @@ security-angle review or live deployment is included.
 
 ## Combined offline verification
 
-PENDING: final combined-source commands and receipts are filled before PR merge.
+Locked combined runtime source: **`fdc0aba4c0315778521e7bde571e5d33abc8f3b2`**, tree
+`73ac9a90ebc240343ce550696066fecea370af6e`. The following evidence commit changes metadata only.
+
+**2168 passed, 67 skipped, 24 deselected, 11 warnings in 361.66s (0:06:01)**. Ruff check/format passes for 312 Python files, all three JavaScript
+modules pass syntax checks, both OpenSpec changes pass strict validation, and the
+compatibility gate plus all four deliberate-drift rehearsals pass. Independent
+storage/runtime selections passed 123/189 tests; corrected adapter/shutdown selection
+passed 45. Focused selections overlap the full suite and are not added together.
+
+All **260 runtime payload files** match the exact git archive, wheel,
+sdist and isolated installed package. Source date epoch: `1796012042`.
+
+| Distribution | SHA-256 |
+|---|---|
+| `foxprofile-2.4.1-py3-none-any.whl` | `dd136b712d0befa7d32b8c89cc7dc77840a29d4d4d06c34df5f73fbe06e4309d` |
+| `foxprofile-2.4.1.tar.gz` | `180b781d92fbcab3281776d72ced88c49b1412c1c5eeb4b3592ea4ef77b6948b` |
+
+[Structured verification](files-integration-verification.json) records command/log
+hashes, environment scope and the separate final metadata check. The [artifact
+manifest](../../../../deploy/extension/files-automation-artifacts.json) belongs to
+this exact runtime commit. A later revision with packaged metadata is a distinct
+artifact input. Previous source checkpoints do not certify the merged source.
 
 The dedicated test environment uses Python 3.12.14, Camoufox 0.5.10b2,
 Playwright 1.62.0, Myuri 5.1.0 and Cursory 2.1.0. The Camoufox and Myuri wheels
 were verified against `deploy/automation/package-pins.json` before installation.
 Other dependencies are observed test inputs; no native browser acceptance is implied.
+
+Final locked metadata/package/UI selection: **44 passed, 3 warnings in 47.37s**. All 50 relative
+documentation links resolve. Only receipt fields and documentation changed after
+this selection; runtime/test source is unchanged.
 
 ## Remaining deployment acceptance
 
@@ -63,8 +88,9 @@ Camoufox package pin is now implemented and checked offline; CC37 still requires
 actual owner/client deployment identities, architecture-specific browser hashes
 and native behavior. Both OpenSpec changes remain unarchived.
 
-Before live acceptance, select one combined source revision, rebuild its wheel
-and sdist, record their hashes, and install matched Master/Worker packages.
+Before live acceptance, select this locked runtime source and its matching
+distributions, or rebuild another selected combined revision and record new
+hashes. Install matched Master/Worker packages.
 Retain application, environment, catalog/profile and schema-9 backups from the
 same recovery point. Rollback restores the matched snapshot; an older application
 must not open the upgraded schema. Never discard uncertain ownership to permit

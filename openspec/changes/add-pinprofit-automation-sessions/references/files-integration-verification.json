@@ -1,0 +1,92 @@
+{
+  "status": "PASS for available combined offline scope; native/deployed acceptance remains open",
+  "source_commit": "fdc0aba4c0315778521e7bde571e5d33abc8f3b2",
+  "source_tree": "73ac9a90ebc240343ce550696066fecea370af6e",
+  "target_parent": "cde85e700c78fa9521d1820fac578d2753923c1b",
+  "incoming_parent": "01f96f94618e1e21a19edddde117a0fd82cc79b5",
+  "incoming_commits": 10,
+  "environment": {
+    "platform": "Linux x86_64",
+    "python": "3.12.14",
+    "dependency_report": "deploy/extension/dependencies-files-automation-py312-linux.txt",
+    "dependency_report_sha256": "620a3778fd858dc177a3e1ed79ced150c740e4b8690a79dcc7c14d2e79784920",
+    "isolation": "All declared dependency files installed under one dedicated virtual environment; no inherited system/user sites or .pth dependency roots.",
+    "pip_check": "No broken requirements found."
+  },
+  "checks": [
+    {
+      "command": "python -m pytest -q -rs -m 'not browser' --maxfail=10",
+      "result": "2168 passed, 67 skipped, 24 deselected, 11 warnings in 361.66s (0:06:01)",
+      "log_sha256": "db26d84466c8f792870bc52544f5578c2de74371ac1dfb6e690f5fa472d07c4a"
+    },
+    {
+      "command": "ruff check src tests chrome_engine foxprofile_ext; ruff format --check src tests chrome_engine foxprofile_ext",
+      "result": "PASS; 312 Python files formatted",
+      "log_sha256": "c54e094740e3732d7f7852c669daefd1dc2d812ac732863dcf7843ba4a40de0e"
+    },
+    {
+      "command": "node --check for panel-files.js, panel.js and panel-manual.js",
+      "result": "PASS"
+    },
+    {
+      "command": "python tools/check_extension_compatibility.py",
+      "result": "PASS: 96 route/method entries, 111 hooks, 42 launch callsites",
+      "log_sha256": "e5a8c6b49342ab69126259d297766bd6a4cb44cb268e5a47092d086070898f2d"
+    },
+    {
+      "command": "python tools/check_extension_compatibility.py --rehearse",
+      "result": "PASS: all four deliberate drifts rejected; restored source passed",
+      "log_sha256": "8f9f15e8aec671d1f3310762e43eb0807cc1f3bada893f169ee2b2715e0e2ca8"
+    },
+    {
+      "command": "openspec validate add-profile-file-exchange --type change --strict --no-interactive --json",
+      "result": "PASS; no issues",
+      "log_sha256": "3fb3534568667807c2eade48c2dae7e893266fce7aeb1423078bc2c7bdbdcc33"
+    },
+    {
+      "command": "openspec validate add-pinprofit-automation-sessions --type change --strict --no-interactive --json",
+      "result": "PASS; no issues",
+      "log_sha256": "84b90551b35e57ceb530cbcd7399e4f1b43ddc88ad68c57a350532ed584189da"
+    },
+    {
+      "check": "Exact archived source, wheel, sdist and isolated installation",
+      "result": "PASS: exact source bytes match wheel, sdist and isolated installed runtime",
+      "runtime_payload_files": 260,
+      "manifest": "deploy/extension/files-automation-artifacts.json",
+      "log_sha256": "d6b5462286c59f2298ca1f24566d92201b835966b61814269c810d11a7599c8e"
+    },
+    {
+      "check": "Relative documentation links",
+      "result": "PASS: 50 relative links resolve"
+    },
+    {
+      "check": "Code Simplifier and independent integration correctness review",
+      "result": "PASS; no required source corrections; no additional security-angle review"
+    }
+  ],
+  "focused_evidence": {
+    "storage": "123 passed",
+    "runtime_worker": "189 passed",
+    "corrected_adapter_and_combined_shutdown": "45 passed",
+    "native_downloads_myuri_adapter_composition": "Two offline probes passed with real Python APIs and controlled driver doubles"
+  },
+  "diagnostics": [
+    "Initial full run: 2164 passed and 4 failures. Three stale test doubles were updated to the current Worker registry interface. The remaining unchanged GeoIP namespace fixture passed after materializing its declared dependencies inside the test environment. No production confinement change or test skip was used."
+  ],
+  "shared_contract_sha256": "5139d0f498340c581be0dd3d4b69fd82ef4f0bed80efd52aee84b490b40facf6",
+  "shared_contract_scope": "Byte-identical in both parent commits and combined source.",
+  "artifact_manifest": "deploy/extension/files-automation-artifacts.json",
+  "post_lock_verification": {
+    "status": "PASS",
+    "command": "python -m pytest -q tests/test_ext_compatibility.py tests/test_ext_compatibility_gate.py tests/test_ext_packaging.py tests/test_ext_files_ui.py",
+    "result": "44 passed, 3 warnings in 47.37s",
+    "log_sha256": "4165a8ee37d72a8712690be5a90d62109b8b1cfcc50d3258481d840c2f10e291",
+    "scope": "Final compatibility metadata, wheel/sdist payload and isolated installation, plus Files UI. Only receipt fields and documentation were updated afterward; executable/test source is unchanged."
+  },
+  "limits": [
+    "Files task5.4/slice9 and automation tasks9.1/9.2 remain assigned to DEPLOYMENT_AGENT.",
+    "Native browser/driver behavior, supported host architectures, real Worker transport and installed nginx acceptance are not established by these offline checks.",
+    "Historical parent artifacts and test receipts remain attached to their original revisions.",
+    "Later packaged compatibility metadata is a distinct artifact input; these wheel/sdist hashes apply only to the exact source commit above."
+  ]
+}

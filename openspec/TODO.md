@@ -188,5 +188,9 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 ## Files and automation PR integration (2026-11-30)
 
 - [x] Resolve both branches together: unified Master schema 9, retained Worker Files/automation state, combined API/container/shutdown composition and both route/hook inventories. Preserve original source ancestry and historical review receipts.
-- [ ] Complete combined offline verification and prepare the integration branch for the authorized PR merge into `codex/openspec-multi-user-manual-browser-workflow`. Evidence: `changes/add-pinprofit-automation-sessions/references/files-integration.md`.
+- [x] Complete combined offline verification and prepare the integration branch for the authorized PR merge into `codex/openspec-multi-user-manual-browser-workflow`. Evidence: `changes/add-pinprofit-automation-sessions/references/files-integration.md`.
 - [ ] DEPLOYMENT_AGENT: accept the selected combined source on both supported architectures with matched Master/Worker revisions; rebuild its distributions and record their hashes. Existing Files 5.4/slice 9, automation 9.1/9.2 and nginx gates stay open.
+
+- [x] Lock merged runtime source `fdc0aba4c0315778521e7bde571e5d33abc8f3b2` and its 260-file wheel/sdist/isolated-install receipt; full combined offline result: 2168 passed, 67 skipped, 24 deselected, 11 warnings in 361.66s (0:06:01). Parent receipts remain historical.
+
+- [x] Verify final integration metadata, compatibility, package/rebuild/isolated installation and Files UI: 44 passed, 3 warnings in 47.37s. Native acceptance remains open.

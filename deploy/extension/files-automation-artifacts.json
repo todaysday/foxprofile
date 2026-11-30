@@ -1,0 +1,15 @@
+{
+  "source_commit": "fdc0aba4c0315778521e7bde571e5d33abc8f3b2",
+  "source_tree": "73ac9a90ebc240343ce550696066fecea370af6e",
+  "source_date_epoch": 1796012042,
+  "runtime_payload_files": 260,
+  "wheel": {
+    "filename": "foxprofile-2.4.1-py3-none-any.whl",
+    "sha256": "dd136b712d0befa7d32b8c89cc7dc77840a29d4d4d06c34df5f73fbe06e4309d"
+  },
+  "sdist": {
+    "filename": "foxprofile-2.4.1.tar.gz",
+    "sha256": "180b781d92fbcab3281776d72ced88c49b1412c1c5eeb4b3592ea4ef77b6948b"
+  },
+  "result": "PASS: exact source bytes match wheel, sdist and isolated installed runtime"
+}

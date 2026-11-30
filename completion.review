@@ -714,20 +714,20 @@ Target input: cde85e700c78fa9521d1820fac578d2753923c1b. Incoming input:
 01f96f94618e1e21a19edddde117a0fd82cc79b5 (ten commits, including Myuri typing).
 
 Resolved all fourteen conflicted paths while preserving both original histories.
-Added unified Master schema9 and migration from both Files/automation schemas7/8;
+Added unified Master schema 9 and migration from both Files/automation schemas 7/8;
 preserved ownership and atomically stamped the Files automation marker. Retained
 both public/private route sets, Worker commands, Files drain/late-exit handling,
 automation save retry and container shutdown/reconciliation. Updated historical
 snapshot names, current deployment instructions and compatibility union
-(96 routes,111 hooks,42 launch callsites). The shared contract is byte-identical
+(96 routes, 111 hooks, 42 launch callsites). The shared contract is byte-identical
 in both parents and the combined source.
 
-Independent storage verification:123 passed. Runtime/Worker verification:189 passed.
+Independent storage verification: 123 passed. Runtime/Worker verification: 189 passed.
 Final integration-specific Code Simplifier/correctness review found no required
 source corrections. Additional test changes keep the Files registry double aligned
 with the current interface and declare pytest-asyncio for the existing async tests;
 45 affected adapter/lifecycle cases pass. The first full diagnostic run reported
-2164 passed,67 skipped,24 deselected and4 failures:three incomplete registry doubles
+2164 passed, 67 skipped, 24 deselected and 4 failures:three incomplete registry doubles
 and one incomplete isolated dependency layout. All four causes were reproduced;
 the unchanged GeoIP namespace case passes with the complete declared dependencies.
 No production confinement change or test exclusion was used to resolve it.
@@ -737,3 +737,21 @@ rehearsal and both strict OpenSpec changes pass. Combined full-suite verificatio
 is rerunning in the complete isolated environment and will be recorded separately.
 No additional security-angle review or deployed-host/browser acceptance is claimed.
 Both changes remain unarchived; their existing deployment tasks remain open.
+
+
+## Files/automation integration — final offline evidence (2026-11-30)
+
+Locked merged runtime source `fdc0aba4c0315778521e7bde571e5d33abc8f3b2`, tree `73ac9a90ebc240343ce550696066fecea370af6e`.
+Full isolated-environment regression: 2168 passed, 67 skipped, 24 deselected, 11 warnings in 361.66s (0:06:01). All four first-pass diagnostics
+are resolved; the original GeoIP namespace assertions run unchanged. Exact source,
+wheel, sdist and isolated installation agree on 260 runtime files. Both source parents
+remain ancestors.95 declared dependency distributions are recorded without local
+paths; selected Camoufox/Myuri wheel hashes were verified before installation.
+
+Code Simplifier reviewed the final metadata-only diff: no runtime/test changes,
+no extra abstraction, no required correction. Compatibility evidence and manifests
+refer to the exact runtime source; prior artifacts remain historical. Final
+metadata/package/UI selection is recorded in the structured verification receipt.
+Live acceptance stays open with the deployment agent; no new security review.
+
+Final metadata/package/UI verification: 44 passed, 3 warnings in 47.37s; log SHA-256`4165a8ee37d72a8712690be5a90d62109b8b1cfcc50d3258481d840c2f10e291`. All 50 relative documentation links resolve. Only evidence fields and documentation were filled afterward.

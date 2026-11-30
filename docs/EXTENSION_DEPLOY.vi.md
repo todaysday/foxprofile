@@ -102,10 +102,37 @@ private temporary namespace. DISPLAY giống nhau chưa đủ. Giữ `PrivateTmp
 với topology child dùng chung này; không chạy VNC ở service khác, không thêm Xvfb.
 noVNC gắn đúng Camoufox run virtual hiện tại; Chrome chưa hỗ trợ manual access.
 
-Dùng HTTPS/WSS, cookie cùng origin. Nginx template chuyển WebSocket Upgrade,
-proxy timeout 90 giây. Keepalive ứng dụng: Ping 10 giây + timeout 10 giây; cleanup
+Dùng HTTPS/WSS, cookie cùng origin. Nginx template chuyển WebSocket Upgrade
+qua HTTP/1.1. Keepalive ứng dụng: Ping 10 giây + timeout 10 giây; cleanup
 còn 40 giây, tổng tối đa 60 giây. Proxy timeout không phải đồng hồ cleanup. Không
 mở VNC công khai, không đưa credential dài hạn vào URL.
+
+## Streaming và timeout của Files qua nginx
+
+`location /` dùng chung cho upload Files cá nhân tại
+`/api/v1/ext/profiles/{profile_id}/files/{name}` và POST download từ Worker tại
+`/api/v1/workers/files/{transfer_id}`. Giữ `proxy_request_buffering off` cùng
+HTTP/1.1 để nginx stream request body tới bước admission của ứng dụng.
+`proxy_buffering off` điều khiển streaming response riêng; xem
+[các directive buffering của nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_request_buffering).
+Ứng dụng có thể reserve hoặc từ chối transfer trước khi đọc body.
+
+Giữ `proxy_read_timeout 960s`: remote download phải staging và xác minh body
+Worker-to-Master trước khi GET cá nhân gửi response header. Command metadata có
+timeout 30 giây, sau đó transfer đã được admission có tổng budget 900 giây;
+960 giây chừa thêm 30 giây dự phòng. Tiến độ trên POST riêng của Worker không
+gửi byte nào trên GET cá nhân. Files vẫn áp dụng idle timeout I/O 30 giây và
+total deadline của transfer.
+
+`proxy_send_timeout 90s` vẫn lớn hơn idle timeout của Files. Timeout nginx cho
+[read](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout)
+và [send](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_send_timeout)
+đo thời gian upstream không có I/O giữa các lần đọc/ghi, không phải tổng thời gian
+transfer. Cancellation, quyền sở hữu cleanup và WebSocket keepalive vẫn do ứng
+dụng quản lý. Giữ
+[`client_max_body_size 0`](https://nginx.org/en/docs/http/ngx_http_core_module.html#client_max_body_size)
+để import archive không bị giới hạn kích thước; Files vẫn có giới hạn riêng
+100 MiB cho upload và 2 GiB cho download.
 
 ## Backup nhất quán, migration và restore
 

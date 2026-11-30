@@ -115,10 +115,37 @@ do not attach a VNC process from another service or add another Xvfb. noVNC
 supports the existing virtual Camoufox run; Chrome manual access is unsupported.
 
 Use HTTPS/WSS and same-origin cookies. The nginx template forwards WebSocket
-Upgrade with 90-second proxy timeouts. Application keepalive detects dead peers
+Upgrade over HTTP/1.1. Application keepalive detects dead peers
 using 10-second Ping plus 10-second timeout; the remaining cleanup budget is
 40 seconds, total at most 60 seconds. Proxy timeouts are not the cleanup clock.
 No public VNC listener or permanent credentials in access URLs.
+
+## Files ingress streaming and timeouts
+
+The shared `location /` covers personal Files uploads at
+`/api/v1/ext/profiles/{profile_id}/files/{name}` and Worker download POSTs at
+`/api/v1/workers/files/{transfer_id}`. Keep `proxy_request_buffering off` with
+HTTP/1.1 so nginx streams request bodies to application admission.
+`proxy_buffering off` separately streams responses; see the
+[nginx buffering directives](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_request_buffering).
+The application can then reserve or reject a transfer before reading its body.
+
+Keep `proxy_read_timeout 960s`: a remote download stages and verifies the
+Worker-to-Master body before the personal GET sends response headers. The
+metadata command allows 30 seconds, followed by the admitted transfer's
+900-second total budget; 960 seconds leaves another 30 seconds of margin.
+Progress on the separate Worker POST does not send bytes on the personal GET.
+Files still enforces a 30-second I/O idle timeout and its total deadline.
+
+`proxy_send_timeout 90s` remains above the Files idle timeout. The nginx
+[read](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout)
+and [send](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_send_timeout)
+timeouts measure upstream inactivity between I/O operations, not whole-transfer
+duration. Application cancellation, cleanup ownership and WebSocket keepalive
+remain authoritative. Keep
+[`client_max_body_size 0`](https://nginx.org/en/docs/http/ngx_http_core_module.html#client_max_body_size)
+for unlimited archive imports; Files retains its separate 100 MiB upload and
+2 GiB download limits.
 
 ## Consistent backup, migration and restore commands
 

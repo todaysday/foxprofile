@@ -202,3 +202,5 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 - [x] Verify corrected-source compatibility metadata, package payload/rebuild/isolated installation and Files UI: 44 passed, 3 warnings in 47.88s. Exact final-head CI remains recorded on the integration PR.
 
 - [x] Supply the native default-container CI case with trusted task-owned resolver files in a private mount namespace. All seven original native/module selectors remain present once; the exact extracted step passes locally and cleans up on success or failure. Runtime policy, host resolver files and locked application artifacts are unchanged.
+
+- [x] Replace the native fixture's outer user/PID namespace after GitHub rejected a nested browser namespace. Use a private mount-only namespace and restore the runner identity before pytest; preserve all selectors and the locked runtime source. Syntax, argument boundaries, environment reset and cleanup pass locally. Actual privileged execution remains required in the final PR CI.

@@ -129,10 +129,16 @@ head and complete platform matrix. These results remain separate from deployed
 Camoufox/Myuri and two-host acceptance.
 
 The native default-container CI step provides task-owned read-only resolver files
-in a private outer mount namespace, because hosted-runner resolver ownership can
+in a private mount-only namespace, because hosted-runner resolver ownership can
 fail the runtime's existing trust prerequisite. All original native/module
 selectors remain present once. This CI fixture changes no application code,
 confinement policy, host resolver file or locked application artifact.
+The first outer user/PID namespace fixture passed locally, but GitHub rejected
+the production browser's nested user namespace. The revised setup creates only
+a private mount namespace and restores the original runner UID, GID, groups and
+home before pytest. The selected Python and its library path are passed explicitly.
+Shell syntax, quoting, environment reset and selection were checked locally;
+privileged mount execution requires the GitHub runner and remains a CI gate.
 
 Final corrected-source metadata/package/UI verification: **44 passed, 3 warnings in 47.88s**.
 Only receipt fields and documentation were filled afterward.

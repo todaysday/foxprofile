@@ -824,3 +824,21 @@ bwrap failure passed; host resolver metadata/content remained unchanged. Code
 Simplifier pre-commit review keeps this small setup in the existing workflow and
 introduces no helper, dependency or production abstraction. Existing locked source
 and artifact receipts remain valid for their exact input; final PR CI is separate.
+
+## Files/automation PR — native CI mount-only correction (2026-11-30)
+
+The first resolver fixture passed its local native case, but GitHub rejected the
+production browser's nested user namespace after the other 113 cases passed.
+The fixture now uses only a private mount namespace, binds the trusted copies
+read-only, then restores the original runner UID/GID and supplementary groups.
+Environment reset restores the runner home; the absolute selected Python, library
+path and native-test flag cross the boundary explicitly.
+
+Code Simplifier pre-commit review retains the 14-line setup in the existing
+workflow. No helper, dependency, production branch, assertion, skip or timeout
+change is introduced. Both shell layers, YAML, exact argument quoting, temporary
+cleanup and a real unprivileged environment-reset probe passed. This workspace
+cannot execute the privileged mount step; GitHub CI remains authoritative.
+Application source and the b613f38 artifact receipt are unchanged. The corrected
+source's Windows CI also completed and its remaining fixture failures are being
+resolved as a separate batch before merge.

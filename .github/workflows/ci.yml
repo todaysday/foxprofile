@@ -71,10 +71,12 @@ jobs:
           for file in resolv.conf hosts nsswitch.conf; do
             install -m 0644 "/etc/$file" "$resolver_dir/$file"
           done
-          bwrap --die-with-parent --new-session --unshare-user --unshare-pid \
-            --bind / / --proc /proc --dev /dev \
-            --ro-bind "$resolver_dir/resolv.conf" /etc/resolv.conf \
-            --ro-bind "$resolver_dir/hosts" /etc/hosts \
-            --ro-bind "$resolver_dir/nsswitch.conf" /etc/nsswitch.conf \
-            -- python -m pytest -q \
-            tests/test_ext_access.py::test_default_container_runs_confined_stub_and_reports_status_without_browser
+          sudo unshare --mount --propagation private bash -eu -c '
+            for file in resolv.conf hosts nsswitch.conf; do
+              mount --bind "$1/$file" "/etc/$file"
+              mount -o remount,bind,ro "/etc/$file"
+            done
+            exec setpriv --reuid="$2" --regid="$3" --init-groups --reset-env \
+              env FOXPROFILE_RUN_NATIVE_X_TESTS=1 LD_LIBRARY_PATH="$5" "$4" -m pytest -q \
+              tests/test_ext_access.py::test_default_container_runs_confined_stub_and_reports_status_without_browser
+          ' _ "$resolver_dir" "$(id -u)" "$(id -g)" "$(command -v python)" "${LD_LIBRARY_PATH:-}"

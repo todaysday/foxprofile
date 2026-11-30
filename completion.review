@@ -808,3 +808,19 @@ Camoufox/Myuri, both architectures and two-host acceptance remain with the separ
 deployment agent.
 
 Final corrected-source metadata/package/UI verification: 44 passed, 3 warnings in 47.88s; log SHA-256 `a81f94c627b0bd20de6e0823b5c85051e940f3423c87fdffb8618dc956051445`. Only receipt fields and documentation were filled afterward.
+
+## Files/automation PR — native CI resolver prerequisite (2026-11-30)
+
+The corrected source CI passed 113 native/browser cases; its remaining native
+failure was the runner resolver-file trust prerequisite. The default-container
+node now runs in a dedicated step with task-owned read-only resolver copies inside
+a private outer bwrap namespace. The other native/browser cases keep their prior
+environment. All seven original selectors remain exactly once. Runtime policy,
+test assertions, timeout budgets and application source are unchanged.
+
+The exact extracted CI step passed 1 case in 2.30 seconds. YAML parsing, shell
+syntax, cleanup on success, failure-code propagation and cleanup on a simulated
+bwrap failure passed; host resolver metadata/content remained unchanged. Code
+Simplifier pre-commit review keeps this small setup in the existing workflow and
+introduces no helper, dependency or production abstraction. Existing locked source
+and artifact receipts remain valid for their exact input; final PR CI is separate.

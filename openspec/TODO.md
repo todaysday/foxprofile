@@ -200,3 +200,5 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 - [x] Lock corrected PR runtime source `b613f380d48f7966a763d1fdaad34d71e2d86661` and verify all 260 runtime files in its source, wheel, sdist and isolated installation. Preserve the initial integration checkpoint as historical; final PR checks and deployed acceptance retain separate evidence.
 
 - [x] Verify corrected-source compatibility metadata, package payload/rebuild/isolated installation and Files UI: 44 passed, 3 warnings in 47.88s. Exact final-head CI remains recorded on the integration PR.
+
+- [x] Supply the native default-container CI case with trusted task-owned resolver files in a private mount namespace. All seven original native/module selectors remain present once; the exact extracted step passes locally and cleans up on success or failure. Runtime policy, host resolver files and locked application artifacts are unchanged.

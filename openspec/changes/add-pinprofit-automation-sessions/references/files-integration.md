@@ -128,6 +128,12 @@ has [its own CI run](https://github.com/todaysday/foxprofile/actions/runs/463553
 head and complete platform matrix. These results remain separate from deployed
 Camoufox/Myuri and two-host acceptance.
 
+The native default-container CI step provides task-owned read-only resolver files
+in a private outer mount namespace, because hosted-runner resolver ownership can
+fail the runtime's existing trust prerequisite. All original native/module
+selectors remain present once. This CI fixture changes no application code,
+confinement policy, host resolver file or locked application artifact.
+
 Final corrected-source metadata/package/UI verification: **44 passed, 3 warnings in 47.88s**.
 Only receipt fields and documentation were filled afterward.
 

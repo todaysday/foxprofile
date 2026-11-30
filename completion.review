@@ -522,3 +522,10 @@ Code Simplifier applied: public and Worker routes share the existing owned-I/O h
 Independent v04 confirmed CC16/17/18/19. Check local run host/descriptor/process before opening Files, canonicalize only the configured root, recompute local recovery after reclaiming Files ownership while preserving current Workers, and allow exact closed descriptor history through maintenance. CC19 predates the change but is in its touched function. Real registry fixtures now model both first launch and replacement runs; old scope/version assertions remain.
 
 Code Simplifier applied: reuse existing registry/probe and ledger recovery through a local-only option; preserve the selected per-run readiness gate rather than a global block; distinguish exact historical descriptors with NOT EXISTS. Files/startup/maintenance/capacity/access selection: 134 passed, 1 skipped, 3 warnings; log SHA-256 `669ffec04f7b8ec612d8c14084a11c54b4682ea3c01c02d6f3f7d7559b198696`. Ruff/format/compatibility pass. Full-source/native/deployment verification remains separately tracked.
+
+
+## Profile file exchange — physical admission review fix (2026-11-30)
+
+Independent CC03: current free space already excludes written stage allocation. Master/Worker preflight now subtracts known owned allocation from pending physical demand while preserving full logical reservations. Unknown/uninspectable other-manager stages retain conservative full demand. No cross-process progress assumption, early budget release, schema migration or per-chunk SQL update.
+
+Code Simplifier shares one allocated-block helper; Master reads only positive, transfer-bounded reservation rows. Files transfer/review/Worker selection: 68 passed, 3 warnings; log SHA-256 `e10f4c2083c2e74fbd22c951a6678ed1223e8a86940dc61733c0436c2409cba6`. Written/unwritten and opaque-owner controls cover both disk and retained logical accounting. Ruff/format/whitespace pass; real physical failure tests remain live gates.

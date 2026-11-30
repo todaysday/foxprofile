@@ -37,6 +37,18 @@ def storage_error(error: OSError) -> FilesError:
     return FilesError(507 if code == "insufficient_storage" else 409, code)
 
 
+def pending_stage_bytes(reserved: int, stage) -> int:
+    """Current free space already excludes allocated blocks of an owned stage."""
+    if not reserved:
+        return 0
+    try:
+        allocated = os.fstat(stage.fileno()).st_blocks * 512
+    except (AttributeError, OSError, ValueError):
+        # Another manager's or otherwise uninspectable stage retains its full charge.
+        return reserved
+    return max(0, reserved - allocated)
+
+
 def close_run_admission(database, owner: FilesOwner) -> None:
     with database.transaction() as db:
         db.execute(
@@ -222,13 +234,23 @@ class TransferManager:
                     ).fetchone()
                 ):
                     raise FilesError(429, "transfer_limit")
-                occupied = db.execute(
-                    "SELECT COALESCE(SUM(reserved_bytes), 0) FROM profile_file_transfers"
-                ).fetchone()[0]
+                reservations = tuple(
+                    db.execute(
+                        "SELECT operation_id, reserved_bytes FROM profile_file_transfers "
+                        "WHERE reserved_bytes > 0"
+                    )
+                )
+                occupied = sum(row["reserved_bytes"] for row in reservations)
                 if occupied + reserved > self.staging_limit:
                     raise FilesError(429, "staging_budget")
+                pending = reserved
+                for row in reservations:
+                    owned = self._operations.get(row["operation_id"])
+                    pending += pending_stage_bytes(
+                        row["reserved_bytes"], owned.stage if owned is not None else None
+                    )
                 free = os.fstatvfs(self._directory_fd)
-                if reserved and free.f_bavail * free.f_frsize < reserved + occupied:
+                if reserved and free.f_bavail * free.f_frsize < pending:
                     raise FilesError(507, "insufficient_storage")
                 db.execute(
                     "INSERT INTO profile_file_transfers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",

@@ -9,6 +9,7 @@ import hashlib
 import os
 import sys
 import threading
+from dataclasses import asdict
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -16,7 +17,8 @@ import anyio
 import h11
 import pytest
 
-from foxprofile_ext.files.contracts import CHUNK_BYTES, FilesError
+from foxprofile_ext.dto import BrowserRunRefDTO
+from foxprofile_ext.files.contracts import CHUNK_BYTES, FilesError, FilesOwner
 from foxprofile_ext.files.storage import Downloads
 from foxprofile_ext.files.worker_http import _WorkerFileResponse
 from foxprofile_ext.workers import agent as worker_agent
@@ -26,6 +28,62 @@ from tests.test_ext_files_worker import _agent, _Operation, _payload
 pytestmark = pytest.mark.skipif(
     not sys.platform.startswith("linux"), reason="protected Files uses Linux FDs"
 )
+
+
+@pytest.mark.parametrize("materialized", [False, True])
+def test_worker_disk_preflight_excludes_already_allocated_stage_bytes(
+    tmp_path, monkeypatch, materialized
+):
+    fixture = _agent(tmp_path)
+    files = fixture.agent.files
+    contexts, paths = {}, {}
+    fixture.agent.database.run_context = lambda run_id: contexts[run_id]
+    fixture.agent.runtime.profile_directory = lambda run_id: paths[run_id]
+    size = 1024 * 1024
+
+    async def run():
+        operations = []
+        try:
+            for index in range(2):
+                owner = FilesOwner(f"profile-{index}", f"run-{index}", "worker-a", "boot-a", 7)
+                paths[owner.run_id] = fixture.agent.state_dir / "profiles" / owner.run_id
+                contexts[owner.run_id] = {**asdict(owner), "data_dir": str(paths[owner.run_id])}
+                operation = files._begin(
+                    BrowserRunRefDTO(owner.profile_id, owner.run_id),
+                    {
+                        "actor_id": "actor-a",
+                        "run_scope": owner.run_scope,
+                        "name": "data.bin",
+                        "transfer_id": uuid4().hex,
+                        "size_bytes": size,
+                        "digest": "a" * 64,
+                    },
+                    7,
+                    "upload",
+                )
+                operations.append(operation)
+                if index == 0:
+                    files._stage(operation)
+                    if materialized:
+                        operation.stream.write(b"x" * size)
+                        operation.stream.flush()
+                    monkeypatch.setattr(
+                        os,
+                        "fstatvfs",
+                        lambda _: SimpleNamespace(f_bavail=3 * size // 2, f_frsize=1),
+                    )
+                elif materialized:
+                    files._stage(operation)
+                    assert operation.stream is not None
+                else:
+                    with pytest.raises(FilesError, match="insufficient_storage"):
+                        files._stage(operation)
+        finally:
+            for operation in operations:
+                files._close(operation)
+            await asyncio.sleep(0)
+
+    anyio.run(run)
 
 
 @pytest.mark.parametrize("helper", [worker_agent._file_io, ext_files._file_io])

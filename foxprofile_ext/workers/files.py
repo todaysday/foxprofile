@@ -31,7 +31,7 @@ from ..files.contracts import (
     FilesOwner,
 )
 from ..files.storage import Downloads, validate_name
-from ..files.transfers import storage_error
+from ..files.transfers import pending_stage_bytes, storage_error
 from ..storage.capacity import RunStatus
 from .agent import _file_io, secure_worker_directory
 
@@ -356,8 +356,10 @@ class WorkerFiles:
         self._check(operation)
         directory = secure_worker_directory(self.agent.state_dir / "files")
         with self._lock:
-            reserved = sum(
-                op.size_bytes for op in self._operations.values() if op.action == "upload"
+            pending = sum(
+                pending_stage_bytes(op.size_bytes, op.stream)
+                for op in self._operations.values()
+                if op.action == "upload"
             )
         directory_fd = os.open(
             directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
@@ -365,7 +367,7 @@ class WorkerFiles:
         operation.stage_directory_fd = directory_fd
         try:
             info = os.fstatvfs(directory_fd)
-            if info.f_bavail * info.f_frsize < reserved:
+            if info.f_bavail * info.f_frsize < pending:
                 raise FilesError(507, "insufficient_storage")
             # O_EXCL would prevent the eventual no-copy link from this unnamed
             # inode. The registry closes the FD after publish or cancellation.

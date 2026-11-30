@@ -186,6 +186,48 @@ def test_disk_preflight_rejects_without_stage_or_reservation(manager, monkeypatc
     assert not list(manager.directory.iterdir())
 
 
+@pytest.mark.parametrize("materialized", [False, True])
+def test_disk_preflight_counts_unwritten_demand_separately_from_retained_budget(
+    manager, monkeypatch, materialized
+):
+    size = 1024 * 1024
+    first = begin(manager, size=size)
+    if materialized:
+        first.stage.write(b"x" * size)
+        first.stage.flush()
+        assert os.fstat(first.stage.fileno()).st_blocks * 512 >= size
+    monkeypatch.setattr(
+        os, "fstatvfs", lambda _: SimpleNamespace(f_bavail=3 * size // 2, f_frsize=1)
+    )
+    if materialized:
+        second = begin(manager, "other", "other", size=size)
+        with manager.database.read() as db:
+            assert (
+                db.execute("SELECT SUM(reserved_bytes) FROM profile_file_transfers").fetchone()[0]
+                == 2 * size
+            )
+        second.close()
+    else:
+        assert_error("insufficient_storage", lambda: begin(manager, "other", "other", size=size))
+    first.close()
+
+
+def test_opaque_other_manager_stage_keeps_conservative_disk_charge(manager, monkeypatch):
+    size = 1024 * 1024
+    first = begin(manager, size=size)
+    first.stage.write(b"x" * size)
+    first.stage.flush()
+    other = TransferManager(manager.database, manager.directory)
+    monkeypatch.setattr(
+        os, "fstatvfs", lambda _: SimpleNamespace(f_bavail=3 * size // 2, f_frsize=1)
+    )
+    try:
+        assert_error("insufficient_storage", lambda: begin(other, "other", "other", size=size))
+    finally:
+        other.shutdown()
+        first.close()
+
+
 def test_cancel_blocks_only_exact_run_and_wait_does_not_free_open_handle(manager):
     operation = begin(manager)
     manager.cancel_run(operation.owner)

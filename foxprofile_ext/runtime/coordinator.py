@@ -12,6 +12,7 @@ from src.models.profile import Profile
 from ..capacity import CapacityService
 from ..dto import BrowserRunRefDTO, PrincipalDTO, ProfileRefDTO
 from ..errors import DomainError, ErrorCode
+from ..files.contracts import STOP_DRAIN_SECONDS
 from ..locking import catalog_lock
 from ..run_contracts import RunLaunchResult, RunStatusResult
 from ..storage.capacity import CapacityLedger, RunRecord, RunStatus
@@ -231,7 +232,9 @@ class RuntimeCoordinator:
         # Browser stop starts immediately; file I/O drains without catalog/DB locks.
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
             stop = executor.submit(stop_browser)
-            drained = self.files.drain(run, timeout=max(0.0, deadline - time.monotonic()))
+            drained = self.files.drain(
+                run, timeout=min(STOP_DRAIN_SECONDS, max(0.0, deadline - time.monotonic()))
+            )
             stopped = stop.result()
         if not drained:
             return False

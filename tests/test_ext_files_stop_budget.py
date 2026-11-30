@@ -72,7 +72,8 @@ def test_browser_timeout_does_not_receive_a_second_budget(clock):
 
 
 @pytest.mark.parametrize("drained", [False, True])
-def test_files_drain_uses_remaining_budget_and_joins_browser(clock, drained):
+@pytest.mark.parametrize("timeout, drain_budget", [(10, 8), (30, 10)])
+def test_files_drain_uses_remaining_budget_and_joins_browser(clock, drained, timeout, drain_budget):
     run = RunRecord(BrowserRunRefDTO("alpha", "run-a"), "local-host", RunStatus.RUNNING)
     started = threading.Event()
     drained_event = threading.Event()
@@ -98,10 +99,10 @@ def test_files_drain_uses_remaining_budget_and_joins_browser(clock, drained):
         files=SimpleNamespace(cancel_run=lambda _: clock.sleep(2), drain=drain),
         runtime=SimpleNamespace(request_stop=stop),
     )
-    assert RuntimeCoordinator._stop_local(coordinator, run, 10) is drained
-    assert stop_budgets == [8]
-    assert drain_budgets == [8]
-    assert clock.now == 110
+    assert RuntimeCoordinator._stop_local(coordinator, run, timeout) is drained
+    assert stop_budgets == [timeout - 2]
+    assert drain_budgets == [drain_budget]
+    assert clock.now == 102 + drain_budget
     assert all(not thread.is_alive() for thread in threads)
 
 

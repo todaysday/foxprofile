@@ -549,6 +549,8 @@ def test_waiting_mutation_stops_before_other_owner_unlocks(tmp_path, monkeypatch
 def test_cancellation_during_final_quota_scan_prevents_publication(
     tmp_path, monkeypatch, copy_stage, reason
 ):
+    from contextlib import contextmanager
+
     profile = tmp_path / "profile"
     profile.mkdir()
     revoked = False
@@ -565,19 +567,32 @@ def test_cancellation_during_final_quota_scan_prevents_publication(
     with stage, _store(profile) as downloads:
         stage.write(b"complete upload")
         original_quota = downloads._check_quota
+        original_lock = downloads._mutation_lock
         scans = 0
+        locked = False
+
+        @contextmanager
+        def mutation_lock(authorize=None):
+            nonlocal locked
+            with original_lock(authorize):
+                locked = True
+                try:
+                    yield
+                finally:
+                    locked = False
 
         def revoke_after_final_scan(size):
             nonlocal revoked, scans
             original_quota(size)
             scans += 1
-            if scans == 2:
+            if locked:
                 revoked = True
 
+        monkeypatch.setattr(downloads, "_mutation_lock", mutation_lock)
         monkeypatch.setattr(downloads, "_check_quota", revoke_after_final_scan)
         with _code(reason):
             downloads.publish("new.bin", stage, authorize=authorize)
-        assert scans == 2
+        assert scans == (2 if copy_stage else 1)
         assert not (profile / "Downloads" / "new.bin").exists()
 
 

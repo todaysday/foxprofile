@@ -564,3 +564,8 @@ CC40/41/45/49: forward existing cancellation through metadata commands, share gu
 ## Profile file exchange — Worker queue and heartbeat review (2026-11-30)
 
 CC32/33/38: fair bounded full-inventory retries, readiness retry through additive heartbeat running_runs, and per-proof identity validation without losing heartbeat/leases or durable records. Code Simplifier reuses inventory validation and the existing event executor/queue, with one per-connection cursor. Matched Master/Worker revisions are required for the new retry behavior; absent inventory is accepted. Focused integration: 107 passed, 2 warnings; log SHA-256 `1504c5884f3657c5c22256d68f00d4930b71cd3d553c1e4f8ed1958fffabfb15`. Ruff/format/whitespace/compatibility pass; exact generation/status controls remain covered.
+
+
+## Profile file exchange — storage reuse/efficiency review (2026-11-30)
+
+CC43/44/47/48/53/54: reuse final publication and stat/flag primitives, remove unused identity/condition state, use pinned per-entry reads and one locked fast-link quota scan. Code Simplifier preserves validation, lock scopes, final authorization and copy preflight. 1,000-file listing root traversals: 1003→3; anonymous quota scans: 2→1. Focused selection: 115 passed; final integrated affected selection: 24 passed, 1 warning; log SHA-256 `d4adc7b0cbaf63997131ad0a9b83da31c7ef45b75b29dfe4425e3de169419373`. Existing cancellation test now targets the locked final scan. CC46 is refuted by the actual historical named-stage writer, so its recovery remains. Ruff/format/whitespace/source compatibility pass.

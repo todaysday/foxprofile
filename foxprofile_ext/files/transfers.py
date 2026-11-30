@@ -116,13 +116,13 @@ class TransferOperation:
             raise FilesError(504, "transfer_timeout")
 
     def pin(self):
-        with self.manager._condition:
+        with self.manager._lock:
             if self._closing or self.closed.is_set():
                 raise FilesError(409, "stale_run")
             self._refs += 1
 
     def unpin(self):
-        with self.manager._condition:
+        with self.manager._lock:
             if self._refs <= 0:
                 raise RuntimeError("Unbalanced Files operation ownership")
             self._refs -= 1
@@ -130,20 +130,20 @@ class TransferOperation:
 
     def own(self, cleanup: Callable[[], None]):
         """Attach an already-owned FD/context; close only after all HTTP legs return."""
-        with self.manager._condition:
+        with self.manager._lock:
             if self._closing:
                 raise FilesError(409, "stale_run")
             self._cleanups.append(cleanup)
 
     def close(self):
-        with self.manager._condition:
+        with self.manager._lock:
             if not self._closing:
                 self._closing = True
                 self._refs -= 1
         self._cleanup_if_ready()
 
     def _cleanup_if_ready(self):
-        with self.manager._condition:
+        with self.manager._lock:
             if not self._closing or self._refs or self._cleaning or self.closed.is_set():
                 return
             self._cleaning = True
@@ -162,13 +162,12 @@ class TransferOperation:
                     "DELETE FROM profile_file_transfers WHERE operation_id = ?",
                     (self.operation_id,),
                 )
-            with self.manager._condition:
+            with self.manager._lock:
                 self.manager._operations.pop(self.operation_id, None)
                 self.closed.set()
                 self.manager._close_directory_if_idle()
-                self.manager._condition.notify_all()
         finally:
-            with self.manager._condition:
+            with self.manager._lock:
                 self._cleaning = False
 
 
@@ -187,7 +186,7 @@ class TransferManager:
         self.total_timeout = total_timeout
         self.staging_limit = staging_limit
         self.transfer_limit = transfer_limit
-        self._condition = threading.Condition(threading.RLock())
+        self._lock = threading.RLock()
         self._operations = {}
         self._closed = False
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -213,7 +212,7 @@ class TransferManager:
         operation = TransferOperation(
             self, owner, kind, expected_size, authorize, operation_id, cancel
         )
-        with self._condition:
+        with self._lock:
             if self._closed:
                 raise FilesError(409, "stale_run")
             with self.database.transaction() as db:
@@ -285,11 +284,10 @@ class TransferManager:
 
     def cancel_run(self, owner):
         close_run_admission(self.database, owner)
-        with self._condition:
+        with self._lock:
             for operation in self._operations.values():
                 if operation.owner == owner:
                     operation.cancel.set()
-            self._condition.notify_all()
 
     def recover_dead(self, owner=None, *, worker_quiescent=False):
         """Reclaim anonymous stages only after exact Master and remote-owner proofs."""
@@ -346,7 +344,7 @@ class TransferManager:
         )
 
     def _retry_cleanup(self, owner=None):
-        with self._condition:
+        with self._lock:
             operations = tuple(
                 operation
                 for operation in self._operations.values()
@@ -358,7 +356,7 @@ class TransferManager:
                 operation._cleanup_if_ready()
 
     def shutdown(self):
-        with self._condition:
+        with self._lock:
             self._closed = True
             for operation in self._operations.values():
                 operation.cancel.set()

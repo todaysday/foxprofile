@@ -14,21 +14,15 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
-from .storage import Downloads, _open_absolute_directory
+from .storage import (
+    _DIRECTORY_FLAGS,
+    _FILE_FLAGS,
+    Downloads,
+    _open_absolute_directory,
+    _same_file,
+)
 
 PLAYWRIGHT_NATIVE_VERSION = "1.62.0"
-_DIRECTORY_FLAGS = (
-    os.O_RDONLY
-    | getattr(os, "O_DIRECTORY", 0)
-    | getattr(os, "O_CLOEXEC", 0)
-    | getattr(os, "O_NOFOLLOW", 0)
-)
-_FILE_FLAGS = (
-    os.O_RDONLY
-    | getattr(os, "O_CLOEXEC", 0)
-    | getattr(os, "O_NOFOLLOW", 0)
-    | getattr(os, "O_NONBLOCK", 0)
-)
 
 
 def browser_download_path(profile_root: Path) -> str:
@@ -122,7 +116,7 @@ def merge_chromium_download_preference(
         if original_stat is None:
             if current is not None:
                 raise RuntimeError("Native browser Preferences changed during launch setup")
-        elif current is None or not _same_stat(original_stat, current):
+        elif current is None or not _same_file(original_stat, current, content=True):
             raise RuntimeError("Native browser Preferences changed during launch setup")
         os.rename(
             temp_name,
@@ -154,23 +148,10 @@ def _stat_regular_at(directory_fd: int, name: str) -> os.stat_result | None:
     return info
 
 
-def _same_stat(left: os.stat_result, right: os.stat_result) -> bool:
-    return (left.st_dev, left.st_ino, left.st_size, left.st_mtime_ns, left.st_ctime_ns) == (
-        right.st_dev,
-        right.st_ino,
-        right.st_size,
-        right.st_mtime_ns,
-        right.st_ctime_ns,
-    )
-
-
 def _verify_preferences_directory(root_fd: int, default_fd: int) -> None:
     current = os.stat("Default", dir_fd=root_fd, follow_symlinks=False)
     pinned = os.fstat(default_fd)
-    if not stat.S_ISDIR(current.st_mode) or (current.st_dev, current.st_ino) != (
-        pinned.st_dev,
-        pinned.st_ino,
-    ):
+    if not stat.S_ISDIR(current.st_mode) or not _same_file(current, pinned):
         raise RuntimeError("Native browser Preferences path is unavailable")
 
 

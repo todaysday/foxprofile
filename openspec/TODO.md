@@ -134,3 +134,5 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 - [x] Complete adapter cancellation and transfer-state fixes (CC40/41/45/49): prompt joined private waits and metadata cancellation, one authoritative check per boundary, derived capability result. Focused Files adapter/protocol/HTTP/Worker selection: 101 passed.
 
 - [x] Complete Worker queue/heartbeat corrections (CC32/33/38): fair retained inventories, bounded retryable readiness and malformed-proof isolation. Focused channel/agent/telemetry/late-exit selection: 107 passed. Deploy matched Master/Worker revisions for running_runs retries.
+
+- [x] Complete verified storage reuse/performance fixes (CC43/44/47/48/53/54): one final publication path, shared native stat/flags, removal of unused state, constant root traversals and one fast-link quota scan. Focused selection: 115 passed; final affected selection: 24 passed. Preserve historical named-stage recovery (CC46 refuted).

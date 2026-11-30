@@ -145,3 +145,14 @@ Malformed retained proof identities are skipped before Files operations, while t
 Validation: new channel regressions plus existing Worker channel/agent/telemetry/late-exit selections — **107 passed, 2 warnings**; log SHA-256 `1504c5884f3657c5c22256d68f00d4930b71cd3d553c1e4f8ed1958fffabfb15`. Sixteen new cases cover repeated full inventories, count/byte saturation, callback-owned command replies, delayed/replaced readiness and nine malformed identity shapes. Twelve initial cases failed before correction. Local ASGI/WebSocket and real SQLite fixtures establish these results; deployed network loss remains separate.
 
 Code Simplifier reuses inventory validation and the existing bounded queue, retaining only one cursor per connection and creating each proof reference once. Ruff lint/format, whitespace and compatibility checks pass with unchanged public inventories.
+
+
+### Storage reuse and bounded filesystem work
+
+Independent quality batches confirmed CC43/44/47/48/53/54. Copied anonymous temporary inodes reuse the existing final link-publication sequence, including late authorization and no-clobber errors. Native preference code reuses equivalent descriptor flags and stat identity/content comparisons. Write-only cached identities and waiter-free Condition notifications are removed; the same critical sections retain a reentrant lock and durable drain polling.
+
+Listing checks entries relative to the pinned Downloads descriptor, keeping per-entry cancellation plus initial/final root and leaf checks. A 1,000-file listing now performs **3 root traversals instead of 1,003**; two files likewise require 3 instead of 5. Anonymous same-filesystem publication performs **one locked quota scan instead of two**. Copy publication keeps both its preflight and final locked scan. Final-scan cancellation tests now identify the actual locked scan rather than assuming a call number.
+
+Validation: **115 focused storage/transfer/native tests passed** after the changes; the final publication error-scope refinement and integrated final scan matrix passed **24 tests, 1 warning**, log SHA-256 `d4adc7b0cbaf63997131ad0a9b83da31c7ef45b75b29dfe4425e3de169419373`. Three new counter regressions failed before correction, with 17 behavior controls already passing. The matrix covers root/leaf replacement, cancellation, late collisions, partial companions, quota changes, cross-filesystem preflight and both publication paths. Source compatibility contracts pass.
+
+Code Simplifier reuses the regular-file and final-publication primitives without changing validation bodies or lock scope. The historical named-stage recovery remains: independent CC46 verification executed the actual producer at commit `183e2dd`, so removing its recovery is REFUTED. Unknown historical host ownership still remains retained; no automatic attribution is invented. Ruff lint/format and whitespace checks pass.

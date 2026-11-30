@@ -170,8 +170,6 @@ class Downloads:
         self._check = check
         self._root_fd: int | None = None
         self._directory_fd: int | None = None
-        self._root_identity: tuple[int, int] | None = None
-        self._directory_identity: tuple[int, int] | None = None
 
     def __enter__(self) -> Downloads:
         if self._root_fd is not None:
@@ -181,14 +179,12 @@ class Downloads:
             root_stat = os.fstat(self._root_fd)
             if not stat.S_ISDIR(root_stat.st_mode):
                 raise OSError(errno.ENOTDIR, "profile root is not a directory")
-            self._root_identity = (root_stat.st_dev, root_stat.st_ino)
             with contextlib.suppress(FileExistsError):
                 os.mkdir("Downloads", mode=0o700, dir_fd=self._root_fd)
             self._directory_fd = os.open("Downloads", _DIRECTORY_FLAGS, dir_fd=self._root_fd)
             directory_stat = os.fstat(self._directory_fd)
             if not stat.S_ISDIR(directory_stat.st_mode):
                 raise OSError(errno.ENOTDIR, "Downloads is not a directory")
-            self._directory_identity = (directory_stat.st_dev, directory_stat.st_ino)
             self._verify_pinned()
             return self
         except BaseException as error:
@@ -215,10 +211,6 @@ class Downloads:
                     errors.append(error)
             else:
                 setattr(self, attr, None)
-        if self._directory_fd is None:
-            self._directory_identity = None
-        if self._root_fd is None:
-            self._root_identity = None
         if errors:
             raise _storage_error(errors[0]) from errors[0]
 
@@ -309,6 +301,10 @@ class Downloads:
 
     def _open_regular(self, name: str) -> tuple[int, os.stat_result]:
         _root_fd, directory_fd = self._require_open()
+        return self._open_regular_at(directory_fd, name)
+
+    @staticmethod
+    def _open_regular_at(directory_fd: int, name: str) -> tuple[int, os.stat_result]:
         try:
             before = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
         except FileNotFoundError as error:
@@ -386,7 +382,7 @@ class Downloads:
                     if not stat.S_ISREG(info.st_mode):
                         continue
                     try:
-                        fd, opened = self._open_regular(name)
+                        fd, opened = self._open_regular_at(directory_fd, name)
                     except FilesError as error:
                         if error.code in {"file_not_found", "stale_entry"}:
                             continue
@@ -538,10 +534,12 @@ class Downloads:
         directory_stat = os.fstat(directory_fd)
         if not self._target_available(name):
             raise FilesError(409, "file_exists")
-        self._check_quota(source_stat.st_size)
+        can_link = source_stat.st_dev == directory_stat.st_dev and source_stat.st_nlink == 0
+        if not can_link:
+            self._check_quota(source_stat.st_size)
         self._authorize(authorize)
         try:
-            if source_stat.st_dev == directory_stat.st_dev and source_stat.st_nlink == 0:
+            if can_link:
                 try:
                     self._publish_link(source_fd, name, authorize)
                 except OSError as error:
@@ -648,22 +646,12 @@ class Downloads:
             if not stat.S_ISREG(temp_stat.st_mode) or temp_stat.st_size != initial_stat.st_size:
                 raise FilesError(412, "stale_entry")
             os.fsync(temp_fd)
-            with self._mutation_lock(authorize):
-                self._authorize(authorize)
-                if self._is_partial_or_companion(name):
-                    raise FilesError(409, "file_partial")
-                if not self._target_available(name):
-                    raise FilesError(409, "file_exists")
-                self._check_quota(initial_stat.st_size)
-                self._verify_pinned()
-                self._authorize(authorize)
-                try:
-                    _call_linkat(temp_fd, directory_fd, name)
-                except OSError as error:
-                    if error.errno == errno.EEXIST:
-                        raise FilesError(409, "file_exists") from error
-                    raise _storage_error(error) from error
-                os.fsync(directory_fd)
+            try:
+                self._publish_link(temp_fd, name, authorize)
+            except OSError as error:
+                if error.errno == errno.EEXIST:
+                    raise FilesError(409, "file_exists") from error
+                raise
         except OSError as error:
             raise _storage_error(error) from error
         finally:

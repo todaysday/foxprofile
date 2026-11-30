@@ -6,9 +6,9 @@
     "scope": "Stable source-audited hook baseline. merged_upstream identifies the incorporated upstream release."
   },
   "candidate": {
-    "commit": "11b7d695314d2cda5b10b4bbcf5bf733c26be3b3",
-    "status": "locked",
-    "note": "Files runtime-source checkpoint with definitive offline regression. The following evidence/UI-test commit updates the packaged register; its build is a distinct artifact input. Native/deployed acceptance remains assigned to DEPLOYMENT_AGENT."
+    "commit": null,
+    "status": "uncommitted-draft",
+    "note": "Files xhigh review fixes in progress. Previous source/artifact receipts remain historical; final corrected-source regression and exact artifact binding are pending. See the Files code-review-cc record."
   },
   "schema": {
     "version": 8,
@@ -17,7 +17,7 @@
     "sql_sha256": "cbe6f26513b4f88dbb03413aa842c561d77653ad9ea18618cbf3e772748df3a9"
   },
   "offline_evidence": {
-    "status": "PASS on Linux x86_64 / Python 3.12.14; Files native/deployed acceptance remains open",
+    "status": "Historical PASS for pre-review source 11b7d695314d2cda5b10b4bbcf5bf733c26be3b3; corrected-source whole-candidate verification pending",
     "record": "openspec/changes/add-profile-file-exchange/references/implementation-handoff.md",
     "checks": [
       {

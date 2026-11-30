@@ -6,6 +6,10 @@ Implementation: `IMPLEMENTATION_AGENT`, branch `codex/openspec-multi-user-manual
 
 Source: the approved `add-profile-file-exchange` package and shared `foxprofile-pinprofit-v1.md` contract from `Foxprofile_OpenSpec.zip`. The separate `add-pinprofit-automation-sessions` feature is not part of this implementation. Files checks its durable automation owner marker; that future admission flow must populate it.
 
+## Review status
+
+The subsequent xhigh review is in progress; see `code-review-cc.md`. Source/artifact receipts below identify the pre-review checkpoint and remain historical. Corrected source must receive fresh final verification and distribution hashes before deployment.
+
 ## Implemented surfaces
 
 - `foxprofile_ext/files/contracts.py`, `transfers.py`: exact-run fingerprints, per-operation durable admission, shared byte and transfer limits, private anonymous staging, handle ownership, cancellation and proven-dead recovery.

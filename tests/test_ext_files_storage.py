@@ -341,3 +341,135 @@ def test_cross_filesystem_publish_checks_authority_while_copying(tmp_path):
             with opened:
                 assert opened.read() == payload
         assert len(checks) >= 4
+
+
+@pytest.mark.parametrize("length", [244, 245, 250, 251, 255])
+@pytest.mark.parametrize("multibyte", [False, True])
+def test_long_ready_names_support_native_and_uploaded_files(tmp_path, length, multibyte):
+    name = "é" * (length // 2) + "x" * (length % 2) if multibyte else "x" * length
+    assert len(name.encode("utf-8")) == length
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    with _store(profile) as downloads:
+        path = profile / "Downloads" / name
+        path.write_bytes(b"native bytes")
+        assert [item["name"] for item in downloads.list_items()] == [name]
+        item = downloads.metadata(name)
+        with downloads.open_download(name, item["entry_version"])[0] as source:
+            assert source.read() == b"native bytes"
+        downloads.delete(name, item["entry_version"])
+        stage_fd = os.open(tmp_path, os.O_TMPFILE | os.O_RDWR | os.O_CLOEXEC, 0o600)
+        with os.fdopen(stage_fd, "w+b") as stage:
+            stage.write(b"uploaded bytes")
+            uploaded = downloads.publish(name, stage, authorize=lambda: None)
+        assert uploaded["name"] == name
+        assert path.read_bytes() == b"uploaded bytes"
+
+
+@pytest.mark.parametrize("suffix", [".PART", ".PaRt", ".CRDOWNLOAD", ".CrDoWnLoAd"])
+def test_mixed_case_partials_block_every_companion_action(tmp_path, suffix):
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    with _store(profile) as downloads:
+        root = profile / "Downloads"
+        target = root / "Ready.bin"
+        target.write_bytes(b"ready bytes")
+        item = downloads.metadata(target.name)
+        source, _ = downloads.open_download(target.name, item["entry_version"])
+        partial = root / (target.name + suffix)
+        partial.write_bytes(b"native partial")
+        (root / "ready.bin").write_bytes(b"different case")
+        try:
+            assert [entry["name"] for entry in downloads.list_items()] == ["ready.bin"]
+            with _code("file_partial"):
+                downloads.metadata(target.name)
+            with _code("file_partial"):
+                downloads.open_download(target.name, item["entry_version"])
+            with _code("file_partial"):
+                downloads.validate_download(target.name, source, item["entry_version"])
+            with _code("file_partial"):
+                downloads.delete(target.name, item["entry_version"])
+            assert target.read_bytes() == b"ready bytes"
+        finally:
+            source.close()
+        target.unlink()
+        with tempfile.TemporaryFile(dir=tmp_path) as stage:
+            stage.write(b"new bytes")
+            with _code("file_partial"):
+                downloads.publish(target.name, stage, authorize=lambda: None)
+        assert not target.exists()
+        assert partial.read_bytes() == b"native partial"
+
+
+@pytest.mark.parametrize("action", ["list", "metadata", "download", "delete"])
+def test_entry_disappearing_after_open_is_scoped_to_that_entry(tmp_path, monkeypatch, action):
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    with _store(profile) as downloads:
+        target = profile / "Downloads" / "victim.bin"
+        stable = target.with_name("stable.bin")
+        target.write_bytes(b"changing")
+        stable.write_bytes(b"stable")
+        item = downloads.metadata(target.name)
+        original_open = os.open
+        opened = []
+
+        def disappear_after_open(name, flags, *args, **kwargs):
+            fd = original_open(name, flags, *args, **kwargs)
+            if name == target.name:
+                opened.append(fd)
+                target.unlink()
+            return fd
+
+        monkeypatch.setattr(os, "open", disappear_after_open)
+        if action == "list":
+            assert [entry["name"] for entry in downloads.list_items()] == [stable.name]
+        else:
+            with _code("stale_entry"):
+                if action == "metadata":
+                    downloads.metadata(target.name)
+                elif action == "download":
+                    downloads.open_download(target.name, item["entry_version"])
+                else:
+                    downloads.delete(target.name, item["entry_version"])
+        assert len(opened) == 1
+        with pytest.raises(OSError):
+            os.fstat(opened[0])
+        assert stable.read_bytes() == b"stable"
+
+
+@pytest.mark.parametrize("component", ["profile", "Downloads"])
+@pytest.mark.parametrize("native_helper", [False, True])
+def test_failed_initial_pin_verification_closes_both_descriptors(
+    tmp_path, monkeypatch, component, native_helper
+):
+    from foxprofile_ext.files.native import browser_download_path
+
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    original_verify = Downloads._verify_pinned
+    captured = []
+
+    def replace_before_verify(directory):
+        if not captured:
+            captured.append((directory, (directory._root_fd, directory._directory_fd)))
+            changed = profile if component == "profile" else profile / "Downloads"
+            changed.rename(changed.with_name(changed.name + "-original"))
+            changed.mkdir()
+        original_verify(directory)
+
+    monkeypatch.setattr(Downloads, "_verify_pinned", replace_before_verify)
+    try:
+        with _code("files_unavailable"):
+            if native_helper:
+                browser_download_path(profile)
+            else:
+                with _store(profile):
+                    pytest.fail("Changed directory must not enter successfully")
+        assert len(captured) == 1
+        for fd in captured[0][1]:
+            with pytest.raises(OSError):
+                os.fstat(fd)
+    finally:
+        for directory, _fds in captured:
+            directory.close()

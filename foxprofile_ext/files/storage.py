@@ -70,8 +70,15 @@ def validate_name(name: object) -> str:
 
 
 def _has_partial_suffix(name: str) -> bool:
+    return _partial_base(name) is not None
+
+
+def _partial_base(name: str) -> str | None:
     lowered = name.lower()
-    return any(lowered.endswith(suffix) for suffix in _PARTIAL_SUFFIXES)
+    for suffix in _PARTIAL_SUFFIXES:
+        if lowered.endswith(suffix):
+            return name[: -len(suffix)]
+    return None
 
 
 def _open_absolute_directory(path: Path) -> int:
@@ -181,9 +188,11 @@ class Downloads:
             self._directory_identity = (directory_stat.st_dev, directory_stat.st_ino)
             self._verify_pinned()
             return self
-        except OSError as error:
+        except BaseException as error:
             self.close()
-            raise _storage_error(error) from error
+            if isinstance(error, OSError):
+                raise _storage_error(error) from error
+            raise
 
     def __exit__(self, *_exc: object) -> None:
         self.close()
@@ -269,7 +278,12 @@ class Downloads:
     def _is_partial_or_companion(self, name: str) -> bool:
         if _has_partial_suffix(name):
             return True
-        return any(self._stat_name(name + suffix) is not None for suffix in _PARTIAL_SUFFIXES)
+        _root_fd, directory_fd = self._require_open()
+        try:
+            with os.scandir(directory_fd) as entries:
+                return any(_partial_base(entry.name) == name for entry in entries)
+        except OSError as error:
+            raise _storage_error(error) from error
 
     def _open_regular(self, name: str) -> tuple[int, os.stat_result]:
         _root_fd, directory_fd = self._require_open()
@@ -291,7 +305,10 @@ class Downloads:
             raise _storage_error(error) from error
         try:
             after = os.fstat(fd)
-            named_after = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+            try:
+                named_after = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+            except FileNotFoundError as error:
+                raise FilesError(412, "stale_entry") from error
             if not stat.S_ISREG(after.st_mode) or not _same_file(before, after, content=True):
                 raise FilesError(412, "stale_entry")
             if not stat.S_ISREG(named_after.st_mode) or not _same_file(after, named_after):
@@ -309,11 +326,9 @@ class Downloads:
             with os.scandir(directory_fd) as entries:
                 for entry in entries:
                     name = entry.name
-                    if _has_partial_suffix(name):
+                    base = _partial_base(name)
+                    if base is not None:
                         partials.add(name)
-                        base = name[
-                            : -len(next(s for s in _PARTIAL_SUFFIXES if name.lower().endswith(s)))
-                        ]
                         if base:
                             partials.add(base)
                         size += len(os.fsencode(name))

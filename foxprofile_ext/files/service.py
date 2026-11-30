@@ -38,7 +38,9 @@ class ProfileFiles:
         self.application = application
         self.coordinator = coordinator
         self.data_dir = Path(data_dir).absolute()
-        self.transfers = TransferManager(database, self.data_dir / ".foxprofile-files")
+        self.transfers = TransferManager(
+            database, database.path.with_name(f".{database.path.name}.files")
+        )
         self.remote = None
         if hasattr(coordinator, "hub"):
             from .remote import RemoteFiles

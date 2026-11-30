@@ -43,7 +43,7 @@ SERVICE_TOKEN = "synthetic-service-token-for-files-tests"
 
 
 @pytest.fixture
-def env(tmp_path, monkeypatch):
+def env(tmp_path, monkeypatch, request):
     monkeypatch.setenv("FOXPROFILE_EXT_ENABLED", "true")
     monkeypatch.setattr(api_auth, "API_TOKEN", SERVICE_TOKEN)
     data = tmp_path / "profiles"
@@ -60,11 +60,16 @@ def env(tmp_path, monkeypatch):
     )
     alpha = catalog.create("alice", name="visible-profile-name", os_type="linux")
     beta = catalog.create("bob", name="other-profile", os_type="linux")
+    legacy = None
+    profile_ids = {alpha.profile_id, beta.profile_id}
+    if getattr(request, "param", None):
+        legacy = catalog.create("bob", name=request.param, os_type="linux")
+        profile_ids.add(legacy.profile_id)
     auth = AuthService(
         users,
         sessions,
         assignments,
-        lambda identifier: identifier in {alpha.profile_id, beta.profile_id},
+        lambda identifier: identifier in profile_ids,
     )
     ledger = CapacityLedger(database)
 
@@ -107,6 +112,7 @@ def env(tmp_path, monkeypatch):
         ledger=ledger,
         alpha=alpha,
         beta=beta,
+        legacy=legacy,
         runs=runs,
         identity=identity,
         data=data,
@@ -181,6 +187,17 @@ def test_upload_download_delete_roundtrip_uses_actual_profile_name(env):
     assert deleted.status_code == 204, deleted.text
     assert not target.exists()
     assert not env.files.transfers._operations
+
+
+@pytest.mark.parametrize("env", [".foxprofile-files"], indirect=True)
+def test_shared_staging_survives_deleting_a_preexisting_profile_name(env):
+    assert upload(env, "before.bin").status_code == 201
+    owner = env.auth.login("bob", PASSWORD).principal
+    env.files.application.delete_profile(owner, "id:" + env.legacy.profile_id)
+    assert not (env.data / env.legacy.name).exists()
+    response = upload(env, "after.bin")
+    assert response.status_code == 201, response.text
+    assert {item["name"] for item in listing(env)["items"]} == {"before.bin", "after.bin"}
 
 
 def test_mutations_require_csrf_exact_origin_and_run_precondition(env):

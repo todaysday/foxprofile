@@ -4969,6 +4969,101 @@
           "callee": "os.rename"
         }
       ]
+    },
+    {
+      "file": "foxprofile_ext/files/service.py",
+      "symbol": "ProfileFiles.revalidate",
+      "purpose": "Every Files boundary refreshes personal and exact profile/run authority under the catalog lock, preserving mutation ownership and live target checks.",
+      "contract": "Every Files boundary refreshes personal and exact profile/run authority under the catalog lock, preserving mutation ownership and live target checks.",
+      "covering_test": "tests/test_ext_files_validation_efficiency.py::test_master_rechecks_changed_target",
+      "baseline_commit": "530b993ff3a7d211aaa0904fba0817b77c75d4c9",
+      "signature": {
+        "parameters": [
+          {
+            "name": "self",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "target",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "mutation",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "False",
+            "annotation": null
+          }
+        ],
+        "returns": null
+      },
+      "required_calls": [
+        {
+          "callee": "catalog_lock"
+        },
+        {
+          "callee": "require_personal"
+        },
+        {
+          "callee": "self.application.current_principal"
+        },
+        {
+          "callee": "self.application._ref_by_id_locked"
+        },
+        {
+          "callee": "self.coordinator.ledger.get"
+        },
+        {
+          "callee": "self._target"
+        },
+        {
+          "callee": "self.coordinator.require_file_mutation_available"
+        }
+      ]
+    },
+    {
+      "file": "foxprofile_ext/workers/execution.py",
+      "symbol": "WorkerExecutionDatabase.run_context",
+      "purpose": "Every Worker context read checks its durable revision; changed state is decoded and callers receive detached values.",
+      "contract": "Every Worker context read checks its durable revision; changed state is decoded and callers receive detached values.",
+      "covering_test": "tests/test_ext_files_validation_efficiency.py::test_worker_context_refreshes_after_every_writer",
+      "baseline_commit": "530b993ff3a7d211aaa0904fba0817b77c75d4c9",
+      "signature": {
+        "parameters": [
+          {
+            "name": "self",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": null
+          },
+          {
+            "name": "run_id",
+            "kind": "positional_or_keyword",
+            "required": true,
+            "default": null,
+            "annotation": "str"
+          }
+        ],
+        "returns": "dict[str, object] | None"
+      },
+      "required_calls": [
+        {
+          "callee": "self.read"
+        },
+        {
+          "callee": "self._decode_json_map"
+        },
+        {
+          "callee": "deepcopy"
+        }
+      ]
     }
   ],
   "routes": [

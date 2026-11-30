@@ -135,3 +135,7 @@ The current view uses one iframe target for attachment links. Offline verificati
 ### Worker heartbeat retry compatibility
 
 The reviewed Worker adds `running_runs` (current RUNNING profile/run pairs) to its bounded heartbeat inventory. The reviewed Master validates that inventory as a subset of `active_runs`, then retries readiness through the existing bounded reconciliation queue alongside retained stop proofs. Missing `running_runs` remains accepted, but an older sender cannot retry a one-shot readiness event omitted under queue pressure. Install the matching reviewed revision on both peers; include proof-queue saturation plus a concurrent start in the deployment test. A delayed readiness callback must not revive a stopping/closed run or a replacement owner.
+
+### Worker context revision initialization
+
+The reviewed Worker adds `capacity_recovery.run_context_revision` and the persistent `worker_context_insert`/`worker_context_update` triggers in its existing transactional initialization. This bounds repeated parsing of unchanged context maps while retaining a fresh SQLite revision check on each read. Cross-instance and raw SQL context writes invalidate the cache; returned context values are detached. Existing Worker databases gain the column/triggers atomically, with migration rollback and reopening covered offline. The Worker table allowlist and `user_version = 1` remain as before; the separate Master schema stays at version 8. No Files owner, liveness or run-state validation is cached.

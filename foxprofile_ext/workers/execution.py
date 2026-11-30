@@ -5,9 +5,11 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from copy import deepcopy
 from pathlib import Path
 
 from ..dto import BrowserRunRefDTO
@@ -43,6 +45,9 @@ class WorkerExecutionDatabase:
             raise RuntimeError("Worker execution database cannot be a symlink")
         self.path.touch(mode=0o600, exist_ok=True)
         self.path.chmod(0o600)
+        self._context_lock = threading.Lock()
+        self._context_revision: str | None = None
+        self._context_cache: dict[str, dict[str, object]] = {}
         self._migrate()
 
     def _connect(self) -> sqlite3.Connection:
@@ -83,6 +88,7 @@ class WorkerExecutionDatabase:
                 "singleton INTEGER PRIMARY KEY CHECK (singleton = 1), "
                 "blocked INTEGER NOT NULL CHECK (blocked IN (0, 1)), "
                 "run_context_json TEXT NOT NULL DEFAULT '{}', "
+                "run_context_revision TEXT NOT NULL DEFAULT '', "
                 "stopped_proofs_json TEXT NOT NULL DEFAULT '{}')"
             )
             columns = {row[1] for row in connection.execute("PRAGMA table_info(capacity_recovery)")}
@@ -94,8 +100,29 @@ class WorkerExecutionDatabase:
                 connection.execute(
                     "ALTER TABLE capacity_recovery ADD COLUMN stopped_proofs_json TEXT NOT NULL DEFAULT '{}'"
                 )
+            if "run_context_revision" not in columns:
+                connection.execute(
+                    "ALTER TABLE capacity_recovery ADD COLUMN run_context_revision TEXT NOT NULL DEFAULT ''"
+                )
+            # Keep invalidation durable, including recovery and other SQLite writers.
+            connection.execute(
+                "CREATE TRIGGER IF NOT EXISTS worker_context_insert "
+                "AFTER INSERT ON capacity_recovery BEGIN "
+                "UPDATE capacity_recovery SET run_context_revision = lower(hex(randomblob(16))) "
+                "WHERE singleton = NEW.singleton; END"
+            )
+            connection.execute(
+                "CREATE TRIGGER IF NOT EXISTS worker_context_update "
+                "AFTER UPDATE OF run_context_json ON capacity_recovery BEGIN "
+                "UPDATE capacity_recovery SET run_context_revision = lower(hex(randomblob(16))) "
+                "WHERE singleton = NEW.singleton; END"
+            )
             connection.execute(
                 "INSERT OR IGNORE INTO capacity_recovery (singleton, blocked) VALUES (1, 0)"
+            )
+            connection.execute(
+                "UPDATE capacity_recovery SET run_context_revision = lower(hex(randomblob(16))) "
+                "WHERE run_context_revision = ''"
             )
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS runtime_descriptors ("
@@ -240,7 +267,17 @@ class WorkerExecutionDatabase:
             self._put_run_context(connection, run_id, value)
 
     def run_context(self, run_id: str) -> dict[str, object] | None:
-        return self._read_json_map("run_context_json").get(run_id)
+        with self._context_lock, self.read() as connection:
+            row = connection.execute(
+                "SELECT run_context_revision, CASE WHEN run_context_revision = ? "
+                "THEN NULL ELSE run_context_json END AS run_context_json "
+                "FROM capacity_recovery WHERE singleton = 1",
+                (self._context_revision,),
+            ).fetchone()
+            if row["run_context_revision"] != self._context_revision:
+                self._context_cache = self._decode_json_map(row["run_context_json"])
+                self._context_revision = row["run_context_revision"]
+            return deepcopy(self._context_cache.get(run_id))
 
     def runs_to_reconcile(self) -> tuple[BrowserRunRefDTO, ...]:
         """Include recovered terminal rows and any helpers still awaiting cleanup."""
@@ -419,7 +456,11 @@ class WorkerExecutionDatabase:
             row = connection.execute(
                 f"SELECT {column} FROM capacity_recovery WHERE singleton = 1"
             ).fetchone()
-        value = json.loads(row[column])
+        return self._decode_json_map(row[column])
+
+    @staticmethod
+    def _decode_json_map(encoded: str) -> dict[str, dict[str, object]]:
+        value = json.loads(encoded)
         if not isinstance(value, dict) or any(
             not isinstance(item, dict) for item in value.values()
         ):

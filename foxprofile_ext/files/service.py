@@ -10,6 +10,7 @@ from pathlib import Path
 from src.utils.validation import validate_profile_name
 
 from ..errors import DomainError, ErrorCode
+from ..locking import catalog_lock
 from ..policy import require_personal
 from ..storage.capacity import ProcessLiveness, RunStatus
 from .contracts import (
@@ -54,6 +55,12 @@ class ProfileFiles:
         if profile.profile_id != profile_id:
             raise DomainError(ErrorCode.FORBIDDEN_OR_NOT_FOUND)
         _, run = self.coordinator._current_run(actor, profile)
+        target = self._target(actor, profile, run, scope)
+        if mutation:
+            self.coordinator.authorize_file_mutation(actor, profile)
+        return target
+
+    def _target(self, actor, profile, run, scope):
         if run is None or run.status is not RunStatus.RUNNING:
             raise FilesError(409, "stale_run" if scope is not None else "profile_not_running")
         owner = FilesOwner.from_run(run)
@@ -79,16 +86,23 @@ class ProfileFiles:
             if not validate_profile_name(profile.name)[0]:
                 raise FilesError(409, "file_unavailable")
             root = self.data_dir / profile.name
-        if mutation:
-            self.coordinator.authorize_file_mutation(actor, profile)
         return FileTarget(actor, profile, run, owner, root)
 
     def revalidate(self, target, *, mutation=False):
-        current = self.resolve(
-            target.actor, target.profile.profile_id, target.owner.run_scope, mutation=mutation
-        )
-        if current.root != target.root:
-            raise FilesError(409, "stale_run")
+        with catalog_lock(self.coordinator.lock_path):
+            actor = require_personal(self.application.current_principal(target.actor))
+            profile = self.application._ref_by_id_locked(actor, target.profile.profile_id)
+            run = self.coordinator.ledger.get(target.run.ref)
+            current = self._target(actor, profile, run, target.owner.run_scope)
+            if (
+                current.profile != target.profile
+                or current.owner != target.owner
+                or current.run.host_id != target.run.host_id
+                or current.root != target.root
+            ):
+                raise FilesError(409, "stale_run")
+            if mutation:
+                self.coordinator.require_file_mutation_available(profile)
         with self.transfers.database.read() as db:
             if db.execute(
                 "SELECT 1 FROM profile_file_run_barriers WHERE run_id = ?", (target.owner.run_id,)

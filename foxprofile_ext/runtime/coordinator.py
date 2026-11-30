@@ -45,6 +45,10 @@ class RuntimeCoordinator:
     def authorize_file_mutation(self, principal, profile):
         """The session owner marks its admitted run; reads do not use this gate."""
         self.authorize(principal, profile)
+        self.require_file_mutation_available(profile)
+
+    def require_file_mutation_available(self, profile):
+        """Check durable mutation ownership after the caller authorizes the profile."""
         with self.ledger.database.read() as db:
             busy = db.execute(
                 "SELECT 1 FROM browser_runs WHERE profile_id = ? "

@@ -579,3 +579,8 @@ CC52/55: one date formatter for the active locale; numeric limits reuse existing
 ## Profile file exchange — one local stop budget (2026-11-30)
 
 CC56: browser stop, Files drain and final reconciliation share one deadline measured before cancellation. Code Simplifier reuses the same remaining-time stop callable; concurrent initiation, joined executor, lock-free waits and retained unknown occupancy remain. Zero time initiates Stop and only observes terminal state. Focused integration: 21 passed, 1 warning; log SHA-256 `55be2ce1806d6eca0dbcecfe4f540396f663afb39cf2a24c52c739a2fb31d4bd`. Four original regression failures preceded correction. Ruff/format/whitespace pass; no-Files behavior remains unchanged.
+
+
+## Profile file exchange — exact-target validation efficiency (2026-11-30)
+
+CC50/51: refresh authority and exact profile/run once per Master boundary; Worker parses unchanged context maps once while checking a durable revision on every read. Code Simplifier shares target and mutation-owner checks, and keeps one detached-return cache. Worker migration adds a revision column and transactional insert/update triggers without new tables or changing Master schema 8. No authorization/liveness cache. Integrated Files validation/HTTP/adapters/Stop/Worker agent selection: 133 passed, 3 warnings; log SHA-256 `c8b27baa31f1a0d0ed3783e1265567416fd43982b943365120fc021149110105`. All 14 checks and 196,615 bytes remain in the measured four-chunk response; catalog reloads 70→14, 100 Worker checks decode 100→1. Ruff/format/whitespace and existing source compatibility pass.

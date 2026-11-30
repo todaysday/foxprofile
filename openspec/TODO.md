@@ -140,3 +140,5 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 - [x] Complete Files rendering efficiency/design fixes (CC52/55): one formatter per active locale and established numeric data typography for all limits. Five Files UI tests pass with measured 250-row construction counts.
 
 - [x] Correct the local Stop budget (CC56): cancellation, concurrent browser stop/Files drain and final readiness share one deadline without renewing time or releasing uncertain occupancy. Focused integration: 21 passed.
+
+- [x] Complete exact-target validation efficiency fixes (CC50/51): one profile load per Master boundary and revision-checked Worker context decoding, with live authority/owner checks and cross-writer invalidation preserved. Integrated affected selection: 133 passed.

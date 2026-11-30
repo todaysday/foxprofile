@@ -14,7 +14,7 @@ from ..errors import DomainError, ErrorCode
 from ..locking import catalog_lock
 from ..policy import require_service
 from ..run_contracts import RunLaunchResult, RunStatusResult
-from ..storage.capacity import CapacityLedger, RunRecord, RunStatus
+from ..storage.capacity import CapacityLedger, RunRecord, RunStatus, bind_personal_launch
 from .processes import RuntimeSupervisor
 
 
@@ -73,7 +73,14 @@ class RuntimeCoordinator:
                 current_actor = self.authorize(current_actor, current_ref)
                 current_profiles[ref.profile_id] = profile
                 refs.append(current_ref)
-            admission = self.capacity.reserve(current_actor, refs, self.host_id)
+            admission = self.capacity.reserve(
+                current_actor,
+                refs,
+                self.host_id,
+                on_reserved=lambda connection, run: bind_personal_launch(
+                    connection, run, current_actor
+                ),
+            )
             new_ids = {ref.profile_id: ref.run_id for ref in admission.newly_reserved}
             profile_names = {ref.profile_id: ref.name for ref in refs}
 
@@ -200,7 +207,7 @@ class RuntimeCoordinator:
             self.runtime.discard_prepared(ref)
             return
 
-        # Reservation and exact child claim fence a concurrent Stop. No process
+        # The exact child claim fences Stop and personal authority revocation. No process
         # preparation, spawn, or wait may keep the catalog admission lock held.
         try:
             started = self.launcher.start_thread(

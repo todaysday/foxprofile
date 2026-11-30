@@ -8,7 +8,7 @@ from fnmatch import fnmatchcase
 from time import time
 from uuid import uuid4
 
-from ..dto import BrowserRunRefDTO, CapacitySettings, ProcessIdentity
+from ..dto import BrowserRunRefDTO, CapacitySettings, PrincipalKind, ProcessIdentity, Role
 from ..errors import DomainError, ErrorCode
 from ..policy import require_capacity
 from .database import ExtensionDatabase
@@ -36,6 +36,14 @@ _ACTIVE_SQL = (
     "'reserved', 'transferring', 'starting', 'running', 'stopping', 'syncing', 'uncertain'"
 )
 _REMOTE_HOST_GLOB = "worker:?*:?*"
+_VALID_LAUNCH_AUTHORITY = (
+    "SELECT 1 FROM sessions s JOIN users u ON u.user_id=s.user_id "
+    "WHERE s.session_id=a.session_id AND s.user_id=a.user_id "
+    "AND s.auth_version=a.auth_version AND u.auth_version=a.auth_version "
+    "AND u.active=1 AND s.expires_at>? AND ((a.requires_assignment=0 AND u.role='admin') "
+    "OR (a.requires_assignment=1 AND u.role='user' AND EXISTS "
+    "(SELECT 1 FROM profile_grants g WHERE g.user_id=a.user_id AND g.profile_id=r.profile_id)))"
+)
 _REMOTE_TRANSITIONS = {
     RunStatus.RESERVED: {RunStatus.TRANSFERRING, RunStatus.UNCERTAIN},
     RunStatus.TRANSFERRING: {RunStatus.STARTING, RunStatus.UNCERTAIN},
@@ -76,6 +84,70 @@ class AdmissionResult:
 
     runs: tuple[RunRecord, ...]
     newly_reserved: tuple[BrowserRunRefDTO, ...]
+
+
+def bind_personal_launch(connection, run: RunRecord, principal) -> None:
+    """Bind a newly admitted local run to its still-current personal authority."""
+    if principal.kind is not PrincipalKind.PERSONAL or run.worker_id is not None:
+        return
+    session = connection.execute(
+        "SELECT s.auth_version FROM sessions s JOIN users u ON u.user_id=s.user_id "
+        "WHERE s.session_id=? AND s.user_id=? AND s.expires_at>? AND u.active=1 "
+        "AND s.auth_version=u.auth_version AND u.role=?",
+        (principal.session_id, principal.subject_id, time(), principal.role.value),
+    ).fetchone()
+    if session is None:
+        raise DomainError(ErrorCode.AUTH_REQUIRED)
+    requires_assignment = principal.role is Role.USER
+    if (
+        requires_assignment
+        and connection.execute(
+            "SELECT 1 FROM profile_grants WHERE user_id=? AND profile_id=?",
+            (principal.subject_id, run.ref.profile_id),
+        ).fetchone()
+        is None
+    ):
+        raise DomainError(ErrorCode.FORBIDDEN_OR_NOT_FOUND)
+    connection.execute(
+        "INSERT INTO browser_run_launch_authority "
+        "(run_id,user_id,session_id,auth_version,requires_assignment) VALUES (?,?,?,?,?)",
+        (
+            run.ref.run_id,
+            principal.subject_id,
+            principal.session_id,
+            session["auth_version"],
+            int(requires_assignment),
+        ),
+    )
+
+
+def cancel_invalid_personal_launches(
+    connection, *, user_id=None, session_id=None, profile_id=None, run_id=None
+) -> None:
+    """Serialize revocation with the child claim in the caller's transaction."""
+    filters, values = [], []
+    for column, value in (
+        ("a.user_id", user_id),
+        ("a.session_id", session_id),
+        ("r.profile_id", profile_id),
+        ("r.run_id", run_id),
+    ):
+        if value is not None:
+            filters.append(f" AND {column}=?")
+            values.append(value)
+    connection.execute(
+        "UPDATE browser_runs SET status='cancelled' WHERE run_id IN "
+        "(SELECT r.run_id FROM browser_runs r JOIN browser_run_launch_authority a "
+        "ON a.run_id=r.run_id WHERE r.status='reserved' AND r.pid IS NULL "
+        f"AND r.host_id NOT GLOB '{_REMOTE_HOST_GLOB}' "
+        "AND NOT EXISTS (SELECT 1 FROM browser_run_placements p "
+        "WHERE p.run_id=r.run_id AND p.worker_id IS NOT NULL)"
+        + "".join(filters)
+        + " AND NOT EXISTS ("
+        + _VALID_LAUNCH_AUTHORITY
+        + "))",
+        (*values, time()),
+    )
 
 
 class CapacityLedger:
@@ -249,19 +321,25 @@ class CapacityLedger:
             for profile_id, (state, _location) in self.lifecycle_snapshot().items()
         }
 
-    def claim(self, ref: BrowserRunRefDTO, host_id: str, process: ProcessIdentity) -> bool:
-        with self.database.transaction() as connection:
-            cursor = connection.execute(
-                "UPDATE browser_runs SET status = 'starting', pid = ?, start_ticks = ? "
-                "WHERE run_id = ? AND profile_id = ? AND host_id = ? AND status = 'reserved' "
-                "AND pid IS NULL AND NOT EXISTS (SELECT 1 FROM browser_run_placements "
-                "WHERE browser_run_placements.run_id = browser_runs.run_id "
-                "AND browser_run_placements.worker_id IS NOT NULL) "
-                f"AND host_id NOT GLOB '{_REMOTE_HOST_GLOB}' "
-                "AND EXISTS (SELECT 1 FROM capacity_recovery WHERE singleton = 1 AND blocked = 0)",
-                (process.pid, process.start_ticks, ref.run_id, ref.profile_id, host_id),
-            )
-            return cursor.rowcount == 1
+    def claim(
+        self, ref: BrowserRunRefDTO, host_id: str, process: ProcessIdentity, *, connection=None
+    ) -> bool:
+        if connection is None:
+            with self.database.transaction() as connection:
+                return self.claim(ref, host_id, process, connection=connection)
+        if isinstance(self.database, ExtensionDatabase):
+            cancel_invalid_personal_launches(connection, run_id=ref.run_id)
+        cursor = connection.execute(
+            "UPDATE browser_runs SET status = 'starting', pid = ?, start_ticks = ? "
+            "WHERE run_id = ? AND profile_id = ? AND host_id = ? AND status = 'reserved' "
+            "AND pid IS NULL AND NOT EXISTS (SELECT 1 FROM browser_run_placements "
+            "WHERE browser_run_placements.run_id = browser_runs.run_id "
+            "AND browser_run_placements.worker_id IS NOT NULL) "
+            f"AND host_id NOT GLOB '{_REMOTE_HOST_GLOB}' "
+            "AND EXISTS (SELECT 1 FROM capacity_recovery WHERE singleton = 1 AND blocked = 0)",
+            (process.pid, process.start_ticks, ref.run_id, ref.profile_id, host_id),
+        )
+        return cursor.rowcount == 1
 
     def mark_running(self, ref: BrowserRunRefDTO, *, track_local_data: bool = False) -> bool:
         with self.database.transaction() as connection:

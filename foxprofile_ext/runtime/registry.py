@@ -77,15 +77,7 @@ class RuntimeRegistry:
             # Claim and metadata creation are one durable gate. A cancelled or
             # reclaimed generation cannot get past this transaction and create
             # Xvfb/browser side effects afterwards.
-            cursor = connection.execute(
-                "UPDATE browser_runs SET status = 'starting', pid = ?, start_ticks = ? "
-                "WHERE run_id = ? AND profile_id = ? AND host_id = ? "
-                "AND status = 'reserved' AND pid IS NULL "
-                "AND EXISTS (SELECT 1 FROM capacity_recovery "
-                "WHERE singleton = 1 AND blocked = 0)",
-                (supervisor.pid, supervisor.start_ticks, ref.run_id, ref.profile_id, host_id),
-            )
-            if cursor.rowcount != 1:
+            if not self.ledger.claim(ref, host_id, supervisor, connection=connection):
                 return False
             connection.execute(
                 "INSERT INTO runtime_descriptors "
@@ -257,7 +249,8 @@ class RuntimeRegistry:
     ) -> bool:
         with self.database.transaction() as connection:
             automation_gate = (
-                " AND browser_runs.automation_mode = 1 AND browser_runs.status = 'starting'"
+                " AND browser_runs.automation_mode = 1 "
+                "AND browser_runs.status IN ('starting', 'stopping')"
                 if automation_only
                 else ""
             )

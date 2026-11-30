@@ -82,3 +82,28 @@ Registry ghi được nằm tại `/tmp/.cache/ms-playwright/b`. Host tạo `.ca
 kiểm tra rồi ghi binding đúng run. Gateway kiểm tra lại private directory/socket
 trước connect. Cleanup đã xác nhận chỉ xoá file/binding của run đó; process/save
 chưa rõ kết quả vẫn giữ ownership.
+
+## Readiness và lifecycle sau review
+
+Placement automation dùng accepted-runtime readiness mới cùng engine readiness
+thông thường. Worker reconnect xoá report cũ; Worker thực thi kiểm tra lại artifact
+đã pin trước staging và launch. Run chưa rõ kết quả giữ owner ban đầu. Cache giới
+hạn trong process tái sử dụng phép đo executable không đổi sau khi mở và kiểm tra
+lại file identity; manifest, package, driver, browser version và nguồn gốc Myuri
+vẫn được kiểm tra mỗi lần.
+
+Binding theo dõi shutdown và startup deadline 30 giây. Timer độc lập của supervisor
+xử lý driver bị kẹt, không xem forced termination là clean save. Owner EOF gửi hết
+output đã nhận trong tối đa năm giây, vẫn kiểm tra authority; drain lỗi đóng với
+code 1011. Client EOF thu hồi route ngay, không gửi tiếp command đang chờ.
+
+Schema v8 ghi personal authority khởi tạo cho local run chưa claim và chứng cứ
+clean exit chính xác để retry save automation local. Migration huỷ reservation
+local chưa claim từ trước v8 khi không thể dựng lại authority; run đã claim và
+remote giữ owner. Với run chưa lưu, retry xác minh clean-exit evidence khớp, cùng
+owner đã chết và source data không đổi. Chỉ giải phóng ownership sau khi durable
+save receipt bình thường tồn tại; receipt có sẵn được trả lại idempotently.
+Liveness unknown hoặc exit abnormal sau khi browser effect được cho phép vẫn giữ
+ownership. Nếu xác nhận chưa có browser effect, run có thể đóng với `not_started`.
+Giữ backup application/catalog/profile/database cùng recovery point; không mở DB
+v8 bằng code cũ.

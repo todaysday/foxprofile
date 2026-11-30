@@ -443,46 +443,50 @@ async def run_browser(
             context.on("close", lambda: close_event.set())
 
             control_runner, port, token = await control.serve(context)
-            if automation:
-                from foxprofile_ext.automation.owner import bind_persistent_context
+            try:
+                if automation:
+                    from foxprofile_ext.automation.owner import bind_persistent_context
 
-                endpoint = await bind_persistent_context(context, ready=True)
-                _safe_print(
-                    "AUTOMATION:" + json.dumps({"endpoint": endpoint}, separators=(",", ":"))
+                    endpoint = await bind_persistent_context(
+                        context, ready=True, shutdown=_shutdown
+                    )
+                    _safe_print(
+                        "AUTOMATION:" + json.dumps({"endpoint": endpoint}, separators=(",", ":"))
+                    )
+                # CONTROL must precede BROWSER_STARTED: the launcher reports the
+                # profile ready on BROWSER_STARTED and callers may control it at once.
+                _safe_print(f"CONTROL:{port}:{token}")
+                _safe_print("BROWSER_STARTED")
+
+                snapshot_task = (
+                    asyncio.create_task(snapshot_tabs(context, profile_dir, close_event))
+                    if RESTORE_TABS
+                    else None
                 )
-            # CONTROL must precede BROWSER_STARTED: the launcher reports the
-            # profile ready on BROWSER_STARTED and callers may control it at once.
-            _safe_print(f"CONTROL:{port}:{token}")
-            _safe_print("BROWSER_STARTED")
+                close_task = asyncio.create_task(close_event.wait())
+                shutdown_task = asyncio.create_task(_shutdown.wait())
 
-            snapshot_task = (
-                asyncio.create_task(snapshot_tabs(context, profile_dir, close_event))
-                if RESTORE_TABS
-                else None
-            )
-            close_task = asyncio.create_task(close_event.wait())
-            shutdown_task = asyncio.create_task(_shutdown.wait())
+                done, pending = await asyncio.wait(
+                    [close_task, shutdown_task],
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
 
-            done, pending = await asyncio.wait(
-                [close_task, shutdown_task],
-                return_when=asyncio.FIRST_COMPLETED,
-            )
+                if close_task in done:
+                    _safe_print("BROWSER_CLOSED")
+                elif RESTORE_TABS:
+                    # Graceful shutdown (signal): the tabs are still open, save them.
+                    session.save(profile_dir, _open_urls(context))
+                if snapshot_task:
+                    snapshot_task.cancel()
 
-            if close_task in done:
-                _safe_print("BROWSER_CLOSED")
-            elif RESTORE_TABS:
-                # Graceful shutdown (signal): the tabs are still open, save them.
-                session.save(profile_dir, _open_urls(context))
-            if snapshot_task:
-                snapshot_task.cancel()
-            await control_runner.cleanup()
+                for task in pending:
+                    task.cancel()
+                if pending:
+                    await asyncio.gather(*pending, return_exceptions=True)
 
-            for task in pending:
-                task.cancel()
-            if pending:
-                await asyncio.gather(*pending, return_exceptions=True)
-
-            return 0
+                return 0
+            finally:
+                await control_runner.cleanup()
 
     except asyncio.CancelledError:
         _safe_print("LAUNCH_CANCELLED")

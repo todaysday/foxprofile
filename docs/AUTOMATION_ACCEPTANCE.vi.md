@@ -64,6 +64,7 @@ real-browser suites:
 .venv/bin/ruff format --check src tests chrome_engine foxprofile_ext
 .venv/bin/python tools/check_extension_compatibility.py
 .venv/bin/python -m pytest -q tests/test_ext_automation_store.py tests/test_ext_automation_admission.py tests/test_ext_automation_gate.py tests/test_ext_automation_http.py tests/test_ext_automation_service.py tests/test_ext_automation_runtime.py tests/test_ext_automation_transport.py tests/test_ext_automation_worker_relay.py
+.venv/bin/python -m pytest -q tests/test_ext_automation_authority.py tests/test_ext_automation_gateway_cancellation.py tests/test_ext_automation_lifecycle_review.py tests/test_ext_automation_measurements.py tests/test_ext_automation_placement.py tests/test_ext_runtime_lifecycle_review.py
 .venv/bin/python -m pytest -q tests/test_ext_manual_service.py tests/test_ext_manual_http.py tests/test_ext_runtime_hooks.py tests/test_process.py tests/test_control.py tests/test_session.py tests/test_ext_packaging.py chrome_engine/tests/test_engine_unit.py
 ```
 
@@ -162,7 +163,7 @@ xác minh exact owner tuple.
 
 Sau clean stop/save đã xác nhận, nếu cần rollback thì restore application,
 environment artifact và data/schema backup phù hợp. Không chạy application cũ trên
-schema v7 hoặc dùng backup không liên quan. Dùng artifact đã giữ, không download
+schema v8 hoặc dùng backup không liên quan. Dùng artifact đã giữ, không download
 mới trong recovery.
 
 Trả matrix private đã điền, candidate/application/environment hash, harness
@@ -171,3 +172,29 @@ PASS/FAIL/BLOCKED/NOT_RUN. Kèm latency/memory, stop/save outcome. Chỉ hoàn t
 overall acceptance khi mọi required local/remote case pass trên hai architecture;
 nếu chưa, ghi blocker chính xác và giữ ownership bị ảnh hưởng. Acceptance runtime
 không cho phép tác động Pinterest hoặc rollout production ngoài scope hiện có.
+
+## 6. Kiểm tra regression sau review trên live fixture
+
+Các phần mở rộng matrix hiện có vẫn **NOT RUN**. Chạy case phù hợp với local và
+Worker owner trên hai architecture; personal authority và local save chỉ áp dụng
+local ownership. Khoá source đã sửa rồi build và ghi artifact theo mục 1; receipt
+cũ chỉ xác định checkpoint ban đầu của nó. Barrier/fault
+của harness private phải giữ product code đã chọn, ownership check thật và
+accepted manifest. Ghi thứ tự state, timing, cleanup chính xác, receipt/revision count.
+
+| Case hiện có | Quan sát bổ sung bắt buộc |
+| --- | --- |
+| OWN-02, API-07 | Gây kẹt native bind response và abort acknowledgement riêng. Bind deadline/shutdown event cùng supervisor fallback độc lập phải ngừng chờ; readiness muộn không revive run. Giữ run khác hoạt động làm control. |
+| API-07, OWN-09, REC-03 | Stop sau bind thành công nhưng trước khi supervisor đọc binding/readiness marker. Proof buffered đúng owner phải cho phép một clean save, không trả run về ready/running. Mở lại synthetic state. |
+| REC-01, REC-02, REC-03 | Làm local save đầu tiên lỗi sau durable clean-exit evidence, retry bằng Stop/maintenance và sau Master restart. Yêu cầu một receipt/revision. Source thay đổi trước retry hoặc thiếu clean proof phải giữ ownership. |
+| Multi-user A03/A13/A14/A16/A25 hiện có | Revoke assignment/session/account sau authorization cuối và trước exact local claim. Claim thua không được tạo browser effect; claim đã commit trước vẫn có owner và Stop được. Regrant không revive reservation đã huỷ. |
+| REC-01/REC-02 và Worker DW-11/DW-12 | Recover orphan extraction khi lease khác còn sống, sau đó chạy maintenance khi còn và không còn lease. Pause return transfer giữa extraction và prepared intent: data phải còn. Giữ prepared data/backup; mỗi job xoá tối đa tám orphan directory. |
+| IO-01/IO-02/IO-03, OWN-07 | Đếm riêng kiểm tra PID generation/UID/namespace và quét toàn bộ process table. Live validation không full scan; dead-leader fallback giữ hành vi bảo thủ. Reference cũ không ảnh hưởng replacement run. |
+| Transport và lease case | Kiểm tra output cuối của owner khi backpressure, code 1011 khi drain lỗi/hết hạn, revoke ngay khi client disconnect, cancellation trong attach không revoke client khác. Delay attach/renew qua monotonic deadline cũ: không được gia hạn authority. |
+| Placement và recovery case | Cho Worker ordinary-ready nhiều RAM hơn Worker automation-accepted: chỉ Worker sau được nhận automation. Chặn mọi readiness worker trong khi lease khác hết hạn: cleanup vẫn chạy. Shutdown khi SQLite contention tạm thời, xác minh terminal reconciliation chính xác sau runtime cleanup thành công. |
+
+[Review report](../openspec/changes/add-pinprofit-automation-sessions/references/code-review-cc.md)
+và regression test runtime lifecycle, service lifecycle, transport, measurement
+chỉ rõ offline barrier; chúng không chứng minh native acceptance. DB liên tục
+không truy cập được hoặc process/save chưa chứng minh hoàn tất vẫn là cleanup
+chưa giải quyết; shutdown trả lỗi không phải thành công.

@@ -133,7 +133,8 @@ class Fixture:
             background=False,
         )
         service._executor.shutdown()
-        service._executor = QueuedExecutor()
+        service._cleanup_executor.shutdown()
+        service._executor = service._cleanup_executor = QueuedExecutor()
         return service
 
     def profile(self, profile_id):
@@ -400,6 +401,7 @@ def test_failed_save_keeps_process_dead_run_and_capacity_owned_until_save_proof(
         setup.create(request_id="other", profile_id="profile-b")
     assert failure.value.code is ErrorCode.PROFILE_CAPACITY_EXCEEDED
     setup.stop_outcome = "saved"
+    setup.clock.advance(1)
     setup.service.maintain()
     setup.service._executor.drain()
     assert setup.service.get(SERVICE, record.session_id).state == "closed"

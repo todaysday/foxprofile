@@ -77,6 +77,23 @@ class AutomationSessionDAO:
         with self.database.read() as connection:
             return self._get(connection, session_id)
 
+    def attached_owner(self, session_id, service_id, *, connection):
+        """Read the attached session and exact running owner in one caller snapshot."""
+        record = self._get(connection, session_id)
+        if record is None or record.service_id != service_id:
+            raise DomainError(ErrorCode.FORBIDDEN_OR_NOT_FOUND)
+        if record.state != "attached":
+            raise DomainError(ErrorCode.AUTOMATION_SESSION_CLOSED)
+        run = self._run(connection, record.ref)
+        if (
+            run is None
+            or _owner(run) != record.owner
+            or not run.automation_mode
+            or run.status is not RunStatus.RUNNING
+        ):
+            raise DomainError(ErrorCode.STALE_RUN)
+        return record, run
+
     @staticmethod
     def _get(connection, session_id):
         row = connection.execute(
@@ -255,7 +272,8 @@ class AutomationSessionDAO:
         with self.database.transaction() as connection:
             connection.execute(
                 "UPDATE automation_sessions SET state = 'stopping', expires_at = NULL, updated_at = ? "
-                f"WHERE run_id = ? AND profile_id = ? AND state IN ({_ACTIVE_SQL})",
+                f"WHERE run_id = ? AND profile_id = ? AND state IN ({_ACTIVE_SQL}) "
+                "AND (state NOT IN ('stopping', 'recovering') OR expires_at IS NOT NULL)",
                 (self.clock(), ref.run_id, ref.profile_id),
             )
             connection.execute(
@@ -267,7 +285,8 @@ class AutomationSessionDAO:
         with self.database.transaction() as connection:
             connection.execute(
                 "UPDATE automation_sessions SET state = 'recovering', expires_at = NULL, updated_at = ? "
-                f"WHERE session_id = ? AND state IN ({_ACTIVE_SQL})",
+                f"WHERE session_id = ? AND state IN ({_ACTIVE_SQL}) "
+                "AND (state != 'recovering' OR expires_at IS NOT NULL)",
                 (self.clock(), session_id),
             )
             connection.execute(
@@ -276,28 +295,17 @@ class AutomationSessionDAO:
 
     def reconcile_terminal(self, session_id: str) -> AutomationSessionRecord | None:
         """Only ledger death and the existing save outcome can release ownership."""
+        with self.database.read() as connection:
+            record = self._get(connection, session_id)
+            if record is None or record.state in TERMINAL_STATES:
+                return record
+            if self._terminal_state(connection, record) is None:
+                return record
         with self.database.transaction() as connection:
             record = self._get(connection, session_id)
             if record is None or record.state in TERMINAL_STATES:
                 return record
-            run = self._run(connection, record.ref)
-            if run is None or _owner(run) != record.owner:
-                return record
-            terminal = None
-            if run.status is RunStatus.CANCELLED and run.process is None:
-                terminal = "failed"
-            elif run.status is RunStatus.CLOSED:
-                row = connection.execute(
-                    "SELECT storage_outcome FROM browser_run_placements WHERE run_id = ?",
-                    (record.run_id,),
-                ).fetchone()
-                outcome = row[0] if row is not None else None
-                if outcome == "not_started":
-                    terminal = "failed"
-                elif outcome == "saved":
-                    terminal = "closed"
-                # A lost save acknowledgement retains ownership even if the
-                # older runtime has already released its capacity reservation.
+            terminal = self._terminal_state(connection, record)
             if terminal is not None:
                 now = self.clock()
                 connection.execute(
@@ -310,13 +318,60 @@ class AutomationSessionDAO:
                 )
             return self._get(connection, session_id)
 
-    def purge_terminal(self, now: float | None = None) -> int:
+    def _terminal_state(self, connection, record):
+        run = self._run(connection, record.ref)
+        if run is None or _owner(run) != record.owner:
+            return None
+        if run.status is RunStatus.CANCELLED and run.process is None:
+            return "failed"
+        if run.status is RunStatus.CLOSED:
+            row = connection.execute(
+                "SELECT storage_outcome FROM browser_run_placements WHERE run_id = ?",
+                (record.run_id,),
+            ).fetchone()
+            outcome = row[0] if row is not None else None
+            if outcome == "not_started":
+                return "failed"
+            if outcome == "saved":
+                return "closed"
+        # Missing exact save evidence always retains ownership.
+        return None
+
+    def cleanup_evidence(self, session_id):
+        """Observe changed owner, process, save, or Worker proof without probing it."""
+        with self.database.read() as connection:
+            row = connection.execute(
+                "SELECT r.host_id, r.status, r.pid, r.start_ticks, p.worker_id, "
+                "p.worker_boot_id, p.connection_generation, p.storage_outcome, "
+                "d.updated_at, w.boot_id, w.connection_generation, w.connected, w.revoked, "
+                "c.attested_at "
+                "FROM automation_sessions a JOIN browser_runs r ON r.run_id=a.run_id "
+                "AND r.profile_id=a.profile_id "
+                "LEFT JOIN browser_run_placements p ON p.run_id=r.run_id "
+                "LEFT JOIN runtime_descriptors d ON d.run_id=r.run_id "
+                "LEFT JOIN workers w ON w.worker_id=p.worker_id "
+                "LEFT JOIN local_browser_clean_exits c ON c.run_id=r.run_id "
+                "AND c.profile_id=r.profile_id AND c.host_id=r.host_id "
+                "AND c.supervisor_pid=r.pid AND c.supervisor_start_ticks=r.start_ticks "
+                "WHERE a.session_id=?",
+                (session_id,),
+            ).fetchone()
+        return tuple(row) if row is not None else None
+
+    def purge_terminal(
+        self, now: float | None = None, *, request: tuple[str, str] | None = None
+    ) -> int:
         now = self.clock() if now is None else now
+        query = (
+            "DELETE FROM automation_sessions WHERE state IN ('closed', 'failed') "
+            "AND terminal_at <= ?"
+        )
+        parameters = (now - TERMINAL_RETENTION_SECONDS,)
+        if request is not None:
+            query += " AND service_id = ? AND request_id = ?"
+            parameters += request
         with self.database.transaction() as connection:
-            return connection.execute(
-                "DELETE FROM automation_sessions WHERE state IN ('closed', 'failed') AND terminal_at <= ?",
-                (now - TERMINAL_RETENTION_SECONDS,),
-            ).rowcount
+            return connection.execute(query, parameters).rowcount
 
     def issue_grant(self, session_id, owner, ttl=30) -> str:
         if type(ttl) not in (int, float) or not 0 < ttl <= 30:

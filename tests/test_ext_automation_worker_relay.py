@@ -72,6 +72,7 @@ def master_fixture():
         worker_boot_id="boot-one",
         connection_generation=4,
     )
+    record.owner = (ref, "worker:worker-one:boot-one", "worker-one", "boot-one", 4)
     run = SimpleNamespace(**record.__dict__, status=RunStatus.RUNNING)
     principal = PrincipalDTO("fixture-service", PrincipalKind.SERVICE)
     current = {"generation": 4, "active": True}
@@ -80,6 +81,7 @@ def master_fixture():
         assert actor == principal and session_id == record.session_id
         if not current["active"]:
             raise DomainError(ErrorCode.STALE_RUN)
+        connection(run)
         return record
 
     def connection(candidate):
@@ -237,11 +239,11 @@ class Pipe:
         self.changed = asyncio.Event()
         self.closed = False
 
-    async def receive_text(self):
+    async def receive_message(self):
         return await self.incoming.get()
 
-    async def send_text(self, value):
-        self.sent.append(value)
+    async def send_message(self, value):
+        self.sent.append(value.text)
         self.changed.set()
 
     async def close(self):
@@ -373,6 +375,38 @@ def test_worker_explicit_stop_closes_relay_without_recursive_stop(monkeypatch):
         with pytest.raises(DomainError) as failure:
             await relays.open(ref, payload)
         assert failure.value.code is ErrorCode.PROFILE_BUSY
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize("failure", [None, "blocked", "write"])
+def test_worker_owner_eof_drains_last_output_or_closes_with_error(monkeypatch, failure):
+    async def check():
+        relays, ref, payload, websocket, pipe, stops, events, _args = worker_fixture(monkeypatch)
+        monkeypatch.setattr("foxprofile_ext.automation.transport.DRAIN_TIMEOUT_SECONDS", 0.02)
+
+        async def send(_text):
+            if failure == "write":
+                raise OSError("private output failure")
+            await asyncio.Event().wait()
+
+        if failure is not None:
+            websocket.send_str = send
+        await relays.open(ref, payload)
+        task = relays._relays[ref.run_id].task
+        await pipe.incoming.put('{"id":123,"result":{"value":"complete"}}')
+        await pipe.incoming.put(None)
+        await asyncio.wait_for(task, 1)
+        if failure is None:
+            assert websocket.sent == ['{"id":123,"result":{"value":"complete"}}']
+            assert websocket.close_codes == []
+        else:
+            assert websocket.sent == []
+            assert websocket.close_codes == [1011]
+        assert stops == [(ref, {"timeout": 5.0})]
+        assert events == [{"type": "stopped", "proof": {"run_id": ref.run_id}}]
+        assert pipe.closed
+        assert ref.run_id not in relays._relays
 
     asyncio.run(check())
 

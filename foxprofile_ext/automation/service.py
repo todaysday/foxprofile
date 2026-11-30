@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from collections import deque
 from datetime import UTC, datetime
 
 from ..catalog import CatalogOperationError
@@ -19,7 +19,62 @@ from ..storage.automation import (
     AutomationSessionDAO,
 )
 from ..storage.capacity import CapacityLedger, RunStatus
+from .owner import AUTOMATION_STARTUP_TIMEOUT_SECONDS
 from .runtime import RuntimeUnavailable, load_runtime_manifest, validate_public_runtime
+
+_CLEANUP_RETRY_MAX_SECONDS = 30
+_TERMINAL_PURGE_INTERVAL_SECONDS = 60
+
+
+class _AutomationPool:
+    """Bounded daemon workers; stalled preparation cannot hold process shutdown."""
+
+    def __init__(self, workers, name):
+        self._workers = workers
+        self._name = name
+        self._condition = threading.Condition()
+        self._jobs = deque()
+        self._threads = []
+        self._closing = False
+
+    def submit(self, callback):
+        with self._condition:
+            if self._closing:
+                raise RuntimeError("Automation background work has stopped")
+            self._jobs.append(callback)
+            if len(self._threads) < self._workers:
+                thread = threading.Thread(
+                    target=self._run, name=f"{self._name}-{len(self._threads)}", daemon=True
+                )
+                self._threads.append(thread)
+                thread.start()
+            self._condition.notify()
+
+    def _run(self):
+        while True:
+            with self._condition:
+                while not self._jobs and not self._closing:
+                    self._condition.wait()
+                if not self._jobs:
+                    return
+                callback = self._jobs.popleft()
+            try:
+                callback()
+            except Exception:
+                # The service callback retains retry intent. One failed task
+                # must not consume a worker needed by independent sessions.
+                continue
+
+    def shutdown(self, *, wait=True, cancel_futures=False):
+        with self._condition:
+            self._closing = True
+            if cancel_futures:
+                self._jobs.clear()
+            threads = tuple(self._threads)
+            self._condition.notify_all()
+        if wait:
+            for thread in threads:
+                thread.join()
 
 
 class AutomationService:
@@ -45,9 +100,15 @@ class AutomationService:
         self.monotonic = monotonic
         self._guard = threading.RLock()
         self._deadlines: dict[str, float] = {}
+        self._startup_deadlines: dict[str, float] = {}
         self._pending: set[tuple[str, str]] = set()
+        self._revoke_pending: set[str] = set()
+        self._cleanup_retries: dict[str, tuple[int, float, tuple | None]] = {}
+        self._next_purge = self.monotonic()
         self._stop = threading.Event()
-        self._executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="automation-run")
+        self._executor = _AutomationPool(4, "automation-run")
+        # A slow description/preparation must never occupy every stop worker.
+        self._cleanup_executor = _AutomationPool(2, "automation-cleanup")
         self._thread = None
         # A new Master never adopts an old transport or trusts its wall-clock
         # expiry as evidence of death. Existing runtime recovery owns the proof.
@@ -82,7 +143,7 @@ class AutomationService:
         profile_id = self._text(profile_id, 128)
         request_id = self._text(request_id, 128)
         client_tag = self._text(client_tag, 128)
-        self.dao.purge_terminal()
+        self.dao.purge_terminal(request=(actor.subject_id, request_id))
         existing = self.dao.find_request(actor.subject_id, request_id)
         if existing is not None:
             return self._repeat(existing, profile_id)
@@ -124,11 +185,16 @@ class AutomationService:
                     )
                 )
 
-            self.coordinator.reserve_automation(
-                actor, ProfileRefDTO(profile.profile_id, profile.name), claim
-            )
-        record = claimed[0]
-        self._submit(record.session_id, "launch", self._launch, actor, record.ref)
+            # Serialize only the durable admission/handoff with shutdown. Slow
+            # artifact verification and runtime effects stay outside this guard.
+            with self._guard:
+                if self._stop.is_set():
+                    raise DomainError(ErrorCode.AUTOMATION_RUNTIME_UNAVAILABLE)
+                self.coordinator.reserve_automation(
+                    actor, ProfileRefDTO(profile.profile_id, profile.name), claim
+                )
+                record = claimed[0]
+                self._submit(record.session_id, "launch", self._launch, actor, record.ref)
         return self.dao.get(record.session_id)
 
     @staticmethod
@@ -174,24 +240,34 @@ class AutomationService:
                 raise DomainError(ErrorCode.PROFILE_BUSY)
             self._check_deadline(record)
             self._exact_run(record, running=True)
+            self._check_deadline(record)
             now = self.clock()
             attached = self.dao.attach(
                 session_id, record.service_id, now=now, expires_at=now + LEASE_TTL_SECONDS
             )
+            self._check_deadline(record)
             self._deadlines[session_id] = self.monotonic() + LEASE_TTL_SECONDS
             return attached
 
     def validate_attached(self, principal, session_id):
         with self._guard:
-            record = self.get(principal, session_id)
-            if record.state != "attached":
-                raise DomainError(ErrorCode.AUTOMATION_SESSION_CLOSED)
+            actor = self._actor(principal)
+            with self.dao.database.read_snapshot() as connection:
+                record, run = self.dao.attached_owner(
+                    session_id, actor.subject_id, connection=connection
+                )
+                deadline = self._deadlines.get(session_id)
+                if (
+                    deadline is not None
+                    and self.monotonic() < deadline
+                    and record.worker_id is not None
+                ):
+                    self.coordinator.hub.connection_for(run, database_connection=connection)
+            # Expiry revokes authority through a write transaction. Release the
+            # read snapshot first so cleanup cannot block on our own read lock.
             self._check_deadline(record)
-            run = self._exact_run(record, running=True)
-        if record.worker_id is not None:
-            self.coordinator.hub.connection_for(run)
-        else:
-            self.resolve_owner(record)
+        if record.worker_id is None:
+            self._resolve_owner_descriptor(record)
         return record
 
     def renew(self, principal, session_id):
@@ -199,11 +275,13 @@ class AutomationService:
         # can never resurrect a revoked route or a former Worker generation.
         with self._guard:
             record = self.validate_attached(principal, session_id)
+            self._check_deadline(record)
             now = self.clock()
             if not self.dao.renew(
                 session_id, record.service_id, now=now, expires_at=now + LEASE_TTL_SECONDS
             ):
                 raise DomainError(ErrorCode.AUTOMATION_SESSION_CLOSED)
+            self._check_deadline(record)
             self._deadlines[session_id] = self.monotonic() + LEASE_TTL_SECONDS
             return self.dao.get(session_id)
 
@@ -213,20 +291,62 @@ class AutomationService:
             self.disconnect(session_id)
         return self.dao.get(session_id)
 
-    def disconnect(self, session_id):
+    def disconnect(self, session_id, *, retry=False):
         with self._guard:
+            # Remember revocation before SQLite I/O; a failed write cannot leave
+            # the only cleanup obligation in a discarded background exception.
+            self._remember_revocation(session_id)
+            if not retry:
+                self._cleanup_retries.pop(session_id, None)
             record = self.dao.get(session_id)
             if record is None or record.state in TERMINAL_STATES:
+                self._forget_session(session_id)
                 return
             self.dao.revoke_run(record.ref)
-            self._deadlines.pop(session_id, None)
+            self._revoke_pending.discard(session_id)
         self._submit(session_id, "cleanup", self._cleanup, session_id)
+
+    def _remember_revocation(self, session_id):
+        with self._guard:
+            self._revoke_pending.add(session_id)
+            self._deadlines.pop(session_id, None)
+            self._startup_deadlines.pop(session_id, None)
+
+    def _retry_due(self, session_id):
+        with self._guard:
+            previous = self._cleanup_retries.get(session_id)
+        if previous is None:
+            return True
+        evidence = self.dao.cleanup_evidence(session_id)
+        with self._guard:
+            if evidence != previous[2]:
+                self._cleanup_retries.pop(session_id, None)
+                return True
+            return self.monotonic() >= previous[1]
+
+    def _retry_later(self, session_id):
+        try:
+            evidence = self.dao.cleanup_evidence(session_id)
+        except Exception:
+            evidence = None
+        with self._guard:
+            previous = self._cleanup_retries.get(session_id)
+            attempts = previous[0] + 1 if previous and previous[2] == evidence else 1
+            delay = min(_CLEANUP_RETRY_MAX_SECONDS, 2 ** min(attempts - 1, 5))
+            self._cleanup_retries[session_id] = (attempts, self.monotonic() + delay, evidence)
 
     def _check_deadline(self, record):
         deadline = self._deadlines.get(record.session_id)
         if deadline is None or self.monotonic() >= deadline:
             self.disconnect(record.session_id)
             raise DomainError(ErrorCode.AUTOMATION_SESSION_CLOSED)
+
+    def _forget_session(self, session_id):
+        with self._guard:
+            self._deadlines.pop(session_id, None)
+            self._startup_deadlines.pop(session_id, None)
+            self._revoke_pending.discard(session_id)
+            self._cleanup_retries.pop(session_id, None)
 
     def _exact_run(self, record, *, running=False):
         run = self.ledger.get(record.ref)
@@ -244,6 +364,9 @@ class AutomationService:
 
     def resolve_owner(self, record):
         self._exact_run(record, running=True)
+        return self._resolve_owner_descriptor(record)
+
+    def _resolve_owner_descriptor(self, record):
         if record.worker_id is not None:
             raise DomainError(ErrorCode.STALE_RUN)
         descriptor = self.coordinator.runtime.verified_automation_descriptor(record.ref)
@@ -263,18 +386,26 @@ class AutomationService:
                 self.disconnect(record.session_id)
 
     def _cleanup(self, session_id):
-        record = self.dao.reconcile_terminal(session_id)
-        if record is None or record.state in TERMINAL_STATES:
-            return
         try:
+            record = self.dao.reconcile_terminal(session_id)
+            if record is None or record.state in TERMINAL_STATES:
+                self._forget_session(session_id)
+                return
             run = self._exact_run(record)
             self.coordinator.stop_automation(run)
+            current = self.dao.reconcile_terminal(session_id)
+            if current is None or current.state in TERMINAL_STATES:
+                self._forget_session(session_id)
+                return
         except Exception:
+            self._remember_revocation(session_id)
+        try:
             self.dao.recovering(session_id)
-            return
-        current = self.dao.reconcile_terminal(session_id)
-        if current is not None and current.state not in TERMINAL_STATES:
-            self.dao.recovering(session_id)
+            with self._guard:
+                self._revoke_pending.discard(session_id)
+        except Exception:
+            self._remember_revocation(session_id)
+        self._retry_later(session_id)
 
     def _ready(self, record, run):
         if record.worker_id is None:
@@ -295,6 +426,8 @@ class AutomationService:
             # fences the generation inside its readiness transaction.
             self.coordinator.hub.connection_for(run)
         with self._guard:
+            if self._stop.is_set() or record.session_id in self._revoke_pending:
+                return
             now = self.clock()
             if self.dao.mark_ready(
                 record.session_id,
@@ -319,43 +452,73 @@ class AutomationService:
 
     def maintain(self):
         """One bounded sweep; the owned runtime remains responsible for stop/save."""
-        for record in self.dao.active():
-            try:
-                current = self.dao.reconcile_terminal(record.session_id)
-                if current is None or current.state in TERMINAL_STATES:
+        try:
+            with self._guard:
+                revocations = tuple(self._revoke_pending)
+            for session_id in revocations:
+                try:
+                    if self._retry_due(session_id):
+                        self.disconnect(session_id, retry=True)
+                except Exception:
+                    self._retry_later(session_id)
+            for record in self.dao.active():
+                try:
+                    current = self.dao.reconcile_terminal(record.session_id)
+                    if current is None or current.state in TERMINAL_STATES:
+                        self._forget_session(record.session_id)
+                        continue
                     with self._guard:
-                        self._deadlines.pop(record.session_id, None)
-                    continue
-                run = self._exact_run(current)
-                if current.state in {"ready", "attached"}:
-                    with self._guard:
-                        self._check_deadline(current)
-                    if run.status is not RunStatus.RUNNING:
+                        if current.session_id in self._revoke_pending:
+                            continue
+                    run = self._exact_run(current)
+                    if current.state in {"ready", "attached"}:
+                        with self._guard:
+                            self._check_deadline(current)
+                        if run.status is not RunStatus.RUNNING:
+                            self.disconnect(current.session_id)
+                    elif current.state == "starting" and run.status is RunStatus.RUNNING:
+                        with self._guard:
+                            self._startup_deadlines.pop(current.session_id, None)
+                        self._submit(
+                            current.session_id, "ready", self._refresh_ready, current.session_id
+                        )
+                    elif (
+                        current.state == "starting"
+                        and run.status is RunStatus.STARTING
+                        and run.worker_id is None
+                        and run.process is not None
+                    ):
+                        with self._guard:
+                            deadline = self._startup_deadlines.setdefault(
+                                current.session_id,
+                                self.monotonic() + AUTOMATION_STARTUP_TIMEOUT_SECONDS,
+                            )
+                        if self.monotonic() >= deadline:
+                            self.disconnect(current.session_id)
+                    elif current.state in {"stopping", "recovering"}:
+                        if self._retry_due(current.session_id):
+                            self._submit(
+                                current.session_id, "cleanup", self._cleanup, current.session_id
+                            )
+                    elif run.status in {
+                        RunStatus.UNCERTAIN,
+                        RunStatus.CLOSED,
+                        RunStatus.STOPPING,
+                        RunStatus.SYNCING,
+                    }:
                         self.disconnect(current.session_id)
-                elif current.state == "starting" and run.status is RunStatus.RUNNING:
-                    self._submit(
-                        current.session_id, "ready", self._refresh_ready, current.session_id
-                    )
-                elif current.state in {"stopping", "recovering"}:
-                    self._submit(current.session_id, "cleanup", self._cleanup, current.session_id)
-                elif run.status in {
-                    RunStatus.UNCERTAIN,
-                    RunStatus.CLOSED,
-                    RunStatus.STOPPING,
-                    RunStatus.SYNCING,
-                }:
-                    self.disconnect(current.session_id)
-            except DomainError as error:
-                if error.code is ErrorCode.AUTOMATION_SESSION_CLOSED:
-                    # Deadline handling already revoked the route and queued
-                    # exact stop. Only a failed cleanup makes it recovering.
-                    continue
-                self.dao.recovering(record.session_id)
-                self._submit(record.session_id, "cleanup", self._cleanup, record.session_id)
-            except Exception:
-                self.dao.recovering(record.session_id)
-                self._submit(record.session_id, "cleanup", self._cleanup, record.session_id)
-        self.dao.purge_terminal()
+                except DomainError as error:
+                    if error.code is not ErrorCode.AUTOMATION_SESSION_CLOSED:
+                        self._remember_revocation(record.session_id)
+                except Exception:
+                    self._remember_revocation(record.session_id)
+            if self.monotonic() >= self._next_purge:
+                self.dao.purge_terminal()
+                self._next_purge = self.monotonic() + _TERMINAL_PURGE_INTERVAL_SECONDS
+        finally:
+            schedule_cleanup = getattr(self.coordinator, "schedule_profile_store_cleanup", None)
+            if callable(schedule_cleanup):
+                schedule_cleanup()
 
     def _submit(self, session_id, action, callback, *args):
         key = (session_id, action)
@@ -366,17 +529,23 @@ class AutomationService:
 
         def run():
             try:
-                callback(*args)
+                if not self._stop.is_set():
+                    callback(*args)
+            except Exception:
+                self._remember_revocation(session_id)
+                if action == "cleanup":
+                    self._retry_later(session_id)
             finally:
                 with self._guard:
                     self._pending.discard(key)
 
         try:
-            self._executor.submit(run)
+            executor = self._cleanup_executor if action == "cleanup" else self._executor
+            executor.submit(run)
         except RuntimeError:
             with self._guard:
                 self._pending.discard(key)
-            self.dao.recovering(session_id)
+            self._remember_revocation(session_id)
 
     def _watch(self):
         while not self._stop.wait(0.5):
@@ -388,11 +557,46 @@ class AutomationService:
                 continue
 
     def shutdown(self):
-        self._stop.set()
+        with self._guard:
+            self._stop.set()
+            self._deadlines.clear()
+            self._startup_deadlines.clear()
+            self._pending.clear()
+        failure = None
+        for executor in (self._executor, self._cleanup_executor):
+            try:
+                executor.shutdown(wait=False, cancel_futures=True)
+            except Exception as error:
+                failure = failure or error
         if self._thread is not None:
             self._thread.join(timeout=2)
+        try:
+            records = self.dao.active()
+        except Exception as error:
+            records = ()
+            failure = failure or error
+        for record in records:
+            try:
+                self._remember_revocation(record.session_id)
+                self.dao.revoke_run(record.ref)
+                self.ledger.cancel_unclaimed(record.ref)
+                current = self.dao.reconcile_terminal(record.session_id)
+                if current is None or current.state in TERMINAL_STATES:
+                    self._forget_session(record.session_id)
+            except Exception as error:
+                failure = failure or error
+        if failure is not None:
+            raise failure
+
+    def reconcile_shutdown(self):
+        """Reconcile only exact terminal/save evidence after runtime shutdown."""
+        failure = None
         for record in self.dao.active():
-            self.dao.revoke_run(record.ref)
-        self._executor.shutdown(wait=True, cancel_futures=True)
-        # Container then invokes the existing coordinator shutdown. A restart
-        # reconciles the remaining durable records with its exact stop proof.
+            try:
+                current = self.dao.reconcile_terminal(record.session_id)
+                if current is None or current.state in TERMINAL_STATES:
+                    self._forget_session(record.session_id)
+            except Exception as error:
+                failure = failure or error
+        if failure is not None:
+            raise failure

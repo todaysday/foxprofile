@@ -70,8 +70,8 @@ def rehearse(root: Path) -> int:
             (
                 "missing shared launch admission hook",
                 "foxprofile_ext/runtime/coordinator.py",
-                "self.capacity.reserve(current_actor, refs, self.host_id)",
-                "self.capacity.unreviewed_reserve(current_actor, refs, self.host_id)",
+                "self.capacity.reserve(\n                current_actor,",
+                "self.capacity.unreviewed_reserve(\n                current_actor,",
                 "missing required call: foxprofile_ext/runtime/coordinator.py:RuntimeCoordinator.reserve_and_start -> self.capacity.reserve",
             ),
             (

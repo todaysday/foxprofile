@@ -91,3 +91,29 @@ supervisor receives the pipe marker; it validates and stores the binding for the
 exact run. The gateway rechecks the private directory/socket before connecting.
 Confirmed cleanup removes only that run's private files and binding metadata;
 uncertain process or save outcomes retain ownership.
+
+## Readiness and lifecycle after review
+
+Automation placement uses fresh accepted-runtime readiness in addition to normal
+engine readiness. Worker reconnects clear the previous report; the executing
+Worker rechecks its pinned artifact before staging and launch. An uncertain run
+keeps its original owner. Unchanged executable measurements are reused in a
+bounded process-local cache after reopening and checking file identity; manifest,
+package, driver, browser-version and Myuri provenance checks still run each time.
+
+Binding observes shutdown and a 30-second startup deadline. An independent
+supervisor timer handles a stalled driver without treating forced termination as
+clean save. Owner EOF drains accepted output for at most five seconds, with
+authority checks still active; failed draining closes with code 1011. Client EOF
+revokes the route immediately and does not flush queued commands.
+
+Schema v8 records initiating personal authority for unclaimed local runs and
+exact clean-exit evidence for local automation save retry. Migration cancels
+pre-v8 unclaimed local reservations whose authority cannot be reconstructed;
+claimed and remote runs retain their owners. For an unsaved run, retry verifies
+matching clean-exit evidence, the same dead owner and unchanged source data.
+Ownership is released only after the normal durable save receipt exists; an
+existing receipt is replayed idempotently. Unknown liveness or abnormal exit
+after browser effects were allowed holds ownership. Confirmed absence of browser
+effects may close as `not_started`. Keep a matched application/catalog/profile/
+database backup; older code must not open the v8 database.

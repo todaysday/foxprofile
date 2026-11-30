@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-_SCHEMA_VERSION = 7
+_SCHEMA_VERSION = 8
 
 
 class ExtensionDatabase:
@@ -173,6 +173,47 @@ class ExtensionDatabase:
                     "CREATE INDEX automation_grants_session ON automation_relay_grants(session_id)"
                 )
                 connection.execute("PRAGMA user_version = 7")
+                version = 7
+            if version < 8:
+                connection.execute(
+                    "CREATE TABLE browser_run_launch_authority ("
+                    "run_id TEXT PRIMARY KEY REFERENCES browser_runs(run_id) ON DELETE CASCADE, "
+                    "user_id TEXT NOT NULL, session_id TEXT NOT NULL, "
+                    "auth_version INTEGER NOT NULL CHECK (auth_version >= 0), "
+                    "requires_assignment INTEGER NOT NULL CHECK (requires_assignment IN (0, 1)))"
+                )
+                connection.execute(
+                    "CREATE INDEX browser_launch_authority_user ON browser_run_launch_authority(user_id)"
+                )
+                connection.execute(
+                    "CREATE INDEX browser_launch_authority_session ON browser_run_launch_authority(session_id)"
+                )
+                connection.execute(
+                    "CREATE TABLE local_browser_clean_exits ("
+                    "run_id TEXT PRIMARY KEY REFERENCES browser_runs(run_id) ON DELETE CASCADE, "
+                    "profile_id TEXT NOT NULL, host_id TEXT NOT NULL, "
+                    "supervisor_pid INTEGER NOT NULL CHECK (supervisor_pid > 0), "
+                    "supervisor_start_ticks INTEGER NOT NULL CHECK (supervisor_start_ticks >= 0), "
+                    "boundary_pid INTEGER NOT NULL CHECK (boundary_pid > 0), "
+                    "boundary_start_ticks INTEGER NOT NULL CHECK (boundary_start_ticks >= 0), "
+                    "namespace TEXT NOT NULL, profile_name TEXT NOT NULL, "
+                    "engine TEXT NOT NULL CHECK (engine IN ('camoufox', 'chrome')), "
+                    "source_stamp TEXT NOT NULL CHECK (length(source_stamp) = 64), "
+                    "attested_at REAL NOT NULL)"
+                )
+                connection.execute(
+                    "CREATE INDEX automation_terminal_expiry ON automation_sessions(terminal_at) "
+                    "WHERE state IN ('closed', 'failed')"
+                )
+                # Old pending launches have no reconstructible personal authority.
+                # Claimed and remote runs retain their existing recovery owner.
+                connection.execute(
+                    "UPDATE browser_runs SET status = 'cancelled' WHERE status = 'reserved' "
+                    "AND pid IS NULL AND host_id NOT GLOB 'worker:?*:?*' "
+                    "AND NOT EXISTS (SELECT 1 FROM browser_run_placements p "
+                    "WHERE p.run_id = browser_runs.run_id AND p.worker_id IS NOT NULL)"
+                )
+                connection.execute("PRAGMA user_version = 8")
             connection.commit()
         except BaseException:
             if connection.in_transaction:
@@ -203,3 +244,13 @@ class ExtensionDatabase:
             yield connection
         finally:
             connection.close()
+
+    @contextmanager
+    def read_snapshot(self) -> Iterator[sqlite3.Connection]:
+        """Read related authority rows together without acquiring the writer lock."""
+        with self.read() as connection:
+            connection.execute("BEGIN")
+            try:
+                yield connection
+            finally:
+                connection.rollback()

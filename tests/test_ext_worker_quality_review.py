@@ -8,7 +8,7 @@ import sqlite3
 import threading
 import weakref
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
@@ -358,20 +358,22 @@ def test_relay_database_wait_keeps_event_loop_responsive(tmp_path, monkeypatch):
     reads = []
     watch = threading.Event()
     attempted = threading.Event()
+    validated = threading.Event()
     db_lock = threading.Event()
     callback = threading.Event()
     before_release = []
-    actual_guard = registry.connection_guard
+    actual_require = registry.require_current_connection
 
-    @contextmanager
-    def guard(*owner):
+    def require_current_connection(*owner, **kwargs):
         reads.append(threading.get_ident())
-        if watch.is_set():
+        watched = watch.is_set()
+        if watched:
             attempted.set()
-        with actual_guard(*owner):
-            yield
+        actual_require(*owner, **kwargs)
+        if watched:
+            validated.set()
 
-    monkeypatch.setattr(registry, "connection_guard", guard)
+    monkeypatch.setattr(registry, "require_current_connection", require_current_connection)
 
     class FakeWebSocket:
         def __init__(self):
@@ -391,12 +393,21 @@ def test_relay_database_wait_keeps_event_loop_responsive(tmp_path, monkeypatch):
         async def close(self):
             pass
 
-    def lock_database():
-        with sqlite3.connect(database.path, isolation_level=None) as blocking:
+    def lock_database(loop):
+        with closing(sqlite3.connect(database.path, isolation_level=None)) as blocking:
+            # WAL readers ignore BEGIN EXCLUSIVE; this database uses rollback journaling.
+            assert blocking.execute("PRAGMA journal_mode").fetchone()[0] == "delete"
             blocking.execute("BEGIN EXCLUSIVE")
+            with (
+                closing(sqlite3.connect(database.path, timeout=0)) as probe,
+                pytest.raises(sqlite3.OperationalError, match="database is locked"),
+            ):
+                probe.execute("SELECT * FROM workers WHERE worker_id = ?", ("worker-a",))
             db_lock.set()
             assert attempted.wait(2)
+            loop.call_soon_threadsafe(callback.set)
             before_release.append(callback.wait(0.075))
+            assert not validated.wait(0.075)
             blocking.execute("COMMIT")
 
     async def exchange():
@@ -420,21 +431,24 @@ def test_relay_database_wait_keeps_event_loop_responsive(tmp_path, monkeypatch):
             assert len(reads) == 25
             assert all(thread_id != threading.get_ident() for thread_id in reads)
             with ThreadPoolExecutor(max_workers=1) as pool:
-                locker = pool.submit(lock_database)
+                locker = pool.submit(lock_database, loop)
                 assert await asyncio.to_thread(db_lock.wait, 2)
                 watch.set()
-                loop.call_later(0.005, callback.set)
                 ws.received.put_nowait(b"while busy")
                 actual = await asyncio.wait_for(loop.sock_recv(channel.socket, 64), 2)
                 assert actual == b"while busy"
                 locker.result(timeout=2)
             assert before_release == [True]
-            assert await asyncio.to_thread(callback.wait, 1)
+            assert validated.is_set()
+            assert len(reads) == 26
+            watch.clear()
             registry.revoke("worker-a")
             ws.received.put_nowait(b"after revoke")
             await asyncio.wait_for(task, 2)
             assert channel.revoked
             assert relay_id not in relay._relays
+            assert len(reads) == 27
+            assert all(thread_id != threading.get_ident() for thread_id in reads)
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)

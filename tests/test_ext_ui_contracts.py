@@ -29,6 +29,9 @@ class StopCoordinator:
         self.calls = []
         self.results = {}
 
+    def status(self, actor, ref):
+        return None
+
     def stop(self, actor, ref, *, timeout=30):
         self.calls.append(ref.profile_id)
         result = self.results.get(ref.profile_id, True)
@@ -346,8 +349,11 @@ def test_summary_masks_proxy_preserves_native_metadata_and_uses_one_snapshot(ui_
         str(api.data_dir),
     ):
         assert private not in response.text
-    detail = api.client.get(f"/api/v1/profiles/{api.own.profile_id}").json()
+    detail_response = api.client.get(f"/api/v1/profiles/{api.own.profile_id}")
+    assert detail_response.status_code == 200, detail_response.text
+    detail = detail_response.json()
     assert detail["proxy"] == "http://user:pass@192.0.2.10:8080"
+    assert detail["is_running"] is False
 
 
 @pytest.mark.parametrize("state", ["reserved", "starting", "running", "stopping", "recovering"])

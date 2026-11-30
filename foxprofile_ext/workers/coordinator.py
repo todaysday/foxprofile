@@ -99,6 +99,7 @@ class DistributedCoordinator(RuntimeCoordinator):
         self._guard = threading.RLock()
         self._finishing: set[str] = set()
         self._cleaning: set[str] = set()
+        self._stage_cleanup_future = None
         self._executor = concurrent.futures.ThreadPoolExecutor(
             max_workers=16, thread_name_prefix="worker-run"
         )
@@ -254,6 +255,32 @@ class DistributedCoordinator(RuntimeCoordinator):
             # Keep a successful save successful; startup retries retained
             # finished snapshot records after an interrupted disk cleanup.
             logger.warning("Worker snapshot cleanup is incomplete")
+
+    def schedule_profile_store_cleanup(self):
+        """Keep journal deletion off the lease watchdog and own one outstanding pass."""
+        with self._guard:
+            if (
+                self._closed
+                or not self.profiles.deferred_cleanup_pending
+                or self._stage_cleanup_future is not None
+            ):
+                return
+            try:
+                future = self.transfer_executor.submit(self.profiles.retry_deferred_cleanup)
+            except RuntimeError:
+                return
+            self._stage_cleanup_future = future
+            future.add_done_callback(self._stage_cleanup_finished)
+
+    def _stage_cleanup_finished(self, future):
+        try:
+            future.result()
+        except Exception:
+            logger.warning("Profile journal cleanup is incomplete")
+        finally:
+            with self._guard:
+                if self._stage_cleanup_future is future:
+                    self._stage_cleanup_future = None
 
     def _prepare_and_start(self, principal, profile, ref, expected_name):
         run = self.ledger.get(ref)

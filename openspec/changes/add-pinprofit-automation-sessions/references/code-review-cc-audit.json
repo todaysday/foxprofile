@@ -1,0 +1,618 @@
+[
+  {
+    "id": "AP01",
+    "file": "foxprofile_ext/automation/service.py",
+    "line": 260,
+    "summary": "Retry launch cleanup when cancellation encounters a transient database error",
+    "failure_scenario": "A launch fails before process creation while SQLite is temporarily unavailable. Failure of reservation cancellation escapes the background callback, leaving a starting session and reserved run with no remaining launch or cleanup obligation after the database recovers.",
+    "category": "error_handling",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Retain per-session revocation intent when launch or submission fails, and retry exact-run cleanup from maintenance after database recovery. Never restart the failed launch or release an unproven live owner.",
+    "finder_candidates": [
+      "cc_a_lease:1"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "The lifecycle owner completed focused real-SQLite contention coverage for both unclaimed and claimed failures; final integrated verification remains pending. Lifecycle-owner final evidence: 135 focused service/lifecycle/DAO/HTTP tests passed.",
+    "regression_tests": [
+      "tests/test_ext_automation_lifecycle_review.py::test_failed_launch_keeps_retry_intent_across_real_sqlite_lock"
+    ]
+  },
+  {
+    "id": "AP02",
+    "file": "foxprofile_ext/automation/service.py",
+    "line": 127,
+    "summary": "A create already verifying its manifest can reserve a session after shutdown has retired its watchdog and executor.",
+    "failure_scenario": "Create passes its initial shutdown check and pauses during artifact measurement. Shutdown retires the watchdog and dispatch pool; create then commits a new reservation whose launch submission is discarded, retaining an idle starting session until restart.",
+    "category": "concurrency",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Recheck closing state after artifact verification and serialize durable reservation plus dispatch handoff with shutdown under the existing lifecycle guard.",
+    "finder_candidates": [
+      "cc_a_lease:2",
+      "cc_g_concurrency:5"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "Focused races cover both shutdown winning before admission and admission winning before shutdown; final integration remains pending. Lifecycle-owner final evidence: 135 focused service/lifecycle/DAO/HTTP tests passed.",
+    "regression_tests": [
+      "tests/test_ext_automation_lifecycle_review.py::test_shutdown_fences_create_that_is_still_verifying_manifest",
+      "tests/test_ext_automation_lifecycle_review.py::test_shutdown_accounts_for_admission_that_won_the_closing_race"
+    ]
+  },
+  {
+    "id": "AP03",
+    "file": "foxprofile_ext/automation/service.py",
+    "line": 203,
+    "summary": "Recheck the prior monotonic deadline after renewal validation I/O",
+    "failure_scenario": "Attach or renewal begins before its monotonic deadline, but owner verification or the durable write completes after that deadline. Installing a fresh deadline afterward revives authority that should already have expired.",
+    "category": "deadline_race",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Recheck the prior monotonic deadline after owner validation and after the durable attach or renewal write, before installing the replacement deadline. A late completion revokes the session.",
+    "finder_candidates": [
+      "cc_a_lease:3"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "Controlled-clock regressions exercise deadline crossings during owner validation and durable writes; the lifecycle owner's focused batch passed, with final integration pending. Lifecycle-owner final evidence: 135 focused service/lifecycle/DAO/HTTP tests passed.",
+    "regression_tests": [
+      "tests/test_ext_automation_lifecycle_review.py::test_attach_or_renew_cannot_replace_deadline_crossed_during_io",
+      "tests/test_ext_automation_service.py::test_wall_clock_jump_cannot_expire_or_resurrect_live_monotonic_lease"
+    ]
+  },
+  {
+    "id": "AP04",
+    "file": "foxprofile_ext/runtime/registry.py",
+    "line": 260,
+    "summary": "Accept the exact runner's binding when Stop has already moved it to stopping",
+    "failure_scenario": "Stop moves an exact local run to stopping before the supervisor consumes its already emitted automation binding. Rejecting that binding stops protocol consumption before readiness and clean-close records, so the save receipt is lost and ownership remains occupied.",
+    "category": "lifecycle race",
+    "verdict": "CONFIRMED",
+    "severity": "P1",
+    "outcome": "fixed",
+    "resolution": "Accept the exact admitted runner's binding while stopping without reviving input authority, and continue consuming the readiness and clean-close protocol needed for the normal save path.",
+    "finder_candidates": [
+      "cc_a_transport:1",
+      "cc_g_concurrency:1",
+      "cc_c_calls:1",
+      "cc_altitude:1"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "Offline supervisor regressions cover Stop at the binding/readiness boundaries and require exactly one clean save.",
+    "regression_tests": [
+      "tests/test_ext_runtime_lifecycle_review.py::test_stopping_binding_drains_protocol_and_records_one_save",
+      "tests/test_ext_automation_runtime.py::test_valid_binding_is_registered_before_ready_but_never_forwarded"
+    ]
+  },
+  {
+    "id": "AP05",
+    "file": "foxprofile_ext/automation/transport.py",
+    "line": 340,
+    "summary": "Normal pipe EOF cancels delivery of already received protocol responses",
+    "failure_scenario": "An owner sends a complete protocol response and immediately reaches orderly EOF. The bridge cancels its sender during authority validation or output, drops the accepted response, and can still close the client with normal code 1000.",
+    "category": "language/framework: asyncio task and queue lifecycle",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Drain accepted owner output under a fixed deadline while retaining authority checks. Client EOF still aborts promptly, queued commands are never flushed after disconnect, and failed draining produces an error close.",
+    "finder_candidates": [
+      "cc_a_transport:3",
+      "cc_g_concurrency:2",
+      "cc_d_language:1",
+      "cc_c_calls:3"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "Offline socketpair and fake-transport coverage verifies ordered final output, backpressure, revocation, truncated input and close 1011 for blocked or failed draining.",
+    "regression_tests": [
+      "tests/test_ext_automation_transport.py::test_owner_eof_drains_complete_pipe_records_with_backpressure",
+      "tests/test_ext_automation_transport.py::test_client_eof_aborts_pending_sends_instead_of_flushing_commands",
+      "tests/test_ext_automation_transport.py::test_gateway_owner_eof_preserves_output_or_reports_drain_failure",
+      "tests/test_ext_automation_worker_relay.py::test_worker_owner_eof_drains_last_output_or_closes_with_error"
+    ]
+  },
+  {
+    "id": "AP06",
+    "file": "foxprofile_ext/automation/service.py",
+    "line": 396,
+    "summary": "Automation shutdown waits without a deadline for launch jobs before stopping the owned browser runtime.",
+    "failure_scenario": "A launch job stalls in preparation while shutdown waits without a deadline for the automation pool. The container cannot reach the runtime shutdown step, so already running browsers remain active and process shutdown cannot finish.",
+    "category": "resource-lifecycle",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Retire owned dispatch pools without joining blocked preparation, cancel queued work, and preserve runtime closing checks that prevent late preparation from spawning a browser.",
+    "finder_candidates": [
+      "cc_a_entries:2",
+      "cc_g_concurrency:3"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "The focused lifecycle regression holds preparation while proving runtime shutdown completes and a released late job cannot spawn; final integration remains pending. Lifecycle-owner final evidence: 135 focused service/lifecycle/DAO/HTTP tests passed.",
+    "regression_tests": [
+      "tests/test_ext_automation_lifecycle_review.py::test_blocked_preparation_cannot_delay_runtime_shutdown_or_spawn_late"
+    ]
+  },
+  {
+    "id": "AP07",
+    "file": "foxprofile_ext/automation/owner.py",
+    "line": 98,
+    "summary": "The new browser.bind call has neither a timeout nor shutdown cancellation, leaving a starting automation session owned forever if the driver stalls.",
+    "failure_scenario": "The driver never replies to browser binding. The runner waits before publishing readiness or observing shutdown, while the starting session has no usable expiry path and retains its profile and capacity indefinitely.",
+    "category": "resource-lifecycle",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Bound binding by a startup deadline and shutdown signal without joining a stalled driver abort. Keep an independent exact-supervisor startup watchdog and fail-closed cleanup for an unresponsive runner.",
+    "finder_candidates": [
+      "cc_g_concurrency:4"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "Offline tests use a stalled Playwright abort and an unresponsive binding path; neither may hold shutdown indefinitely or fabricate a clean-save proof.",
+    "regression_tests": [
+      "tests/test_ext_automation_runtime.py::test_binding_deadline_and_shutdown_do_not_join_stalled_playwright_abort",
+      "tests/test_ext_runtime_lifecycle_review.py::test_startup_watchdog_kills_unresponsive_bind_without_clean_save"
+    ]
+  },
+  {
+    "id": "AP08",
+    "file": "foxprofile_ext/automation/http.py",
+    "line": 54,
+    "summary": "Normalize authentication HTTPExceptions into the automation error contract",
+    "failure_scenario": "An invalid service bearer credential produces an HTTP error with a string detail, while missing authentication uses the documented machine-readable AUTH_REQUIRED envelope. Clients cannot parse these equivalent failures consistently.",
+    "category": "api-contract",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Normalize authentication HTTP 401 exceptions through the automation AUTH_REQUIRED envelope, preserve response headers, and leave unrelated HTTP exceptions unchanged.",
+    "finder_candidates": [
+      "cc_a_entries:1",
+      "cc_c_calls:4"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "Focused HTTP coverage includes missing and invalid bearer authentication, personal-only requests, secure transport and preservation of unrelated HTTP errors.",
+    "regression_tests": [
+      "tests/test_ext_automation_http.py::test_service_bearer_required_without_cookie_key_or_query_fallback",
+      "tests/test_ext_automation_http.py::test_unrelated_http_error_is_preserved"
+    ]
+  },
+  {
+    "id": "AP09",
+    "file": "tests/test_ext_automation_transport.py",
+    "line": 188,
+    "summary": "Gate the procfs socket fixtures to Linux before running them in the cross-platform matrix",
+    "failure_scenario": "The cross-platform matrix collects three Linux procfs socket fixtures without a platform prerequisite. Windows lacks the required directory-open flag and macOS lacks the procfs bind path, so fixture setup fails before the existing execution-policy skip can apply.",
+    "category": "cross-platform test regression",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Skip private_listener on non-Linux platforms before directory changes, directory-descriptor access or socket construction. Keep portable framing, queue and gateway tests enabled.",
+    "finder_candidates": [
+      "cc_a_transport:2",
+      "cc_d_language:2"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "guard inspection and focused portable tests; native matrix and final integration pending",
+    "verification": "The guard order was inspected and focused portable transport tests passed. Native procfs cases were not run in this fix batch; no native Windows or macOS execution is claimed.",
+    "regression_tests": [
+      "tests/test_ext_automation_transport.py::test_pinned_pipe_uses_short_alias_and_detects_substitution",
+      "tests/test_ext_automation_transport.py::test_pipe_rejects_public_permissions_and_other_uid",
+      "tests/test_ext_automation_transport.py::test_private_pipe_roundtrip_preserves_nul_framing"
+    ]
+  },
+  {
+    "id": "AP10",
+    "file": "foxprofile_ext/runtime/coordinator.py",
+    "line": 206,
+    "summary": "Preserve assignment-revocation fencing when releasing the launch lock",
+    "failure_scenario": "A personal launch passes its final authorization and releases the catalog lock before process creation. An administrator then removes the profile assignment, but the paused launch resumes using only its still-reserved run and starts after revocation completed.",
+    "category": "removed authorization guard / concurrency",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Persist the exact launch principal and session authority with the reservation, fence pending claims against assignment or session revocation, and require current authority at the durable claim boundary.",
+    "finder_candidates": [
+      "cc_b_entries:1"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "Offline races cover revocation after final authorization, claim-time authority changes and a valid claim that wins before revocation.",
+    "regression_tests": [
+      "tests/test_ext_runtime_lifecycle_review.py::test_revocation_after_final_authorization_cancels_before_spawn",
+      "tests/test_ext_runtime_lifecycle_review.py::test_exact_personal_claim_rechecks_revocation_and_never_revives",
+      "tests/test_ext_runtime_lifecycle_review.py::test_personal_claim_winning_revocation_keeps_exact_owned_run"
+    ]
+  },
+  {
+    "id": "AP11",
+    "file": "foxprofile_ext/workers/profile_store.py",
+    "line": 933,
+    "summary": "Deferred orphan-stage cleanup is never retried when automation leases close",
+    "failure_scenario": "Recovery defers an interrupted upload's unclaimed extraction while an automation lease exists. No ordinary lifecycle path revisits that orphan after the lease closes, so abandoned expanded archives accumulate until another suitable restart.",
+    "category": "removed cleanup invariant / resource leak",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Remember deferred extraction cleanup and schedule bounded retries from ordinary maintenance. Exclude live uploads and prepared commit intents, and delete only journal-owned orphan stage names.",
+    "finder_candidates": [
+      "cc_b_transport:1"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "Focused recovery cases cover cleanup after lease closure, bounded batches, unrelated active leases and exclusion of live extraction or prepared intent.",
+    "regression_tests": [
+      "tests/test_ext_worker_store_recovery_review.py::test_deferred_orphan_cleanup_runs_from_normal_maintenance_after_lease_closes",
+      "tests/test_ext_worker_store_recovery_review.py::test_deferred_cleanup_is_bounded_and_unrelated_live_lease_does_not_block_it",
+      "tests/test_ext_worker_store_recovery_review.py::test_deferred_cleanup_never_races_live_extraction_or_prepared_intent"
+    ]
+  },
+  {
+    "id": "AP12",
+    "file": "foxprofile_ext/automation/gateway.py",
+    "line": 58,
+    "summary": "Reuse the existing cancellation-safe threadpool call for lease attachment",
+    "failure_scenario": "Cancellation abandons the gateway's attach await while its worker continues. The route still believes it owns no claim and skips cleanup, but the worker later consumes the one-shot attach and leaves a live lease until expiry.",
+    "category": "reuse",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Use a retained, shielded acquisition task and record successful ownership inside that task. Settle the acquisition and exact-owner cleanup before propagating AnyIO or direct task cancellation; rejected second attaches never revoke the first owner.",
+    "finder_candidates": [
+      "cc_reuse:1"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "Real durable attach regressions cover success and rejection under both cancellation modes, repeated cancellation during cleanup and cleanup close failures.",
+    "regression_tests": [
+      "tests/test_ext_automation_gateway_cancellation.py::test_cancelled_attach_settles_real_claim_without_revoking_rejected_owner",
+      "tests/test_ext_automation_gateway_cancellation.py::test_repeated_direct_cancellation_waits_for_owned_cleanup"
+    ]
+  },
+  {
+    "id": "AP13",
+    "file": "foxprofile_ext/storage/capacity.py",
+    "line": 328,
+    "summary": "Add an exact-owner save retry before retaining dead local automation runs",
+    "failure_scenario": "A local automation browser exits cleanly but its only save attempt encounters a transient failure. Later cleanup retries release without retrying the save, so the new save-proof requirement permanently retains the dead run and its capacity.",
+    "category": "new release precondition breaks recovery callers",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Persist exact clean-exit proof and retry an idempotent local save through the runtime owner after verified death. Changed or unverifiable owners and source data continue to retain ownership.",
+    "finder_candidates": [
+      "cc_c_calls:2",
+      "cc_altitude:2"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "Offline lifecycle coverage verifies recovery from a transient save failure and rejection of changed ownership, abnormal exit or an unverified process boundary.",
+    "regression_tests": [
+      "tests/test_ext_runtime_lifecycle_review.py::test_transient_local_save_failure_retries_through_runtime_owner",
+      "tests/test_ext_runtime_lifecycle_review.py::test_local_save_retry_rejects_changed_or_unverifiable_owner",
+      "tests/test_ext_runtime_lifecycle_review.py::test_abnormal_exit_has_no_retryable_clean_proof"
+    ]
+  },
+  {
+    "id": "AP14",
+    "file": "src/core/container.py",
+    "line": 275,
+    "summary": "Reconcile automation leases after the coordinator completes graceful shutdown",
+    "failure_scenario": "Automation maintenance stops before the coordinator gracefully stops and saves Worker-owned runs. With no post-coordinator session reconciliation, active automation rows remain and reject stopped-installation maintenance until an unnecessary restart.",
+    "category": "shutdown ordering breaks maintenance precondition",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Run exact terminal-session reconciliation after coordinator shutdown, including Worker-only installations. Preserve active rows when death or save proof remains incomplete.",
+    "finder_candidates": [
+      "cc_c_calls:5"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "Focused container shutdown cases distinguish completed remote stop/save from unresolved ownership; final integration remains pending. Lifecycle-owner final evidence: 135 focused service/lifecycle/DAO/HTTP tests passed.",
+    "regression_tests": [
+      "tests/test_ext_automation_lifecycle_review.py::test_container_reconciles_remote_shutdown_without_restart"
+    ]
+  },
+  {
+    "id": "AP15",
+    "file": "foxprofile_ext/automation/transport.py",
+    "line": 316,
+    "summary": "Validate and encode a protocol record once per relay hop",
+    "failure_scenario": "One large protocol message is encoded and JSON-parsed repeatedly by its source adapter, bridge, queue and pipe destination. Four full passes per local hop occupy the event loop and allocate redundant buffers; remote relaying repeats this work.",
+    "category": "efficiency",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Carry one immutable validated text-and-bytes message through each hop. Queue accounting and pipe output reuse it, while direct raw adapter and queue inputs still validate and enforce byte limits.",
+    "finder_candidates": [
+      "cc_simplification:1",
+      "cc_efficiency:3"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "Large-frame counting proves one application encode and JSON parse per hop across the actual adapter paths; malformed raw inputs and smaller queue limits remain covered.",
+    "regression_tests": [
+      "tests/test_ext_automation_transport.py::test_bridge_parses_and_encodes_one_large_message_once_per_hop",
+      "tests/test_ext_automation_transport.py::test_direct_raw_peer_output_and_queue_still_validate",
+      "tests/test_ext_automation_transport.py::test_validated_message_is_immutable_and_retains_smaller_queue_byte_limit"
+    ]
+  },
+  {
+    "id": "AP16",
+    "file": "foxprofile_ext/automation/gateway.py",
+    "line": 66,
+    "summary": "Consolidate remote frame authorization instead of reopening and write-locking SQLite repeatedly",
+    "failure_scenario": "Each remote validation repeats service, run and Worker currentness checks, and read-only connection lookup takes the publication writer guard. A frozen-source trace found ten SQLite connections and three writer transactions per validation phase, multiplied by both frame phases and idle checks.",
+    "category": "efficiency",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Use one read snapshot for session, run and Worker authority per validation phase. Remove duplicate relay lookups and use a read-only current-connection check; preserve the atomic writer guard for actual result publication.",
+    "finder_candidates": [
+      "cc_simplification:2",
+      "cc_efficiency:1"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "A healthy remote phase now uses one connection, three SELECTs and no writer transaction. A delivered frame retains both phases, and generation invalidation plus atomic publication regressions remain covered.",
+    "regression_tests": [
+      "tests/test_ext_automation_authority.py::test_remote_validation_reads_one_snapshot_without_writer_lock",
+      "tests/test_ext_automation_authority.py::test_gateway_remote_frame_uses_two_required_snapshots",
+      "tests/test_ext_automation_authority.py::test_remote_snapshot_rejects_invalidated_authority_before_send",
+      "tests/test_ext_worker_channel.py::test_pending_result_requires_current_durable_owner"
+    ]
+  },
+  {
+    "id": "AP17",
+    "file": "src/api/routes/profiles.py",
+    "line": 228,
+    "summary": "Use the existing per-profile run-status query instead of materializing every running profile for one boolean.",
+    "failure_scenario": "A single-profile metadata request materializes and authorizes every accessible running profile to derive one boolean. Each unrelated profile reloads the catalog while its shared lock is held, making the request cost grow with the active fleet.",
+    "category": "simplification",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Use the existing read-only run_status query for the already resolved target profile and derive the same active-run boolean from its optional result.",
+    "finder_candidates": [
+      "cc_simplification:3"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "Focused service, administrator and personal-user cases verify that catalog reload cost stays constant as unrelated active profiles are added.",
+    "regression_tests": [
+      "tests/test_ext_api_access.py::test_profile_detail_reload_cost_does_not_grow_with_other_active_profiles"
+    ]
+  },
+  {
+    "id": "AP18",
+    "file": "foxprofile_ext/runtime/processes.py",
+    "line": 583,
+    "summary": "Avoid enumerating the host process table on every automation frame",
+    "failure_scenario": "Every local or Worker relay validation resolves the browser owner through a liveness check that enumerates the host process table even while the exact browser process is alive. Frame bursts and periodic idle checks repeatedly perform that unnecessary scan.",
+    "category": "efficiency",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Use the exact live PID/start-time path with current namespace, UID and generation checks. Retain group or namespace fallback when the known process is gone and preserve fail-closed handling of uncertain identity.",
+    "finder_candidates": [
+      "cc_efficiency:2"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "Offline cases assert no process-table enumeration for the known-live browser, while dead-leader fallback, unknown state and reused-PID rejection remain covered.",
+    "regression_tests": [
+      "tests/test_ext_runtime_lifecycle_review.py::test_live_browser_validation_never_enumerates_proc",
+      "tests/test_ext_runtime_lifecycle_review.py::test_live_fast_path_retains_dead_leader_fallback_and_unknown_hold",
+      "tests/test_ext_runtime_lifecycle_review.py::test_live_browser_fast_path_requires_current_namespace_uid_and_generation",
+      "tests/test_ext_runtime_lifecycle_review.py::test_reused_browser_pid_never_enters_live_fast_path_or_process_scan"
+    ]
+  },
+  {
+    "id": "AP19",
+    "file": "foxprofile_ext/automation/service.py",
+    "line": 50,
+    "summary": "Keep slow launches from occupying every cleanup worker",
+    "failure_scenario": "The candidate proposed that four slow remote start commands occupy all automation dispatch threads and prevent an expired local session's cleanup. That specific occupancy assumption does not hold on the frozen dispatch path.",
+    "category": "efficiency",
+    "verdict": "REFUTED",
+    "severity": "P2",
+    "outcome": "no_change_needed",
+    "resolution": "No change is needed for the proposed remote-start mechanism. Preserve the existing asynchronous handoff to the distinct distributed Worker executor. AP26 separately covers synchronous readiness waits and is not a reclassification of this refuted candidate.",
+    "finder_candidates": [
+      "cc_efficiency:4"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "frozen-source counterexample; no change required",
+    "verification": "Frozen-source verification held four dispatched remote jobs while all automation launch callbacks returned and local exact cleanup completed before the remote jobs were released.",
+    "regression_tests": []
+  },
+  {
+    "id": "AP20",
+    "file": "foxprofile_ext/automation/service.py",
+    "line": 339,
+    "summary": "Back off unchanged failed cleanup attempts instead of retrying every half second",
+    "failure_scenario": "A session with unchanged Worker loss or unresolved save proof remains recovering, but each half-second sweep resubmits cleanup immediately. Permanent failures repeatedly acquire database locks and probe processes, while retryable remote failures can repeat expensive transfers.",
+    "category": "efficiency",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Retain ownership and apply capped exponential cleanup retry delays. Reset the delay when exact cleanup evidence changes or an explicit stop requests another attempt.",
+    "finder_candidates": [
+      "cc_efficiency:5"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "Focused controlled-clock cases verify capped delays without repeated tick writes and prompt retry after new evidence or explicit stop; final integration remains pending. Lifecycle-owner final evidence: 135 focused service/lifecycle/DAO/HTTP tests passed.",
+    "regression_tests": [
+      "tests/test_ext_automation_lifecycle_review.py::test_unchanged_cleanup_uses_capped_retry_delays_without_tick_writes",
+      "tests/test_ext_automation_lifecycle_review.py::test_changed_proof_or_explicit_stop_retries_cleanup_immediately"
+    ]
+  },
+  {
+    "id": "AP21",
+    "file": "foxprofile_ext/storage/automation.py",
+    "line": 315,
+    "summary": "Index and decouple full terminal-session garbage collection from every lease tick",
+    "failure_scenario": "Every lease tick and create replay runs terminal-session garbage collection, scanning retained history and taking the global writer lock even when nothing can expire. The work grows with historical sessions rather than due lifecycle events.",
+    "category": "efficiency",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Add a partial terminal-expiry index, schedule bulk collection outside every lease tick, and expire only the matching service/request row when create reaches its exact retention boundary.",
+    "finder_candidates": [
+      "cc_efficiency:6"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "Focused query-plan and trace cases verify indexed expiry, absence of idle tick writes and exact per-request retention semantics; final integration remains pending. Lifecycle-owner final evidence: 135 focused service/lifecycle/DAO/HTTP tests passed.",
+    "regression_tests": [
+      "tests/test_ext_automation_lifecycle_review.py::test_terminal_collection_uses_expiry_index_and_avoids_idle_tick_writes",
+      "tests/test_ext_automation_lifecycle_review.py::test_create_expires_only_its_matching_terminal_request_at_exact_boundary"
+    ]
+  },
+  {
+    "id": "AP22",
+    "file": "foxprofile_ext/automation/service.py",
+    "line": 94,
+    "summary": "Reuse unchanged artifact measurements between admission and local startup",
+    "failure_scenario": "Admission fully hashes an unchanged executable and local preparation immediately hashes it again. Concurrent admissions repeat that full-file work, although the accepted runtime gate and executing-host recheck must remain.",
+    "category": "efficiency",
+    "verdict": "CONFIRMED",
+    "severity": "P3",
+    "outcome": "fixed",
+    "resolution": "Share a bounded process-local executable digest cache keyed by trusted file identity and change metadata. Reopen without following symlinks and recheck descriptor/path identity on every call; reread every acceptance and package/provenance metadata source.",
+    "finder_candidates": [
+      "cc_efficiency:7"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "Two admissions, two real preparation calls and two further loads use one full synthetic-file hash while all metadata sources are read six times. Concurrent callers, restored-mtime content changes, replacement races and bounded eviction are covered.",
+    "regression_tests": [
+      "tests/test_ext_automation_measurements.py::test_admission_and_local_preparation_share_hash_but_reread_all_metadata",
+      "tests/test_ext_automation_measurements.py::test_concurrent_callers_open_independently_and_share_one_real_hash",
+      "tests/test_ext_automation_measurements.py::test_prepare_rechecks_artifacts_changed_by_prepare_launch",
+      "tests/test_ext_automation_measurements.py::test_mutation_during_hash_never_publishes_a_cached_digest",
+      "tests/test_ext_automation_measurements.py::test_digest_cache_is_bounded_and_evicts_least_recent_file"
+    ]
+  },
+  {
+    "id": "AP23",
+    "file": "openspec/contracts/foxprofile-pinprofit-v1.md",
+    "line": 110,
+    "summary": "Register the explicitly deferred Files change in the repository TODO",
+    "failure_scenario": "The shared contract explicitly selects a separate future Files change, but the required repository backlog omits it. Closing automation acceptance would leave its already selected runtime, Worker capability and lease dependencies undiscoverable from the backlog.",
+    "category": "repository-instruction",
+    "verdict": "CONFIRMED",
+    "severity": "P3",
+    "outcome": "fixed",
+    "resolution": "Add an unchecked deferred Files item to openspec/TODO.md linking shared contract sections 8 and 10, with the selected runtime pin, native-download helper, exact Worker capability, automation-lease restrictions and local/Worker acceptance scope.",
+    "finder_candidates": [
+      "cc_conventions:1"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "backlog and contract link inspection; final integration pending",
+    "verification": "The backlog pointer and its contract target are present. Files implementation remains a separate, unchecked change; no runtime test is required for this documentation correction.",
+    "regression_tests": []
+  },
+  {
+    "id": "AP24",
+    "file": "foxprofile_ext/workers/placement.py",
+    "line": 72,
+    "summary": "Automation admission reuses ordinary engine placement without filtering for the selected Worker's automation capability.",
+    "failure_scenario": "Ordinary Camoufox readiness can place automation on a higher-headroom Worker whose optional automation gate is disabled, while a lower-headroom accepted Worker remains idle. Repeated requests choose the same ineligible Worker and fail only after staging.",
+    "category": "placement/capability",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Advertise boolean automation readiness with current-generation telemetry, filter local and Worker placement before reservation, and recheck the executing Worker's optional gate before staging and preparation. Preserve ordinary scheduling and uncertain exact-run ownership.",
+    "finder_candidates": [
+      "cc_altitude:3"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "Focused mixed-fleet cases select accepted capacity, reject stale or absent capability, retain local-first behavior when eligible and prohibit failover of an uncertain run.",
+    "regression_tests": [
+      "tests/test_ext_automation_placement.py::test_automation_selects_accepted_worker_while_ordinary_keeps_greatest_headroom",
+      "tests/test_ext_automation_placement.py::test_missing_or_obsolete_automation_capability_cannot_reserve",
+      "tests/test_ext_automation_placement.py::test_worker_rechecks_acceptance_before_staging_and_again_before_launch",
+      "tests/test_ext_automation_placement.py::test_uncertain_automation_run_keeps_exact_worker_without_failover"
+    ]
+  },
+  {
+    "id": "AP25",
+    "file": "foxprofile_ext/automation/service.py",
+    "line": 395,
+    "summary": "Finish runtime shutdown after a transient lease-write failure",
+    "failure_scenario": "During normal shutdown, a transient lease-write error escapes after automation maintenance stops. Dispatch-pool shutdown and the container's later coordinator shutdown are skipped, leaving a running browser without the retired watchdog to retry cleanup.",
+    "category": "shutdown error handling",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Attempt all owned dispatch and runtime shutdown stages even when preliminary database revocation fails, then reconcile available terminal evidence and preserve the first failure for reporting.",
+    "finder_candidates": [
+      "gap_functional:1"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "This distinct functional-gap finding has focused failure-injection and real SQLite writer-contention regressions proving runtime shutdown is still reached; final integration remains pending. Lifecycle-owner final evidence: 135 focused service/lifecycle/DAO/HTTP tests passed.",
+    "regression_tests": [
+      "tests/test_ext_automation_lifecycle_review.py::test_database_error_does_not_skip_dispatch_or_runtime_shutdown",
+      "tests/test_ext_automation_lifecycle_review.py::test_real_shutdown_writer_contention_still_reaches_runtime_after_error"
+    ]
+  },
+  {
+    "id": "AP26",
+    "file": "foxprofile_ext/automation/service.py",
+    "line": 285,
+    "summary": "Keep remote readiness waits from occupying every cleanup worker",
+    "failure_scenario": "Four synchronous remote readiness descriptions occupy every automation dispatch worker. Cleanup of an independently stoppable local session then waits behind those descriptions despite its lease already being revoked.",
+    "category": "lifecycle scheduling / backpressure",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "outcome": "fixed",
+    "resolution": "Give exact-run cleanup a dedicated owned dispatch pool so saturated launch or readiness work cannot occupy its execution capacity.",
+    "finder_candidates": [
+      "gap_functional:2"
+    ],
+    "frozen_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "frozen_head": "cb6ff3b05768f338dd7b01f0800cde17be41c7a2",
+    "resolution_verified": "focused; final integration pending",
+    "verification": "This distinct functional-gap regression blocks all readiness workers and requires local expiry or disconnect cleanup to finish before those probes are released; final integration remains pending. Lifecycle-owner final evidence: 135 focused service/lifecycle/DAO/HTTP tests passed.",
+    "regression_tests": [
+      "tests/test_ext_automation_lifecycle_review.py::test_cleanup_runs_while_all_readiness_workers_are_blocked"
+    ]
+  }
+]

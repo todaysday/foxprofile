@@ -224,6 +224,7 @@ class ProfileStore:
         self.staging_reserve_bytes = staging_reserve_bytes
         self._upload_lock = threading.RLock()
         self._uploads: dict[str, tuple[object, int]] = {}
+        self._deferred_stage_cleanup = False
         self.data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         self._secure_directory(self.staging_dir)
         self._journal_dir = self.data_dir.with_name(f".{self.data_dir.name}-foxprofile-sync")
@@ -820,61 +821,61 @@ class ProfileStore:
                 max_members=self.max_members,
                 min_free_bytes=reserved,
             )
-        try:
-            if unpacked.identity_digest != expected_identity:
-                raise ProfileStoreError(
-                    "TRANSFER_INVALID", "Upload changed the canonical identity."
-                )
-
-            now = float(self.clock())
-            receipt_id = uuid4().hex
-            with self.database.transaction() as connection:
-                _remember_archive_content(connection, archive_digest, unpacked.content_digest)
-                current = self._select_run(connection, profile_id, run_id)
-                if current is None:
-                    raise ProfileStoreError("STALE_RUN", "Run is no longer current.")
-                self._check_run_binding(current, run, profile_id, run_id)
-                self._require_remote_owner(current)
-                if _phase(current["status"]) != "syncing":
-                    raise ProfileStoreError("STALE_RUN", "Run is no longer syncing.")
-                latest = connection.execute(
-                    "SELECT * FROM profile_sync_revisions WHERE profile_id = ?", (profile_id,)
-                ).fetchone()
-                if latest is None or latest["revision"] != base_revision:
+            try:
+                if unpacked.identity_digest != expected_identity:
                     raise ProfileStoreError(
-                        "TRANSFER_CONFLICT", "Canonical profile revision has changed."
+                        "TRANSFER_INVALID", "Upload changed the canonical identity."
                     )
-                connection.execute(
-                    "INSERT INTO profile_sync_commits "
-                    "(profile_id, run_id, worker_id, worker_boot_id, connection_generation, "
-                    "base_revision, archive_digest, target_revision, receipt_id, status, stage_name, "
-                    "backup_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, "
-                    "'prepared', ?, ?, ?, ?)",
-                    (
-                        profile_id,
-                        run_id,
-                        *owner,
-                        base_revision,
-                        archive_digest,
-                        base_revision + 1,
-                        receipt_id,
-                        stage_name,
-                        backup_name,
-                        now,
-                        now,
-                    ),
-                )
-        except Exception:
-            # A transaction may already have published this exact recovery intent.
-            # Keep its directory. Dispose only unclaimed extraction, outside the SQLite writer.
-            with self.database.read() as connection:
-                owned = connection.execute(
-                    "SELECT 1 FROM profile_sync_commits WHERE stage_name=? AND status='prepared'",
-                    (stage_name,),
-                ).fetchone()
-            if owned is None:
-                shutil.rmtree(stage, ignore_errors=True)
-            raise
+
+                now = float(self.clock())
+                receipt_id = uuid4().hex
+                with self.database.transaction() as connection:
+                    _remember_archive_content(connection, archive_digest, unpacked.content_digest)
+                    current = self._select_run(connection, profile_id, run_id)
+                    if current is None:
+                        raise ProfileStoreError("STALE_RUN", "Run is no longer current.")
+                    self._check_run_binding(current, run, profile_id, run_id)
+                    self._require_remote_owner(current)
+                    if _phase(current["status"]) != "syncing":
+                        raise ProfileStoreError("STALE_RUN", "Run is no longer syncing.")
+                    latest = connection.execute(
+                        "SELECT * FROM profile_sync_revisions WHERE profile_id = ?", (profile_id,)
+                    ).fetchone()
+                    if latest is None or latest["revision"] != base_revision:
+                        raise ProfileStoreError(
+                            "TRANSFER_CONFLICT", "Canonical profile revision has changed."
+                        )
+                    connection.execute(
+                        "INSERT INTO profile_sync_commits "
+                        "(profile_id, run_id, worker_id, worker_boot_id, connection_generation, "
+                        "base_revision, archive_digest, target_revision, receipt_id, status, stage_name, "
+                        "backup_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, "
+                        "'prepared', ?, ?, ?, ?)",
+                        (
+                            profile_id,
+                            run_id,
+                            *owner,
+                            base_revision,
+                            archive_digest,
+                            base_revision + 1,
+                            receipt_id,
+                            stage_name,
+                            backup_name,
+                            now,
+                            now,
+                        ),
+                    )
+            except Exception:
+                # A transaction may already have published this exact recovery intent.
+                # Keep its directory. Dispose only unclaimed extraction, outside the SQLite writer.
+                with self.database.read() as connection:
+                    owned = connection.execute(
+                        "SELECT 1 FROM profile_sync_commits WHERE stage_name=? AND status='prepared'",
+                        (stage_name,),
+                    ).fetchone()
+                if owned is None:
+                    shutil.rmtree(stage, ignore_errors=True)
+                raise
         try:
             self._promote(
                 profile,
@@ -928,10 +929,13 @@ class ProfileStore:
             if _owner_values(ledger) != _owner_values(row):
                 raise ProfileStoreError("STALE_RUN", "Recovery owner is no longer current.")
             self._require_automation_owner(ledger)
-        # A live lease may own transfer staging not journaled yet. Recover
-        # exact prepared intents, retaining unattributed files until it closes.
+        # Startup preserves unattributed staging around surviving leases. Online
+        # cleanup later proves transfer quiescence under the extraction lock.
+        self._deferred_stage_cleanup = True
         if not AutomationSessionDAO(self.database).active():
-            self._remove_unclaimed_stages({row["stage_name"] for row in rows})
+            self._deferred_stage_cleanup = not self._remove_unclaimed_stages(
+                {row["stage_name"] for row in rows}
+            )
         recovered: list[CommitReceipt] = []
         for row in rows:
             profile_id = row["profile_id"]
@@ -964,9 +968,35 @@ class ProfileStore:
         self._clean_committed_backups()
         return tuple(recovered)
 
-    def _remove_unclaimed_stages(self, prepared: set[str]) -> None:
+    @property
+    def deferred_cleanup_pending(self) -> bool:
+        return self._deferred_stage_cleanup
+
+    def retry_deferred_cleanup(self) -> bool:
+        """Reclaim bounded orphan batches only while no transfer owns an extraction."""
+        if not self._deferred_stage_cleanup:
+            return True
+        if not self._upload_lock.acquire(blocking=False):
+            return False
+        try:
+            if self._uploads:
+                return False
+            with self.database.read() as connection:
+                prepared = {
+                    row[0]
+                    for row in connection.execute(
+                        "SELECT stage_name FROM profile_sync_commits WHERE status='prepared'"
+                    )
+                }
+            self._deferred_stage_cleanup = not self._remove_unclaimed_stages(prepared, limit=8)
+            return not self._deferred_stage_cleanup
+        finally:
+            self._upload_lock.release()
+
+    def _remove_unclaimed_stages(self, prepared: set[str], *, limit: int | None = None) -> bool:
         # Only this journal owns generated incoming UUIDv4 names. Canonical data, backups,
         # and paths still referenced by a prepared intent never qualify.
+        removed = 0
         with os.scandir(self._journal_dir) as entries:
             for entry in entries:
                 if (
@@ -974,7 +1004,11 @@ class ProfileStore:
                     and entry.name not in prepared
                     and entry.is_dir(follow_symlinks=False)
                 ):
+                    if limit is not None and removed >= limit:
+                        return False
                     shutil.rmtree(entry.path)
+                    removed += 1
+        return True
 
     def revision(self, profile_id: str) -> tuple[int, str, str] | None:
         row = self._revision(profile_id)
@@ -1410,6 +1444,101 @@ def _remember_archive_content(db, archive_digest, content_digest):
     )
 
 
+def _profile_source_stamp(root: Path, engine: str) -> str:
+    """Detect changes to the stopped source without depending on readable contents."""
+    if engine not in _ENGINES:
+        raise ProfileStoreError("TRANSFER_INVALID", "Profile engine is invalid.")
+    try:
+        tree = _ProfileTree(root)
+        files = tree.files(engine)
+        digest = hashlib.sha256(engine.encode("ascii"))
+        for parts, info in sorted([*tree.directories.items(), *files]):
+            fields = (
+                parts,
+                info.st_dev,
+                info.st_ino,
+                info.st_mode,
+                info.st_size,
+                info.st_mtime_ns,
+                info.st_ctime_ns,
+            )
+            digest.update(json.dumps(fields, separators=(",", ":")).encode("utf-8") + b"\n")
+        return digest.hexdigest()
+    except (OSError, ValueError) as exc:
+        raise ProfileStoreError(
+            "TRANSFER_INVALID", "Stopped browser data cannot be verified."
+        ) from exc
+
+
+def local_clean_exit(database, ref: BrowserRunRefDTO):
+    with database.read() as connection:
+        return connection.execute(
+            "SELECT * FROM local_browser_clean_exits WHERE run_id=? AND profile_id=?",
+            (ref.run_id, ref.profile_id),
+        ).fetchone()
+
+
+def attest_local_clean_exit(
+    database,
+    ref: BrowserRunRefDTO,
+    directory: Path,
+    engine: str,
+    *,
+    host_id: str,
+    supervisor: ProcessIdentity,
+    boundary: ProcessIdentity,
+    namespace: str,
+    clock=time.time,
+) -> None:
+    """Persist only a trusted supervisor's clean, ready, emptied local generation."""
+    stamp = _profile_source_stamp(directory, engine)
+    if _profile_source_stamp(directory, engine) != stamp:
+        raise ProfileStoreError("TRANSFER_INVALID", "Stopped browser data changed.")
+    values = (
+        ref.run_id,
+        ref.profile_id,
+        host_id,
+        supervisor.pid,
+        supervisor.start_ticks,
+        boundary.pid,
+        boundary.start_ticks,
+        namespace,
+        directory.name,
+        engine,
+        stamp,
+    )
+    with database.transaction() as connection:
+        owned = connection.execute(
+            "SELECT 1 FROM browser_runs r JOIN browser_run_placements p ON p.run_id=r.run_id "
+            "JOIN runtime_descriptors d ON d.run_id=r.run_id AND d.profile_id=r.profile_id "
+            "WHERE r.run_id=? AND r.profile_id=? AND r.host_id=? AND r.pid=? AND r.start_ticks=? "
+            "AND r.automation_mode=1 AND r.status IN ('running','stopping') "
+            "AND p.worker_id IS NULL AND p.storage_outcome='unsaved' "
+            "AND d.host_id=r.host_id AND d.supervisor_pid=r.pid AND d.supervisor_start_ticks=r.start_ticks "
+            "AND d.boundary_pid=? AND d.boundary_start_ticks=? AND d.namespace=? "
+            "AND NOT EXISTS (SELECT 1 FROM browser_runs later "
+            "WHERE later.profile_id=r.profile_id AND later.rowid>r.rowid)",
+            values[:8],
+        ).fetchone()
+        if owned is None:
+            raise ProfileStoreError("STALE_RUN", "Clean exit no longer owns this profile.")
+        connection.execute(
+            "INSERT OR IGNORE INTO local_browser_clean_exits "
+            "(run_id,profile_id,host_id,supervisor_pid,supervisor_start_ticks,boundary_pid,"
+            "boundary_start_ticks,namespace,profile_name,engine,source_stamp,attested_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            (*values, clock()),
+        )
+        stored = connection.execute(
+            "SELECT run_id,profile_id,host_id,supervisor_pid,supervisor_start_ticks,boundary_pid,"
+            "boundary_start_ticks,namespace,profile_name,engine,source_stamp "
+            "FROM local_browser_clean_exits WHERE run_id=?",
+            (ref.run_id,),
+        ).fetchone()
+        if tuple(stored) != values:
+            raise ProfileStoreError("TRANSFER_CONFLICT", "Clean exit proof changed.")
+
+
 def record_local_session(
     database,
     ref: BrowserRunRefDTO,
@@ -1420,8 +1549,10 @@ def record_local_session(
     clock=time.time,
 ) -> CommitReceipt:
     """Journal the trusted, stopped session while it still owns the canonical bytes."""
+    source_stamp = None
 
     def eligible(db):
+        nonlocal source_stamp
         prior = db.execute(
             "SELECT * FROM profile_sync_commits WHERE profile_id=? AND run_id=? "
             "AND worker_id IS NULL AND status='committed'",
@@ -1430,7 +1561,8 @@ def record_local_session(
         if prior is not None:
             return ProfileStore._receipt(prior)
         row = db.execute(
-            "SELECT r.status, r.pid, r.start_ticks FROM browser_runs r JOIN browser_run_placements p "
+            "SELECT r.status, r.pid, r.start_ticks, r.host_id, r.automation_mode "
+            "FROM browser_runs r JOIN browser_run_placements p "
             "ON p.run_id=r.run_id WHERE r.profile_id=? AND r.run_id=? AND p.worker_id IS NULL "
             "AND p.storage_outcome='unsaved' AND NOT EXISTS (SELECT 1 FROM browser_runs later "
             "WHERE later.profile_id=r.profile_id AND later.rowid>r.rowid)",
@@ -1446,13 +1578,40 @@ def record_local_session(
             )
         if not valid:
             raise ProfileStoreError("STALE_RUN", "Local browser session no longer owns this data.")
+        if row["automation_mode"]:
+            proof = db.execute(
+                "SELECT c.source_stamp FROM local_browser_clean_exits c "
+                "JOIN runtime_descriptors d ON d.run_id=c.run_id AND d.profile_id=c.profile_id "
+                "WHERE c.run_id=? AND c.profile_id=? AND c.host_id=? "
+                "AND c.supervisor_pid=? AND c.supervisor_start_ticks=? "
+                "AND c.profile_name=? AND c.engine=? AND d.host_id=c.host_id "
+                "AND d.supervisor_pid=c.supervisor_pid AND d.supervisor_start_ticks=c.supervisor_start_ticks "
+                "AND d.boundary_pid=c.boundary_pid AND d.boundary_start_ticks=c.boundary_start_ticks "
+                "AND d.namespace=c.namespace",
+                (
+                    ref.run_id,
+                    ref.profile_id,
+                    row["host_id"],
+                    row["pid"],
+                    row["start_ticks"],
+                    directory.name,
+                    engine,
+                ),
+            ).fetchone()
+            if proof is None:
+                raise ProfileStoreError("STALE_RUN", "Local clean exit has not been attested.")
+            source_stamp = proof["source_stamp"]
         return None
 
     with database.read() as db:
         prior = eligible(db)
     if prior is not None:
         return prior
+    if source_stamp is not None and _profile_source_stamp(directory, engine) != source_stamp:
+        raise ProfileStoreError("TRANSFER_INVALID", "Stopped browser data changed.")
     content, identity = _profile_content(directory, engine)
+    if source_stamp is not None and _profile_source_stamp(directory, engine) != source_stamp:
+        raise ProfileStoreError("TRANSFER_INVALID", "Stopped browser data changed.")
     digest = _local_digest(content)
     now = clock()
     with database.transaction() as db:

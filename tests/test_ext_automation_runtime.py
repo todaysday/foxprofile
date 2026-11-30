@@ -219,6 +219,110 @@ def test_bind_exception_is_safe_without_private_driver_launch_details(monkeypatc
     assert error.value.__suppress_context__
 
 
+@pytest.mark.parametrize("stop", [False, True])
+def test_binding_deadline_and_shutdown_do_not_join_stalled_playwright_abort(monkeypatch, stop):
+    from playwright._impl._browser import Browser
+    from playwright._impl._connection import Channel
+
+    async def exercise():
+        loop = asyncio.get_running_loop()
+        response, transport_error = loop.create_future(), loop.create_future()
+        sent, abort_started, release_abort = asyncio.Event(), asyncio.Event(), asyncio.Event()
+        shutdown = asyncio.Event()
+        bind_tasks, commands = [], []
+
+        async def wrap_api_call(callback, *_args):
+            bind_tasks.append(asyncio.current_task())
+            return await callback()
+
+        async def abort(*_args):
+            abort_started.set()
+            await release_abort.wait()
+
+        def send(_object, method, _params, timeout):
+            commands.append((method, timeout))
+            sent.set()
+            return SimpleNamespace(future=response)
+
+        connection = SimpleNamespace(
+            _error=None,
+            _transport=SimpleNamespace(on_error_future=transport_error),
+            wrap_api_call=wrap_api_call,
+            _send_message_to_server=send,
+            _abort=abort,
+            _on_event_listener_error=lambda *_args: None,
+        )
+        browser = Browser.__new__(Browser)
+        browser._guid = "fixture-browser"
+        browser._channel = Channel(connection, browser)
+        context = SimpleNamespace(browser=browser)
+        browser._contexts = [context]
+        cleanup, messages = [], []
+        if stop:
+            from src.services.browser import runner
+
+            context.pages = [SimpleNamespace(on=lambda *_args: None, is_closed=lambda: False)]
+            context.on = lambda *_args: None
+
+            class BrowserContext:
+                async def __aenter__(self):
+                    return context
+
+                async def __aexit__(self, *_args):
+                    cleanup.append("context")
+
+            async def cleanup_control():
+                cleanup.append("control")
+
+            async def serve(_context):
+                return SimpleNamespace(cleanup=cleanup_control), 12345, "fixture-token"
+
+            monkeypatch.setattr(runner, "AsyncCamoufox", lambda **_kwargs: BrowserContext())
+            for name in ("load_or_create", "camoufox_runtime_options"):
+                monkeypatch.setattr(runner, name, lambda *_args, **_kwargs: {})
+            for name in (
+                "pin_geoip_locale",
+                "start_virtual_display",
+                "_emit_runtime_metadata",
+                "browser_process_metadata",
+            ):
+                monkeypatch.setattr(runner, name, lambda *_args, **_kwargs: None)
+            monkeypatch.setattr(runner, "exit_ip", lambda *_args: "192.0.2.1")
+            monkeypatch.setattr(runner, "RESTORE_TABS", False)
+            monkeypatch.setattr(runner, "_safe_print", messages.append)
+            monkeypatch.setattr(runner, "_shutdown", shutdown)
+            monkeypatch.setattr(runner.control, "serve", serve)
+            monkeypatch.setattr(owner, "prepare_owner_registry", lambda: None)
+            monkeypatch.setenv("FOXPROFILE_EXT_ENABLED", "false")
+            task = asyncio.create_task(
+                runner.run_browser("fixture", "", "linux", locale="en-US", automation=True)
+            )
+        else:
+            task = asyncio.create_task(
+                owner.bind_persistent_context(context, ready=True, shutdown=shutdown)
+            )
+        await asyncio.wait_for(sent.wait(), 1)
+        if stop:
+            shutdown.set()
+        try:
+            if stop:
+                assert await asyncio.wait_for(task, 0.3) == 1
+                assert cleanup == ["control", "context"]
+                assert "BROWSER_STARTED" not in messages
+            else:
+                with pytest.raises(runtime.RuntimeUnavailable, match="binding failed"):
+                    await asyncio.wait_for(task, 0.3)
+            await asyncio.wait_for(abort_started.wait(), 1)
+            assert commands == [("startServer", 0)]
+            assert not bind_tasks[0].done()
+        finally:
+            release_abort.set()
+            await asyncio.gather(*bind_tasks, return_exceptions=True)
+
+    monkeypatch.setattr(owner, "AUTOMATION_STARTUP_TIMEOUT_SECONDS", 0.02)
+    asyncio.run(exercise())
+
+
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="protected Linux runner")
 def test_registry_readiness_preserves_geoip_and_requires_private_mount(monkeypatch, tmp_path):
     root = tmp_path / "private"

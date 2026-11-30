@@ -10,9 +10,12 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 from typing import TextIO
 
+from ..automation.owner import AUTOMATION_STARTUP_TIMEOUT_SECONDS
 from ..automation.runtime import RuntimeUnavailable, validate_public_runtime
 from ..dto import BrowserRunRefDTO, ProcessIdentity
 from ..storage.capacity import CapacityLedger, ProcessLiveness
@@ -124,6 +127,10 @@ def supervise(config_stream: TextIO, output: TextIO) -> int:
     track_local_data = False
     browser_ready = False
     automation_published = False
+    startup_timer = None
+    startup_expired = False
+    startup_finished = False
+    startup_guard = threading.Lock()
     try:
         config = _read_config(config_stream)
         ref = BrowserRunRefDTO(str(config["profile_id"]), str(config["run_id"]))
@@ -228,6 +235,23 @@ def supervise(config_stream: TextIO, output: TextIO) -> int:
                 force_killed = True
                 _signal_group(boundary, signal.SIGKILL)
                 child.wait(timeout=2)
+
+        def expire_startup() -> None:
+            nonlocal startup_expired
+            with startup_guard:
+                if startup_finished:
+                    return
+                startup_expired = True
+            # Unprovable termination keeps ownership; a background traceback
+            # must not expose a subprocess command or private launch arguments.
+            with contextlib.suppress(OSError, subprocess.SubprocessError):
+                terminate_child()
+
+        if automation_mode:
+            startup_deadline = time.monotonic() + AUTOMATION_STARTUP_TIMEOUT_SECONDS
+            startup_timer = threading.Timer(AUTOMATION_STARTUP_TIMEOUT_SECONDS, expire_startup)
+            startup_timer.daemon = True
+            startup_timer.start()
 
         signal.signal(signal.SIGTERM, terminate_child)
         signal.signal(signal.SIGINT, terminate_child)
@@ -349,6 +373,15 @@ def supervise(config_stream: TextIO, output: TextIO) -> int:
                 ):
                     terminate_child()
                     break
+                if automation_mode:
+                    with startup_guard:
+                        if time.monotonic() >= startup_deadline:
+                            startup_expired = True
+                        startup_finished = not startup_expired
+                    if startup_expired:
+                        terminate_child()
+                        break
+                    startup_timer.cancel()
                 if helper_stdin is None and not browser_ready:
                     # Stop may win the starting -> running CAS after the browser
                     # has started. Readiness still requires a save; never revive
@@ -380,7 +413,10 @@ def supervise(config_stream: TextIO, output: TextIO) -> int:
         else:
             # Only a fully consumed, validated runner protocol can attest completion.
             clean_session = (
-                helper_stdin is None and (close_seen or stop_requested) and not force_killed
+                helper_stdin is None
+                and (close_seen or stop_requested)
+                and not force_killed
+                and not startup_expired
             )
         return child.wait()
     except (
@@ -393,6 +429,8 @@ def supervise(config_stream: TextIO, output: TextIO) -> int:
     ):
         return 5
     finally:
+        if startup_timer is not None:
+            startup_timer.cancel()
         clean = child is None
         if child is not None and boundary is not None:
             try:
@@ -434,10 +472,25 @@ def supervise(config_stream: TextIO, output: TextIO) -> int:
                         (ref.run_id, ref.profile_id, identity.pid, identity.start_ticks),
                     )
             if clean_session and browser_ready and track_local_data:
-                from ..workers.profile_store import ProfileStoreError, record_local_session
+                from ..workers.profile_store import (
+                    ProfileStoreError,
+                    attest_local_clean_exit,
+                    record_local_session,
+                )
 
                 # An invalid source retains its exact unsaved outcome. The run still owns the data.
                 with contextlib.suppress(ProfileStoreError):
+                    if automation_mode:
+                        attest_local_clean_exit(
+                            database,
+                            ref,
+                            profile_path,
+                            str(config.get("engine", "camoufox")),
+                            host_id=host_id,
+                            supervisor=identity,
+                            boundary=boundary,
+                            namespace=namespace,
+                        )
                     record_local_session(
                         database,
                         ref,

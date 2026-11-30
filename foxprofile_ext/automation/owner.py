@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import os
 import re
@@ -12,6 +13,7 @@ from pathlib import Path
 from .runtime import RuntimeUnavailable, installed_package_runtime
 
 _COMPONENT = re.compile(r"^[A-Za-z0-9_@-][A-Za-z0-9_.@-]{0,127}$")
+AUTOMATION_STARTUP_TIMEOUT_SECONDS = 30.0
 
 
 def validate_endpoint(endpoint: object) -> tuple[str, ...]:
@@ -88,18 +90,52 @@ def prepare_owner_registry() -> None:
         os.close(descriptor)
 
 
-async def bind_persistent_context(context: object, *, ready: bool) -> str:
+async def bind_persistent_context(
+    context: object, *, ready: bool, shutdown: asyncio.Event | None = None
+) -> str:
     """Bind exactly the owner context after normal browser readiness preparation."""
     browser = context.browser
     if not ready or browser is None or list(browser.contexts) != [context]:
         raise RuntimeUnavailable("Automation persistent context is not ready")
+    tasks = []
     try:
+        if shutdown is not None and shutdown.is_set():
+            raise RuntimeUnavailable("Automation browser binding interrupted")
         # title is required by Playwright 1.62; all keyword args stay absent.
-        binding = await browser.bind("FoxProfile automation")
+        binding_task = asyncio.create_task(browser.bind("FoxProfile automation"))
+        tasks.append(binding_task)
+        if shutdown is not None:
+            tasks.append(asyncio.create_task(shutdown.wait()))
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + AUTOMATION_STARTUP_TIMEOUT_SECONDS
+        done, _ = await asyncio.wait(
+            tasks,
+            timeout=AUTOMATION_STARTUP_TIMEOUT_SECONDS,
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        if (
+            binding_task not in done
+            or loop.time() >= deadline
+            or (shutdown is not None and shutdown.is_set())
+        ):
+            raise RuntimeUnavailable("Automation browser binding interrupted")
+        binding = binding_task.result()
         endpoint = binding["endpoint"]
         verify_owner_endpoint("/tmp", endpoint)
     except Exception:
         # Driver exceptions can contain the private endpoint and launch options.
         # Never propagate those through the runner's ordinary diagnostic stream.
         raise RuntimeUnavailable("Automation browser binding failed") from None
+    finally:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+            # Playwright can stall waiting for abort acknowledgement too. The
+            # exact supervisor owns the bounded process fallback; never join here.
+            task.add_done_callback(_consume_binding_result)
     return endpoint
+
+
+def _consume_binding_result(task: asyncio.Task) -> None:
+    if not task.cancelled():
+        task.exception()

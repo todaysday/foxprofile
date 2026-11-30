@@ -56,16 +56,12 @@ class WorkerAutomationRelay:
 
     def _validate(self, relay):
         current = self.service.validate_attached(relay.principal, relay.record.session_id)
-        run = self.coordinator.ledger.get(relay.record.ref)
         if (
             relay.closed.is_set()
-            or _owner(current) != _owner(relay.record)
-            or run is None
-            or _owner(run) != _owner(relay.record)
-            or run.status is not RunStatus.RUNNING
+            or current.session_id != relay.record.session_id
+            or current.owner != relay.record.owner
         ):
             raise DomainError(ErrorCode.STALE_RUN)
-        self.coordinator.hub.connection_for(run)
 
     def validate_session(self, session_id):
         with self._lock:
@@ -73,6 +69,9 @@ class WorkerAutomationRelay:
         if relay is None:
             raise DomainError(ErrorCode.STALE_RUN)
         self._validate(relay)
+        with self._lock:
+            if self._relays.get(session_id) is not relay or relay.closed.is_set():
+                raise DomainError(ErrorCode.STALE_RUN)
 
     async def open(self, record, principal):
         run = await asyncio.to_thread(self.coordinator.ledger.get, record.ref)
@@ -312,11 +311,15 @@ class WorkerPipeRelays:
                     await bridge_text(AiohttpPeer(websocket), pipe, validate)
                 except TransportError as error:
                     with contextlib.suppress(Exception):
-                        await websocket.close(code=error.close_code)
+                        await asyncio.wait_for(websocket.close(code=error.close_code), 5)
                     raise
                 except DomainError:
                     with contextlib.suppress(Exception):
-                        await websocket.close(code=1008)
+                        await asyncio.wait_for(websocket.close(code=1008), 5)
+                    raise
+                except (OSError, RuntimeError, TimeoutError):
+                    with contextlib.suppress(Exception):
+                        await asyncio.wait_for(websocket.close(code=1011), 5)
                     raise
         except (TransportError, DomainError, OSError, RuntimeError, TimeoutError):
             # Transport frames and private owner paths must never enter logs.

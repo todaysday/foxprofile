@@ -12,10 +12,10 @@
     "note": "Exact automation runtime-source checkpoint. Later evidence-only metadata is a distinct artifact input; native acceptance stays pending."
   },
   "schema": {
-    "version": 7,
+    "version": 8,
     "catalog_id": "immutable UUID hex; locally persisted; excluded from portable archives",
-    "sql_snapshot": "deploy/extension/schema-v7.json",
-    "sql_sha256": "350086d97c44be818d6cd7371b34dc8d6aa27dafceda1910c5bbb582c2e2b2d7"
+    "sql_snapshot": "deploy/extension/schema-v8.json",
+    "sql_sha256": "2f26757931b2eb9d82175e5306b7dadf7673cc25ef661f8d5de069b17be58043"
   },
   "offline_evidence": {
     "status": "PASS with explicit native prerequisites and real-browser exclusions",
@@ -877,7 +877,7 @@
       "file": "foxprofile_ext/runtime/coordinator.py",
       "symbol": "RuntimeCoordinator.reserve_and_start",
       "purpose": "Authorize whole batch, reserve shared capacity, then launch with exact admitted IDs.",
-      "contract": "Authorize whole batch, reserve shared capacity, then launch with exact admitted IDs.",
+      "contract": "Authorize the batch, reserve capacity with its durable personal-authority callback, then launch exact admitted IDs.",
       "covering_test": "tests/test_ext_runtime.py::test_batch_preflight_forbidden_or_full_starts_nothing",
       "baseline_commit": "530b993ff3a7d211aaa0904fba0817b77c75d4c9",
       "signature": {
@@ -930,6 +930,9 @@
             "current_actor",
             "refs",
             "self.host_id"
+          ],
+          "keywords": [
+            "on_reserved"
           ]
         },
         {
@@ -1336,6 +1339,17 @@
         },
         {
           "callee": "_safe_print"
+        },
+        {
+          "callee": "bind_persistent_context",
+          "keywords": [
+            "ready",
+            "shutdown"
+          ],
+          "keyword_values": {
+            "ready": "True",
+            "shutdown": "_shutdown"
+          }
         }
       ],
       "required_literals": [
@@ -4381,8 +4395,8 @@
     {
       "file": "foxprofile_ext/automation/owner.py",
       "symbol": "bind_persistent_context",
-      "purpose": "Bind the one ready persistent owner context with no host/port keyword arguments.",
-      "contract": "Bind the one ready persistent owner context with no host/port keyword arguments.",
+      "purpose": "Bind the one ready persistent owner context without host/port arguments, bounded by startup timeout and shutdown.",
+      "contract": "Bind the one ready persistent owner context without host/port arguments, bounded by startup timeout and shutdown.",
       "baseline_commit": "530b993ff3a7d211aaa0904fba0817b77c75d4c9",
       "covering_test": "tests/test_ext_automation_runtime.py",
       "signature": {
@@ -4400,6 +4414,13 @@
             "required": true,
             "default": null,
             "annotation": "bool"
+          },
+          {
+            "name": "shutdown",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "None",
+            "annotation": "asyncio.Event | None"
           }
         ],
         "returns": "str"

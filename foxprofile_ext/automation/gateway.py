@@ -7,6 +7,7 @@ import contextlib
 
 from anyio import CancelScope
 from fastapi import APIRouter, HTTPException, WebSocket
+from starlette.concurrency import run_in_threadpool
 
 from src.api.dependencies import get_request_principal
 
@@ -16,6 +17,20 @@ from ..manual.http import _secure_transport
 from .transport import TransportError, WebSocketPeer, bridge_text, connect_private_pipe
 
 router = APIRouter(prefix="/ext/automation-sessions", tags=["automation sessions"])
+
+
+async def _complete_on_cancel(operation):
+    """Finish an owned handoff even under repeated direct task cancellation."""
+    with CancelScope(shield=True):
+        task = asyncio.create_task(operation)
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            joined = asyncio.gather(task, return_exceptions=True)
+            while not joined.done():
+                with contextlib.suppress(asyncio.CancelledError):
+                    await asyncio.shield(joined)
+            raise
 
 
 def service_principal(connection):
@@ -53,19 +68,30 @@ class AutomationGateway:
             current = await asyncio.to_thread(self.authenticate, websocket)
             if current != principal:
                 raise DomainError(ErrorCode.AUTH_REQUIRED)
+
             # The durable CAS happens before opening any pipe. In particular,
             # an unapproved second connection must not revoke the first owner.
-            record = await asyncio.to_thread(self.service.authorize_attach, current, session_id)
-            claimed = True
-            remote = record.worker_id is not None
+            async def claim():
+                nonlocal claimed, remote
+                attached = await run_in_threadpool(
+                    self.service.authorize_attach, current, session_id
+                )
+                # Capture ownership inside the joined task, before cancellation
+                # can prevent the route from receiving its successful result.
+                claimed = True
+                remote = attached.worker_id is not None
+                return attached
+
+            record = await _complete_on_cancel(claim())
 
             async def validate():
                 actor = await asyncio.to_thread(self.authenticate, websocket)
                 if actor != principal:
                     raise DomainError(ErrorCode.AUTH_REQUIRED)
-                await asyncio.to_thread(self.service.validate_attached, actor, session_id)
                 if remote:
                     await asyncio.to_thread(self.worker_relay.validate_session, session_id)
+                else:
+                    await asyncio.to_thread(self.service.validate_attached, actor, session_id)
 
             if remote:
                 if self.worker_relay is None:
@@ -88,19 +114,26 @@ class AutomationGateway:
         except (OSError, RuntimeError, TimeoutError):
             # Underlying library errors can include paths or frame contents.
             close_code = 1011
+        except asyncio.CancelledError:
+            close_code = 1011
+            raise
         finally:
-            with CancelScope(shield=True):
+
+            async def cleanup():
                 if claimed:
                     # Revoke authority before transport teardown or stop/save;
                     # these are scoped to this session's immutable run ID.
                     with contextlib.suppress(Exception):
-                        await asyncio.to_thread(self.service.disconnect, session_id)
-                    if remote and self.worker_relay is not None:
-                        await self.worker_relay.close(session_id)
-                    elif peer is not None:
-                        await peer.close()
+                        await run_in_threadpool(self.service.disconnect, session_id)
+                    with contextlib.suppress(Exception):
+                        if remote and self.worker_relay is not None:
+                            await self.worker_relay.close(session_id)
+                        elif peer is not None:
+                            await peer.close()
                 with contextlib.suppress(Exception):
                     await asyncio.wait_for(websocket.close(code=close_code), 5)
+
+            await _complete_on_cancel(cleanup())
 
 
 @router.websocket("/{session_id}/ws")

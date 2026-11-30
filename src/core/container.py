@@ -267,19 +267,31 @@ class Container:
     def shutdown(self, *, timeout: float = 30.0) -> None:
         """Stop owned browser children through their configured lifecycle owner."""
         if self.__extension_enabled:
-            manual = self.__instances.get("manual")
-            if manual is not None:
-                manual.shutdown()
+            failure = None
             automation = self.__instances.get("automation")
-            if automation is not None:
-                automation.shutdown()
+            for component in (self.__instances.get("manual"), automation):
+                if component is not None:
+                    try:
+                        component.shutdown()
+                    except Exception as error:
+                        failure = failure or error
             shutdown = getattr(self.__run_coordinator, "shutdown", None)
             if callable(shutdown):
-                shutdown(timeout=timeout)
+                try:
+                    shutdown(timeout=timeout)
+                except Exception as error:
+                    failure = failure or error
             else:
                 logging.getLogger(__name__).warning(
                     "Protected browser shutdown unavailable; run coordinator is not configured."
                 )
+            if automation is not None:
+                try:
+                    automation.reconcile_shutdown()
+                except Exception as error:
+                    failure = failure or error
+            if failure is not None:
+                raise failure
             return
         launcher = self.__instances.get("bl")
         if launcher is not None:

@@ -72,8 +72,10 @@ def test_v6_migration_preserves_existing_runs_and_private_descriptors(tmp_path):
     path = tmp_path / "previous.sqlite3"
     with sqlite3.connect(path) as db:
         db.executescript(
-            "CREATE TABLE browser_runs (run_id TEXT PRIMARY KEY, profile_id TEXT, status TEXT);"
-            "INSERT INTO browser_runs VALUES ('old-run', 'profile', 'running');"
+            "CREATE TABLE browser_runs (run_id TEXT PRIMARY KEY, profile_id TEXT, status TEXT, "
+            "host_id TEXT, pid INTEGER);"
+            "INSERT INTO browser_runs VALUES ('old-run', 'profile', 'running', 'local', 123);"
+            "CREATE TABLE browser_run_placements (run_id TEXT PRIMARY KEY, worker_id TEXT);"
             "CREATE TABLE runtime_descriptors (run_id TEXT PRIMARY KEY, control_token TEXT);"
             "INSERT INTO runtime_descriptors VALUES ('old-run', 'synthetic-private-token');"
             "PRAGMA user_version = 6;"
@@ -81,8 +83,12 @@ def test_v6_migration_preserves_existing_runs_and_private_descriptors(tmp_path):
     database = ExtensionDatabase(path)
     ExtensionDatabase(path)
     with database.read() as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 7
-        assert tuple(db.execute("SELECT * FROM browser_runs").fetchone()) == (
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 8
+        assert tuple(
+            db.execute(
+                "SELECT run_id,profile_id,status,automation_mode FROM browser_runs"
+            ).fetchone()
+        ) == (
             "old-run",
             "profile",
             "running",

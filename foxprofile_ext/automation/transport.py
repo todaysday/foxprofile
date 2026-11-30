@@ -12,12 +12,15 @@ from collections import deque
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
+from anyio import CancelScope
+
 from .owner import validate_endpoint
 from .runtime import RuntimeUnavailable
 
 MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 READ_CHUNK_BYTES = 65536
 VALIDATION_INTERVAL = 0.25
+DRAIN_TIMEOUT_SECONDS = 5.0
 
 
 class TransportError(Exception):
@@ -50,6 +53,19 @@ def encode_message(text, *, limit=MAX_MESSAGE_BYTES):
     return data
 
 
+@dataclass(frozen=True, slots=True, repr=False)
+class ProtocolMessage:
+    text: str
+    data: bytes = field(init=False)
+
+    def __post_init__(self):
+        object.__setattr__(self, "data", encode_message(self.text))
+
+
+def _message(value):
+    return value if isinstance(value, ProtocolMessage) else ProtocolMessage(value)
+
+
 class NulDecoder:
     """Incrementally decode NUL-delimited JSON, independent of stream read boundaries."""
 
@@ -78,8 +94,7 @@ class NulDecoder:
                     "Automation pipe contains invalid JSON.", close_code=1003
                 ) from None
             self.pending.clear()
-            encode_message(text, limit=self.limit)
-            yield text
+            yield ProtocolMessage(text)
             offset = end + 1
 
     def finish(self):
@@ -198,13 +213,22 @@ async def connect_private_pipe(private_tmp_path, endpoint, validate):
         raise
 
 
-class PipePeer:
+class _TextPeer:
+    async def receive_text(self):
+        message = await self.receive_message()
+        return message.text if message is not None else None
+
+    async def send_text(self, value):
+        await self.send_message(ProtocolMessage(value))
+
+
+class PipePeer(_TextPeer):
     def __init__(self, sock):
         self.socket = sock
         self.decoder = NulDecoder()
         self.records = iter(())
 
-    async def receive_text(self):
+    async def receive_message(self):
         while True:
             value = next(self.records, None)
             if value is not None:
@@ -215,42 +239,39 @@ class PipePeer:
                 return None
             self.records = self.decoder.feed(data)
 
-    async def send_text(self, value):
-        data = encode_message(value)
-        await asyncio.get_running_loop().sock_sendall(self.socket, data + b"\0")
+    async def send_message(self, value):
+        await asyncio.get_running_loop().sock_sendall(self.socket, _message(value).data + b"\0")
 
     async def close(self):
         self.socket.close()
 
 
-class WebSocketPeer:
+class WebSocketPeer(_TextPeer):
     """Starlette WebSocket adapter with explicit binary rejection."""
 
     def __init__(self, websocket):
         self.websocket = websocket
 
-    async def receive_text(self):
+    async def receive_message(self):
         message = await self.websocket.receive()
         if message["type"] == "websocket.disconnect":
             _check_close_code(message.get("code", 1000))
             return None
         if message["type"] != "websocket.receive" or message.get("bytes") is not None:
             raise TransportError("Automation transport requires Text messages.", close_code=1003)
-        value = message.get("text")
-        encode_message(value)
-        return value
+        return ProtocolMessage(message.get("text"))
 
-    async def send_text(self, value):
-        await self.websocket.send_text(value)
+    async def send_message(self, value):
+        await self.websocket.send_text(_message(value).text)
 
 
-class AiohttpPeer:
+class AiohttpPeer(_TextPeer):
     """Worker outbound WebSocket adapter; application frames are Text only."""
 
     def __init__(self, websocket):
         self.websocket = websocket
 
-    async def receive_text(self):
+    async def receive_message(self):
         import aiohttp
 
         message = await self.websocket.receive()
@@ -263,11 +284,10 @@ class AiohttpPeer:
             return None
         if message.type is not aiohttp.WSMsgType.TEXT:
             raise TransportError("Automation transport requires Text messages.", close_code=1003)
-        encode_message(message.data)
-        return message.data
+        return ProtocolMessage(message.data)
 
-    async def send_text(self, value):
-        await self.websocket.send_str(value)
+    async def send_message(self, value):
+        await self.websocket.send_str(_message(value).text)
 
 
 def _check_close_code(code):
@@ -284,44 +304,71 @@ class MessageQueue:
     item_limit: int = 64
     _items: deque = field(default_factory=deque, repr=False)
     _bytes: int = 0
+    _finished: bool = False
     _condition: asyncio.Condition = field(default_factory=asyncio.Condition, repr=False)
 
-    async def put(self, text):
-        size = len(encode_message(text, limit=min(self.byte_limit, MAX_MESSAGE_BYTES)))
+    async def put(self, value):
+        message = _message(value)
+        size = len(message.data)
+        if size > min(self.byte_limit, MAX_MESSAGE_BYTES):
+            raise TransportError("Automation message exceeds the transport limit.", close_code=1009)
         async with self._condition:
             await self._condition.wait_for(
-                lambda: self._bytes + size <= self.byte_limit and len(self._items) < self.item_limit
+                lambda: (
+                    self._finished
+                    or (
+                        self._bytes + size <= self.byte_limit and len(self._items) < self.item_limit
+                    )
+                )
             )
-            self._items.append((text, size))
+            if self._finished:
+                raise TransportError("Automation owner transport has closed.", close_code=1011)
+            self._items.append(message)
             self._bytes += size
             self._condition.notify_all()
 
     async def get(self):
         async with self._condition:
-            await self._condition.wait_for(lambda: bool(self._items))
-            text, size = self._items.popleft()
-            self._bytes -= size
+            await self._condition.wait_for(lambda: self._items or self._finished)
+            if not self._items:
+                return None
+            message = self._items.popleft()
+            self._bytes -= len(message.data)
             self._condition.notify_all()
-            return text
+            return message
+
+    async def finish(self):
+        async with self._condition:
+            self._finished = True
+            self._condition.notify_all()
 
 
 async def bridge_text(left, right, validate):
-    """Full duplex with a finite byte queue per direction and idle authority checks."""
+    """Relay client/owner Text; drain owner EOF, but revoke promptly on client EOF."""
+    client_closed, owner_closed = asyncio.Event(), asyncio.Event()
 
-    async def receive(source, queue):
+    async def receive(source, queue, closed, *, commands=False):
         while True:
-            value = await source.receive_text()
+            value = await source.receive_message()
             if value is None:
+                closed.set()
+                await queue.finish()
                 return
-            encode_message(value)
+            value = _message(value)
             await validate()
+            if commands and owner_closed.is_set():
+                raise TransportError("Automation owner transport has closed.", close_code=1011)
             await queue.put(value)
 
-    async def send(queue, destination):
+    async def send(queue, destination, *, commands=False):
         while True:
             value = await queue.get()
+            if value is None:
+                return
             await validate()
-            await destination.send_text(value)
+            if client_closed.is_set() or (commands and owner_closed.is_set()):
+                return
+            await destination.send_message(value)
 
     async def idle():
         while True:
@@ -329,18 +376,48 @@ async def bridge_text(left, right, validate):
             await validate()
 
     outgoing, incoming = MessageQueue(), MessageQueue()
-    tasks = [
-        asyncio.create_task(receive(left, outgoing)),
-        asyncio.create_task(send(outgoing, right)),
-        asyncio.create_task(receive(right, incoming)),
-        asyncio.create_task(send(incoming, left)),
-        asyncio.create_task(idle()),
-    ]
+    client_receiver = asyncio.create_task(receive(left, outgoing, client_closed, commands=True))
+    command_sender = asyncio.create_task(send(outgoing, right, commands=True))
+    owner_receiver = asyncio.create_task(receive(right, incoming, owner_closed))
+    output_sender = asyncio.create_task(send(incoming, left))
+    idle_validator = asyncio.create_task(idle())
+    tasks = (client_receiver, command_sender, owner_receiver, output_sender, idle_validator)
     try:
-        done, _pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-        for task in done:
-            task.result()
+        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in tasks:
+            if task.done():
+                task.result()
+        if client_closed.is_set():
+            return
+        # Owner EOF preserves already received output. No queued or new command
+        # may be sent during draining; client disconnect still aborts immediately.
+        command_sender.cancel()
+        await outgoing.finish()
+        deadline = asyncio.get_running_loop().time() + DRAIN_TIMEOUT_SECONDS
+        watching = {client_receiver, owner_receiver, output_sender, idle_validator}
+        while True:
+            done, watching = await asyncio.wait(
+                watching,
+                timeout=max(0, deadline - asyncio.get_running_loop().time()),
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if not done:
+                raise TransportError("Automation output drain timed out.", close_code=1011)
+            for task in tasks:
+                if task.done() and not task.cancelled():
+                    task.result()
+            if client_closed.is_set() or output_sender in done:
+                return
     finally:
         for task in tasks:
             task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        joined = asyncio.gather(*tasks, return_exceptions=True)
+        cancelled = False
+        with CancelScope(shield=True):
+            while not joined.done():
+                try:
+                    await asyncio.shield(joined)
+                except asyncio.CancelledError:
+                    cancelled = True
+        if cancelled:
+            raise asyncio.CancelledError

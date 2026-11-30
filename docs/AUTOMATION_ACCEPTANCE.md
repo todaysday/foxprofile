@@ -65,6 +65,7 @@ real-browser suites:
 .venv/bin/ruff format --check src tests chrome_engine foxprofile_ext
 .venv/bin/python tools/check_extension_compatibility.py
 .venv/bin/python -m pytest -q tests/test_ext_automation_store.py tests/test_ext_automation_admission.py tests/test_ext_automation_gate.py tests/test_ext_automation_http.py tests/test_ext_automation_service.py tests/test_ext_automation_runtime.py tests/test_ext_automation_transport.py tests/test_ext_automation_worker_relay.py
+.venv/bin/python -m pytest -q tests/test_ext_automation_authority.py tests/test_ext_automation_gateway_cancellation.py tests/test_ext_automation_lifecycle_review.py tests/test_ext_automation_measurements.py tests/test_ext_automation_placement.py tests/test_ext_runtime_lifecycle_review.py
 .venv/bin/python -m pytest -q tests/test_ext_manual_service.py tests/test_ext_manual_http.py tests/test_ext_runtime_hooks.py tests/test_process.py tests/test_control.py tests/test_session.py tests/test_ext_packaging.py chrome_engine/tests/test_engine_unit.py
 ```
 
@@ -173,7 +174,7 @@ is uncertain. Resolve the exact owner tuple through the existing recovery path.
 
 Once clean stop/save is confirmed, restore the retained application/environment
 artifacts and matching data/schema backup if rollback is needed. Do not run an
-older application against schema v7 or replace current data with an unrelated
+older application against schema v8 or replace current data with an unrelated
 backup. Use retained artifacts, not new downloads during recovery.
 
 Return the filled private matrix, candidate/application/environment hashes,
@@ -183,3 +184,30 @@ stop/save outcomes. Mark overall acceptance complete only when every required
 local/remote case passes on both architectures; otherwise keep the exact blockers
 and retain the affected ownership. Runtime acceptance does not authorize external
 Pinterest actions or production rollout beyond the user's existing task scope.
+
+## 6. Review regression checks on the live fixture
+
+These extensions of the existing matrix remain **NOT RUN**. Run applicable
+checks with local and Worker owners on both architectures; the personal-authority
+and local-save checks apply to local ownership. Freeze the corrected source and
+record its built artifacts using section 1; earlier receipts identify only their
+original checkpoint. Private harness barriers and controlled faults
+must preserve the selected product code, real ownership checks and accepted
+manifest. Record state ordering, timings, exact cleanup and receipt/revision counts.
+
+| Existing cases | Additional required observation |
+| --- | --- |
+| OWN-02, API-07 | Stall the native bind response and abort acknowledgement separately. The bind deadline/shutdown event and independent supervisor fallback must stop waiting; late readiness cannot revive the run. Keep an unrelated run alive as a control. |
+| API-07, OWN-09, REC-03 | Issue Stop after successful binding but before the supervisor consumes the binding/readiness marker. Buffered exact-owner proof must permit one clean save without returning the run to ready/running. Reopen the synthetic state. |
+| REC-01, REC-02, REC-03 | Fail the first local save after durable clean-exit evidence, then retry through Stop/maintenance and after Master restart. Require one receipt/revision. Changing the source before retry or lacking clean proof must retain ownership. |
+| Existing multi-user A03/A13/A14/A16/A25 | Revoke assignment, session or account after final authorization and before the exact local claim. No browser effects may follow a losing claim; a claim that committed first remains owned and stoppable. Regranting must not revive a cancelled reservation. |
+| REC-01/REC-02 and Worker DW-11/DW-12 | Recover an orphan extraction while another lease survives, then allow normal maintenance with and without active leases. Pause a return transfer between extraction and prepared intent: its data must survive. Prepared data/backups remain intact; orphan batches remove at most eight directories per job. |
+| IO-01/IO-02/IO-03, OWN-07 | Count direct PID generation/UID/namespace checks separately from whole-process-table scans. Live validation must avoid full scans; dead-leader fallback retains its existing conservative behavior. A stale reference must leave a replacement run intact. |
+| Transport and lease cases | Verify final owner output under backpressure, code 1011 on failed/expired draining, immediate client-disconnect revocation, and cancellation during attach without revoking another client. Delay attach/renew past its prior monotonic deadline; it must not extend authority. |
+| Placement and recovery cases | Give an ordinary-ready Worker more free memory than an automation-accepted Worker: only the latter may receive automation. Block all readiness workers while expiring another lease; cleanup must proceed. Exercise shutdown with transient SQLite contention and verify exact terminal reconciliation after successful runtime cleanup. |
+
+The [review report](../openspec/changes/add-pinprofit-automation-sessions/references/code-review-cc.md)
+and the runtime lifecycle, service lifecycle, transport and measurement regression
+tests identify the offline barriers. They do not establish native acceptance.
+Persistent database unavailability or unproved process/save completion remains an
+explicit unresolved cleanup outcome; a reported shutdown error is not success.

@@ -7,7 +7,9 @@ import errno
 import json
 import os
 import socket
+import sys
 import threading
+from dataclasses import FrozenInstanceError
 from types import SimpleNamespace
 
 import pytest
@@ -15,8 +17,11 @@ import pytest
 from foxprofile_ext.automation.gateway import AutomationGateway, service_principal
 from foxprofile_ext.automation.transport import (
     MAX_MESSAGE_BYTES,
+    AiohttpPeer,
     MessageQueue,
     NulDecoder,
+    PipePeer,
+    ProtocolMessage,
     TransportError,
     WebSocketPeer,
     bridge_text,
@@ -34,7 +39,7 @@ def test_fragmented_utf8_and_coalesced_records_preserve_exact_text():
     for split in range(len(wire) + 1):
         decoder = NulDecoder()
         result = [*decoder.feed(wire[:split]), *decoder.feed(wire[split:])]
-        assert result == messages
+        assert [item.text for item in result] == messages
         decoder.finish()
 
 
@@ -78,10 +83,12 @@ def test_queue_propagates_backpressure_and_preserves_order():
         await asyncio.sleep(0)
         assert not waiting.done()
         assert queue._bytes == 8
-        assert await queue.get() == '{"id":1}'
+        assert (await queue.get()).text == '{"id":1}'
         await asyncio.wait_for(waiting, 1)
-        assert await queue.get() == '{"id":2}'
+        assert (await queue.get()).text == '{"id":2}'
         assert queue._bytes == 0
+        await queue.finish()
+        assert await queue.get() is None
 
     asyncio.run(check())
 
@@ -93,11 +100,11 @@ class Peer:
         self.changed = asyncio.Event()
         self.closed = False
 
-    async def receive_text(self):
+    async def receive_message(self):
         return await self.incoming.get()
 
-    async def send_text(self, text):
-        self.sent.append(text)
+    async def send_message(self, message):
+        self.sent.append(message.text)
         self.changed.set()
 
     async def close(self):
@@ -146,6 +153,236 @@ def test_invalid_message_never_reaches_destination():
     asyncio.run(check())
 
 
+@pytest.mark.parametrize("blocked", ["validation", "send"])
+@pytest.mark.parametrize("count", [1, 4])
+def test_owner_eof_drains_complete_pipe_records_with_backpressure(monkeypatch, blocked, count):
+    if count > 1:
+        monkeypatch.setattr(
+            "foxprofile_ext.automation.transport.MessageQueue",
+            lambda: MessageQueue(byte_limit=64, item_limit=1),
+        )
+
+    async def check():
+        client = Peer()
+        local, owner = socket.socketpair()
+        local.setblocking(False)
+        owner.setblocking(False)
+        pipe = PipePeer(local)
+        paused, release = asyncio.Event(), asyncio.Event()
+        calls = 0
+        send = client.send_message
+
+        async def validate():
+            nonlocal calls
+            calls += 1
+            if blocked == "validation" and calls == 2:
+                paused.set()
+                await release.wait()
+            await asyncio.sleep(0)
+
+        async def send_message(message):
+            if blocked == "send":
+                paused.set()
+                await release.wait()
+            await send(message)
+
+        client.send_message = send_message
+        messages = [f'{{ "id": {index}, "text": "🌴" }}' for index in range(count)]
+        task = asyncio.create_task(bridge_text(client, pipe, validate))
+        try:
+            await asyncio.get_running_loop().sock_sendall(
+                owner, b"\0".join(text.encode() for text in messages) + b"\0"
+            )
+            owner.shutdown(socket.SHUT_WR)
+            await asyncio.wait_for(paused.wait(), 1)
+            await asyncio.sleep(0)
+            assert not task.done(), "Owner EOF canceled an accepted message"
+            release.set()
+            await asyncio.wait_for(task, 1)
+            assert client.sent == messages
+        finally:
+            release.set()
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            owner.close()
+            await pipe.close()
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize("owner_eof", [False, True])
+def test_client_eof_aborts_pending_sends_instead_of_flushing_commands(owner_eof):
+    async def check():
+        client, owner = Peer(), Peer()
+        paused = asyncio.Event()
+        calls = 0
+
+        async def validate():
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                paused.set()
+                await asyncio.Event().wait()
+
+        source = owner if owner_eof else client
+        await source.incoming.put('{"id":1}')
+        if owner_eof:
+            await owner.incoming.put(None)
+        task = asyncio.create_task(bridge_text(client, owner, validate))
+        await asyncio.wait_for(paused.wait(), 1)
+        await client.incoming.put(None)
+        await asyncio.wait_for(task, 1)
+        assert owner.sent == []
+        assert client.sent == []
+
+    asyncio.run(check())
+
+
+def test_owner_eof_drain_revalidates_before_delivery():
+    async def check():
+        client, owner = Peer(), Peer()
+        paused, release = asyncio.Event(), asyncio.Event()
+        active = True
+        calls = 0
+
+        async def validate():
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                paused.set()
+                await release.wait()
+            if not active:
+                raise DomainError(ErrorCode.STALE_RUN)
+
+        await owner.incoming.put('{"id":1}')
+        await owner.incoming.put(None)
+        task = asyncio.create_task(bridge_text(client, owner, validate))
+        await asyncio.wait_for(paused.wait(), 1)
+        active = False
+        release.set()
+        with pytest.raises(DomainError):
+            await asyncio.wait_for(task, 1)
+        assert client.sent == []
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize("source", ["starlette", "aiohttp", "pipe"])
+def test_bridge_parses_and_encodes_one_large_message_once_per_hop(monkeypatch, source):
+    import aiohttp
+
+    from foxprofile_ext.automation import transport
+
+    async def check():
+        text = '{ "payload": "' + "x" * (1024 * 1024) + '" }'
+        wire = text.encode() + b"\0"
+        received = asyncio.Queue()
+        written = asyncio.Event()
+        output = []
+        encoded, parsed = [], []
+        encode, parse = transport.encode_message, transport.json.loads
+
+        def encode_once(value, **kwargs):
+            encoded.append(value)
+            return encode(value, **kwargs)
+
+        def parse_once(value, **kwargs):
+            parsed.append(value)
+            return parse(value, **kwargs)
+
+        async def read(_socket, _size):
+            return await received.get()
+
+        async def write(_socket, data):
+            output.append(data)
+            written.set()
+
+        async def send_text(value):
+            output.append(value)
+            written.set()
+
+        async def validate():
+            await asyncio.sleep(0)
+
+        loop = asyncio.get_running_loop()
+        monkeypatch.setattr(loop, "sock_recv", read)
+        monkeypatch.setattr(loop, "sock_sendall", write)
+        monkeypatch.setattr(transport, "encode_message", encode_once)
+        monkeypatch.setattr(transport.json, "loads", parse_once)
+        websocket = SimpleNamespace(receive=received.get, send_text=send_text, send_str=send_text)
+        if source == "pipe":
+            left, right = WebSocketPeer(websocket), PipePeer(object())
+            await received.put(wire)
+            await received.put(b"")
+        elif source == "aiohttp":
+            left, right = AiohttpPeer(websocket), PipePeer(object())
+            await received.put(SimpleNamespace(type=aiohttp.WSMsgType.TEXT, data=text))
+        else:
+            left, right = WebSocketPeer(websocket), PipePeer(object())
+            await received.put({"type": "websocket.receive", "text": text})
+        # Only the chosen input adapter reads the supplied message.
+        if source == "pipe":
+            websocket.receive = asyncio.Queue().get
+        else:
+
+            async def idle_read(_socket, _size):
+                await asyncio.Event().wait()
+
+            monkeypatch.setattr(loop, "sock_recv", idle_read)
+        task = asyncio.create_task(bridge_text(left, right, validate))
+        try:
+            await asyncio.wait_for(written.wait(), 1)
+            if source == "starlette":
+                await received.put({"type": "websocket.disconnect", "code": 1000})
+            elif source == "aiohttp":
+                await received.put(SimpleNamespace(type=aiohttp.WSMsgType.CLOSED, data=1000))
+            await asyncio.wait_for(task, 1)
+            assert encoded == [text]
+            assert parsed == [text]
+            assert output == [text if source == "pipe" else wire]
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize("value", [b"{}", "[]", '{"x":NaN}', "{}\0{}", '{"x":"\ud800"}'])
+def test_direct_raw_peer_output_and_queue_still_validate(monkeypatch, value):
+    async def check():
+        writes = []
+
+        async def send(*args):
+            writes.append(args)
+
+        websocket = SimpleNamespace(send_text=send, send_str=send)
+        monkeypatch.setattr(asyncio.get_running_loop(), "sock_sendall", send)
+        for peer in (PipePeer(object()), WebSocketPeer(websocket), AiohttpPeer(websocket)):
+            with pytest.raises(TransportError):
+                await peer.send_text(value)
+        with pytest.raises(TransportError):
+            await MessageQueue().put(value)
+        assert writes == []
+
+    asyncio.run(check())
+
+
+def test_validated_message_is_immutable_and_retains_smaller_queue_byte_limit():
+    async def check():
+        message = ProtocolMessage('{ "text": "🌴" }')
+        assert message.data == message.text.encode()
+        assert "🌴" not in repr(message)
+        with pytest.raises(FrozenInstanceError):
+            message.text = "invalid"
+        queue = MessageQueue(byte_limit=len(message.data) - 1)
+        with pytest.raises(TransportError) as failure:
+            await queue.put(message)
+        assert failure.value.close_code == 1009
+        assert queue._bytes == 0
+
+    asyncio.run(check())
+
+
 @pytest.mark.parametrize(
     "endpoint",
     [
@@ -181,6 +418,8 @@ def test_private_endpoint_rejects_symlink_directory_and_regular_file(tmp_path):
 
 def private_listener(root):
     """Local socket fixture only; this does not launch or validate any browser runtime."""
+    if sys.platform != "linux":
+        pytest.skip("Private procfs socket fixtures require Linux")
     directory = root / "pw"
     directory.mkdir(mode=0o700, parents=True)
     root.chmod(0o700)
@@ -373,6 +612,53 @@ def test_gateway_binary_rejection_revokes_exact_owner_without_partial_write(monk
         assert websocket.close_codes == [1003]
         assert peer.sent == []
         assert service.stops == [("session-one", service.ref)]
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize("failure", [None, "blocked", "write", "truncated"])
+def test_gateway_owner_eof_preserves_output_or_reports_drain_failure(monkeypatch, failure):
+    async def check():
+        service = SessionService()
+        principal = PrincipalDTO("fixture-service", PrincipalKind.SERVICE)
+        websocket = Socket()
+        local, owner = socket.socketpair()
+        local.setblocking(False)
+        owner.setblocking(False)
+        pipe = PipePeer(local)
+
+        async def connect(*_args):
+            return pipe
+
+        async def send(_text):
+            if failure == "write":
+                raise OSError("private output failure")
+            await asyncio.Event().wait()
+
+        if failure in {"blocked", "write"}:
+            websocket.send_text = send
+        monkeypatch.setattr("foxprofile_ext.automation.gateway.connect_private_pipe", connect)
+        monkeypatch.setattr("foxprofile_ext.automation.transport.DRAIN_TIMEOUT_SECONDS", 0.02)
+        try:
+            data = b'{"id":123,"result":{"value":"complete"}}\0'
+            if failure == "truncated":
+                data += b"{"
+            await asyncio.get_running_loop().sock_sendall(owner, data)
+            owner.shutdown(socket.SHUT_WR)
+            await asyncio.wait_for(
+                AutomationGateway(service, authenticate=lambda _: principal).serve(
+                    websocket, principal, "session-one"
+                ),
+                1,
+            )
+            expected = {None: 1000, "truncated": 1003, "blocked": 1011, "write": 1011}[failure]
+            assert websocket.close_codes == [expected]
+            if failure is None:
+                assert websocket.sent == ['{"id":123,"result":{"value":"complete"}}']
+            assert service.stops == [("session-one", service.ref)]
+        finally:
+            owner.close()
+            await pipe.close()
 
     asyncio.run(check())
 

@@ -11,6 +11,7 @@ const STRINGS = {
     files_stale_run: "This profile run changed. Close Files and open it again to continue.",
     files_single_file: "Upload one file at a time.", files_no_run: "Start this profile to open Files.",
     files_error: "Could not complete the Files action. Refresh and try again.",
+    files_open_error: "Could not load Files.", files_reopen: "Close Files and open it again to retry.",
     files_err_profile_not_running: "Start this profile to view its files.", files_err_profile_busy: "This profile is busy. Try again later.",
     files_err_file_exists: "A file with this name already exists.", files_err_file_partial: "This browser download is still in progress.",
     files_err_stale_entry: "This file changed. Refresh the list before trying again.", files_err_file_changed: "This file changed before it could be downloaded.",
@@ -36,6 +37,7 @@ const STRINGS = {
     files_stale_run: "Run của profile đã thay đổi. Đóng Files rồi mở lại để tiếp tục.",
     files_single_file: "Mỗi lần chỉ tải lên một file.", files_no_run: "Hãy mở profile này để dùng Files.",
     files_error: "Không thể hoàn tất thao tác Files. Làm mới rồi thử lại.",
+    files_open_error: "Không thể tải Files.", files_reopen: "Đóng Files rồi mở lại để thử lại.",
     files_err_profile_not_running: "Hãy mở profile để xem file.", files_err_profile_busy: "Profile đang bận. Hãy thử lại sau.",
     files_err_file_exists: "Đã có file cùng tên.", files_err_file_partial: "Browser vẫn đang tải file này.",
     files_err_stale_entry: "File đã thay đổi. Làm mới danh sách rồi thử lại.", files_err_file_changed: "File đã thay đổi trước khi tải xuống.",
@@ -50,7 +52,7 @@ const STRINGS = {
     files_err_length_mismatch: "File tải lên chưa đầy đủ. Hãy thử lại.", files_err_binary_body_required: "Không thể đọc file tải lên. Hãy thử lại.",
   },
 };
-const ERROR_KEYS = {
+export const FILES_ERROR_KEYS = {
   profile_not_running: "files_err_profile_not_running", profile_busy: "files_err_profile_busy", stale_entry: "files_err_stale_entry",
   file_exists: "files_err_file_exists", file_partial: "files_err_file_partial", file_changed: "files_err_file_changed",
   file_unavailable: "files_err_file_unavailable", files_unavailable: "files_err_file_unavailable",
@@ -82,6 +84,8 @@ export function createFilesPanel(ctx) {
       view.ui.headerClose.title = t("close");
       view.ui.headerClose.setAttribute("aria-label", t("close"));
       view.ui.footerClose.textContent = t("close");
+      view.ui.dropCopy.textContent = t("files_drop");
+      view.downloadFrame.title = t("files_download_frame");
     }
     if (view) render();
   }
@@ -172,8 +176,8 @@ export function createFilesPanel(ctx) {
       stale(version, profileId);
       return;
     }
-    view.messageKey = ERROR_KEYS[error.code] || "files_error";
-    view.messageVars = {};
+    view.messageKey = view.scope ? "files_error" : "files_open_error";
+    view.messageVars = { code: typeof error.code === "string" ? error.code : null };
     view.error = true;
     render();
   }
@@ -187,8 +191,7 @@ export function createFilesPanel(ctx) {
       if (!text) return;
       const data = JSON.parse(text);
       const code = data?.detail?.code;
-      if (code === "stale_run") stale(version, profileId);
-      else if (typeof code === "string" && Object.hasOwn(ERROR_KEYS, code)) showError({ code }, version, profileId);
+      if (typeof code === "string") showError({ code }, version, profileId);
     } catch {}
   }
 
@@ -249,10 +252,11 @@ export function createFilesPanel(ctx) {
       if (selectedFile) void upload([selectedFile], version);
     } });
     const uploadButton = h("button", { class: "btn btn-act", type: "button", onclick: () => fileInput.click() });
+    const dropCopy = h("span", { class: "files-drop-copy" }, t("files_drop"));
     const drop = h("div", { class: "files-drop", ondragover: (event) => { event.preventDefault(); event.stopPropagation(); drop.classList.add("dragging"); },
       ondragleave: (event) => { event.preventDefault(); event.stopPropagation(); drop.classList.remove("dragging"); },
       ondrop: (event) => { event.preventDefault(); event.stopPropagation(); drop.classList.remove("dragging"); void upload([...event.dataTransfer.files], version); } },
-      h("span", { class: "files-drop-copy" }, t("files_drop")), uploadButton, fileInput);
+      dropCopy, uploadButton, fileInput);
     const status = h("div", { class: "msg files-status", role: "status", "aria-live": "polite" });
     const limits = h("div", { class: "files-limits" });
     const table = h("div", { class: "files-table" });
@@ -271,7 +275,7 @@ export function createFilesPanel(ctx) {
     view.downloadFrame = downloadFrame;
     document.body.append(downloadFrame);
     view.ui = { title: headerCopy.children[0], subtitle: headerCopy.children[1], headerClose, footerClose,
-      body, refreshButton, uploadButton, fileInput, drop, status, limits, table };
+      body, refreshButton, uploadButton, fileInput, drop, dropCopy, status, limits, table };
     render();
     return box;
   }
@@ -360,7 +364,10 @@ export function createFilesPanel(ctx) {
     uploadButton.textContent = t("files_upload");
     uploadButton.disabled = state.busy || state.stale || !state.scope;
     drop.classList.toggle("disabled", state.busy || state.stale || !state.scope);
-    const message = state.messageKey ? t(state.messageKey, state.messageVars) : "";
+    let message = "";
+    if (state.messageVars.code) message = ctx.errorMessage(state.messageVars.code, undefined, state.messageKey);
+    else if (state.messageKey) message = t(state.messageKey, state.messageVars);
+    if (state.messageKey === "files_open_error") message += ` ${t("files_reopen")}`;
     status.textContent = message;
     status.className = `msg files-status${state.error ? " err" : message ? " info" : ""}`;
     renderLimits(limits);

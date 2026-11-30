@@ -549,3 +549,8 @@ CC06: explicit Linux fixture boundaries and opt-in unrelated Container Files dou
 ## Profile file exchange — native preference review fixes (2026-11-30)
 
 CC24/28: protected Chromium uses one guarded Preferences merge for Downloads plus its existing WebRTC policy; non-native behavior remains covered. FD ownership spans construction and parsing with exactly one raw close. Code Simplifier combines native writes and cleanup in the existing helper. The compatibility register records its optional policy parameter. Native/Chromium unit selection: 45 passed, 1 warning; log SHA-256 `992999871a05fb6f5621a231de1d86cc601893650932d40b63444f040f5ad9dc`; original regressions: 2 failed, 6 controls passed. Ruff/format/whitespace and updated source contracts pass; actual native acceptance remains open.
+
+
+## Profile file exchange — Files UI review fixes (2026-11-30)
+
+CC23/25/27/39/42: unify request/iframe error translation, preserve validation/domain messages, stale-scope clearing, explicit initial-load reopen and open-dialog relabeling. Code Simplifier shares the Files registry and panel translator, retaining code in existing message variables for locale changes. Offline Files UI/API contracts: 32 passed, 3 warnings; log SHA-256 `f7b048c8d3246361630bfe1b0aba93dac8fd86b687f8088ec69f77ca5ff45d1e`; Node syntax and Ruff/format/whitespace pass. CC26 concurrent iframe navigation remains an explicitly documented native handoff, with no unverified delivery claim.

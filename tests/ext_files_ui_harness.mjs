@@ -204,7 +204,26 @@ const ctx = {
 
 const source = fs.readFileSync(process.argv[2], "utf8");
 const moduleUrl = `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
-const { createFilesPanel } = await import(moduleUrl);
+const { createFilesPanel, FILES_ERROR_KEYS } = await import(moduleUrl);
+// Execute the production translator/request helper with only transport and UI dependencies stubbed.
+const panelSource = fs.readFileSync(process.argv[2].replace(/panel-files\.js$/, "panel.js"), "utf8");
+const definitions = panelSource.slice(panelSource.indexOf("const STRINGS"), panelSource.indexOf("export function createPanel"));
+const shared = new Function("FILES_ERROR_KEYS", `${definitions}; return { STRINGS, ERROR_KEYS };`)(FILES_ERROR_KEYS);
+for (const language of ["en", "vi"]) Object.assign(strings[language], shared.STRINGS[language]);
+const translatorSource = panelSource.slice(panelSource.indexOf("  function errorMessage("), panelSource.indexOf("  async function request("));
+ctx.errorMessage = new Function("t", "ERROR_KEYS", `${translatorSource}; return errorMessage;`)(t, shared.ERROR_KEYS);
+const requestSource = panelSource.slice(panelSource.indexOf("  async function request("), panelSource.indexOf("  function isAdmin("));
+for (const [language, expected] of [["en", "Invalid request or setting."], ["vi", "Yêu cầu hoặc thiết lập không hợp lệ."]]) {
+  document.documentElement.lang = language;
+  const response = { ok: false, status: 422, statusText: "Unprocessable Entity",
+    json: async () => ({ detail: { code: "VALIDATION_ERROR", message: "Invalid request or setting." } }) };
+  const request = new Function("t", "ERROR_KEYS", "errorMessage", "fetch", "ctx",
+    `let epoch = 0, csrf = ""; ${requestSource}; return request;`)(t, shared.ERROR_KEYS, ctx.errorMessage,
+    async () => response, { ApiError: class extends Error { constructor(status, message) { super(message); this.status = status; } } });
+  await assert.rejects(request("POST", "/ext/users", { username: " " }), (error) =>
+    error.status === 422 && error.code === "VALIDATION_ERROR" && error.message === expected);
+}
+document.documentElement.lang = "en";
 const panel = createFilesPanel(ctx);
 const openButton = findAll(viewerBar, (node) => node.classList.contains("files-open"))[0];
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -285,6 +304,8 @@ panel.labels();
 assert.equal(findAll(modalRoot, (node) => node.classList.contains("files-status"))[0].textContent, "Run của profile đã thay đổi. Đóng Files rồi mở lại để tiếp tục.");
 assert.equal(findAll(modalRoot, (node) => node.classList.contains("files-foot"))[0].children.at(-1).textContent, "Đóng");
 assert.equal(findAll(modalRoot, (node) => node.classList.contains("icon-btn"))[0].attributes["aria-label"], "Đóng");
+assert.equal(findAll(modalRoot, (node) => node.classList.contains("files-drop-copy"))[0].textContent, "Thả một file vào đây để tải lên profile này");
+assert.equal(downloadFrame.title, "Phản hồi tải xuống");
 
 panel.close();
 downloadFrame.contentDocument.body.textContent = JSON.stringify({ detail: { code: "stale_run", message: "stale_run" } });
@@ -350,5 +371,63 @@ panel.close();
 assert.equal(pending.options.signal.aborted, true);
 resolvePending({ run_scope: "scope:late", items: [], limits: {} });
 await settle();
+pendingList = null;
+staleRefresh = false;
+
+for (const delivery of ["request", "iframe"]) {
+  for (const [code, en, vi] of [
+    ["WORKER_UNAVAILABLE", "Execution worker is unavailable.", "Worker thực thi không khả dụng."],
+    ["RUN_UNCERTAIN", "Browser stop is unverified. Contact an administrator.", "Chưa xác minh browser đã dừng. Liên hệ quản trị viên."],
+    ["file_unavailable", "This file is no longer available.", "File này không còn khả dụng."],
+    ["unknown_files_failure", "Could not complete the Files action. Refresh and try again.", "Không thể hoàn tất thao tác Files. Làm mới rồi thử lại."],
+    ["STALE_RUN", "This profile run changed. Close Files and open it again to continue.", "Run của profile đã thay đổi. Đóng Files rồi mở lại để tiếp tục."],
+  ]) {
+    document.documentElement.lang = "en";
+    openButton.click();
+    await settle();
+    if (delivery === "request") {
+      requestErrorCode = code;
+      const picker = findAll(modalRoot, (node) => node.tagName === "INPUT")[0];
+      picker.files = [file]; picker.dispatch("change");
+      await settle();
+      requestErrorCode = null;
+    } else {
+      const frame = findAll(document.body, (node) => node.tagName === "IFRAME")[0];
+      frame.contentWindow = { location: { href: findAll(modalRoot, (node) => node.tagName === "A")[0].href } };
+      frame.contentDocument = { body: { textContent: JSON.stringify({ detail: { code } }) } };
+      frame.dispatch("load");
+    }
+    const status = findAll(modalRoot, (node) => node.classList.contains("files-status"))[0];
+    assert.equal(status.textContent, en, `${delivery}: ${code}`);
+    document.documentElement.lang = "vi"; panel.labels();
+    assert.equal(status.textContent, vi, `${delivery}: ${code} after locale change`);
+    if (code === "STALE_RUN") {
+      assert.equal(findAll(modalRoot, (node) => node.tagName === "A").length, 0);
+      assert.equal(findAll(modalRoot, (node) => node.tagName === "BUTTON" && node.textContent === "Làm mới")[0].disabled, true);
+    }
+    panel.close();
+  }
+}
+
+document.documentElement.lang = "en";
+let rejectInitial;
+pendingList = { promise: new Promise((_resolve, reject) => { rejectInitial = reject; }) };
+openButton.click();
+rejectInitial(new TypeError("Synthetic network interruption"));
+await settle();
+assert.equal(findAll(modalRoot, (node) => node.classList.contains("files-status"))[0].textContent,
+  "Could not load Files. Close Files and open it again to retry.");
+const initialRequests = requests.length;
+const initialRefresh = findAll(modalRoot, (node) => node.tagName === "BUTTON" && node.textContent === "Refresh")[0];
+assert.equal(initialRefresh.disabled, true);
+initialRefresh.click();
+assert.equal(requests.length, initialRequests, "An unbound view cannot retarget through scoped Refresh");
+document.documentElement.lang = "vi"; panel.labels();
+assert.equal(findAll(modalRoot, (node) => node.classList.contains("files-status"))[0].textContent,
+  "Không thể tải Files. Đóng Files rồi mở lại để thử lại.");
+panel.close(); pendingList = null;
+openButton.click(); await settle();
+assert.equal(findAll(modalRoot, (node) => node.tagName === "A").length, 1, "Explicit reopen acquires a fresh scope");
+panel.close();
 
 console.log("Files panel behavior passed");

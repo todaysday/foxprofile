@@ -127,3 +127,6 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 - [x] Correct Files test fixture portability (CC06) without changing production initialization: native fixture guards plus explicit unrelated Container doubles. Affected Linux modules passed 226 tests; integrated absence model passed 30 with 3 expected skips.
 
 - [x] Correct native Preferences integration and descriptor lifetime (CC24/28): one native Downloads/WebRTC merge, bounded regular-file read before launch, and exactly one FD owner. Native/Chromium offline selection: 45 passed; deployed browser acceptance stays open.
+
+- [x] Correct Files UI error/recovery/localization behavior (CC23/25/27/39/42), using shared mappings and translator. Both iframe/request paths and EN/VI pass offline UI/API contracts: 32 tests.
+- [ ] Deployment agent: resolve plausible CC26 by clicking two distinct Downloads attachments before delayed first-response headers arrive, on supported browsers. Observe cancellation and delivered bytes; compare independent targets. If shared-target navigation cancels the first transfer, implement verified per-request targets or visible preparation serialization while preserving bounded ownership and error handling.

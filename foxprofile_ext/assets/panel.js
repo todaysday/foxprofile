@@ -1,5 +1,5 @@
 import { createManualViewer } from "./panel-manual.js";
-import { createFilesPanel } from "./panel-files.js";
+import { createFilesPanel, FILES_ERROR_KEYS } from "./panel-files.js";
 
 const STRINGS = {
   en: {
@@ -13,6 +13,7 @@ const STRINGS = {
     capacity_hint: "Minimum 1. Lowering the limit below occupancy keeps existing browsers open and blocks new starts.",
     capacity_full_limit: "Shared profile limit ({limit}) reached. Stop an accessible profile, then retry, or contact an administrator.",
     action_failed: "The operation failed. Refresh and try again.", profile_busy: "Profile is busy.", resource_unavailable: "Resource unavailable.",
+    validation_error: "Invalid request or setting.",
     capacity_full: "Shared profile limit reached. Stop an accessible profile, then retry, or contact an administrator.",
     stamp_recovering: "Recovering",
     stamp_transferring: "Transferring", stamp_syncing: "Saving", stamp_uncertain: "Stop unverified",
@@ -43,6 +44,7 @@ const STRINGS = {
     capacity_hint: "Tối thiểu 1. Giảm giới hạn dưới số đang chiếm giữ browser hiện tại và chặn lượt mở mới.",
     capacity_full_limit: "Đã đạt giới hạn profile chung ({limit}). Dừng profile được cấp rồi thử lại hoặc liên hệ quản trị viên.",
     action_failed: "Thao tác thất bại. Làm mới rồi thử lại.", profile_busy: "Profile đang bận.", resource_unavailable: "Không thể truy cập tài nguyên.",
+    validation_error: "Yêu cầu hoặc thiết lập không hợp lệ.",
     capacity_full: "Đã đạt giới hạn profile chung. Dừng profile được cấp rồi thử lại hoặc liên hệ quản trị viên.",
     stamp_recovering: "Đang khôi phục",
     stamp_transferring: "Đang chuyển", stamp_syncing: "Đang lưu", stamp_uncertain: "Chưa xác minh dừng",
@@ -64,6 +66,8 @@ const STRINGS = {
   },
 };
 const ERROR_KEYS = {
+  ...FILES_ERROR_KEYS,
+  stale_run: "files_stale_run", VALIDATION_ERROR: "validation_error",
   PROFILE_CAPACITY_EXCEEDED: "capacity_full", AUTH_REQUIRED: "session_expired",
   MANUAL_UNSUPPORTED_RUNTIME: "manual_unsupported", MANUAL_SESSION_BUSY: "manual_busy",
   RUNTIME_RECOVERING: "runtime_recovering", PROFILE_BUSY: "profile_busy",
@@ -71,14 +75,6 @@ const ERROR_KEYS = {
   RUN_UNCERTAIN: "worker_uncertain", SYNC_FAILED: "worker_sync_failed", STALE_RUN: "worker_stale_run",
   RUNTIME_INCOMPATIBLE: "worker_runtime_incompatible", TRANSFER_INVALID: "worker_transfer_invalid", TRANSFER_CONFLICT: "worker_transfer_conflict",
   FORBIDDEN_OR_NOT_FOUND: "resource_unavailable", STALE_BROWSER_RUN: "manual_disconnected", MANUAL_SESSION_CLOSED: "manual_disconnected",
-  profile_not_running: "files_err_profile_not_running", profile_busy: "files_err_profile_busy", stale_run: "files_stale_run",
-  file_exists: "files_err_file_exists", file_partial: "files_err_file_partial", stale_entry: "files_err_stale_entry", file_changed: "files_err_file_changed",
-  folder_too_large: "files_err_folder_too_large", upload_too_large: "files_err_upload_too_large", folder_quota: "files_err_folder_quota",
-  download_too_large: "files_err_download_too_large", staging_budget: "files_err_staging_budget", transfer_limit: "files_err_transfer_limit",
-  insufficient_storage: "files_err_insufficient_storage", transfer_timeout: "files_err_transfer_timeout", file_unavailable: "files_err_file_unavailable",
-  files_unavailable: "files_err_file_unavailable", invalid_name: "files_err_invalid_filename",
-  invalid_source: "files_err_invalid_source", run_scope_required: "files_err_run_scope_required", entry_version_required: "files_err_entry_version_required",
-  length_mismatch: "files_err_length_mismatch", binary_body_required: "files_err_binary_body_required",
 };
 
 export function createPanel(ctx, info) {
@@ -101,9 +97,9 @@ export function createPanel(ctx, info) {
   $("mcp-btn").classList.add("hidden");
   document.querySelector("a[href=\"/docs\"]").classList.add("hidden");
 
-  function errorMessage(code, limit) {
+  function errorMessage(code, limit, fallback = "action_failed") {
     if (code === "PROFILE_CAPACITY_EXCEEDED" && Number.isInteger(limit) && limit >= 1) return t("capacity_full_limit", { limit });
-    return t(ERROR_KEYS[code] || "action_failed");
+    return t(ERROR_KEYS[code] || fallback);
   }
   async function request(method, path, body, { raw = false, binary = false, expectedEpoch = epoch, headers: extraHeaders = {}, signal } = {}) {
     const version = expectedEpoch, headers = {};
@@ -296,7 +292,7 @@ export function createPanel(ctx, info) {
     return (method, path, body, options = {}) => request(method, path, body, { ...options, expectedEpoch: version });
   }
   manual = createManualViewer({ ...ctx, scopedRequest });
-  const files = createFilesPanel({ ...ctx, scopedRequest });
+  const files = createFilesPanel({ ...ctx, scopedRequest, errorMessage });
   labels();
   return { personal, request, enter, labels, manual, files, errorMessage, isAdmin,
     clear() { ++epoch; files.reset(); manual.reset(); user = null; csrf = ""; password.value = ""; actor.textContent = ""; admin.classList.add("hidden"); $("mcp-btn").classList.add("hidden"); document.querySelector('a[href="/docs"]').classList.add("hidden"); ctx.reset(); },

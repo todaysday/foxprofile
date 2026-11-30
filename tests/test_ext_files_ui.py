@@ -64,7 +64,7 @@ def test_files_and_error_messages_have_matching_english_and_vietnamese_keys():
 
     assert keys(files, "en", "vi") == keys(files, "vi")
     assert not re.findall(r"\bfiles_err_[a-z0-9_]+\s*:", panel)
-    error_map = files.split("const ERROR_KEYS = {", 1)[1].split("};", 1)[0]
+    error_map = files.split("const FILES_ERROR_KEYS = {", 1)[1].split("};", 1)[0]
     for code in ("files_unavailable", "invalid_name", "invalid_source"):
         assert re.search(rf"\b{code}:\s*\"files_err_[a-z0-9_]+\"", error_map), code
 

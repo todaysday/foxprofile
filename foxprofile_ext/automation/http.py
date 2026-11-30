@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.api.dependencies import domain_http_error
 
@@ -22,6 +23,13 @@ class AutomationRoute(APIRoute):
                 return await handler(request)
             except RequestValidationError:
                 raise _error(DomainError(ErrorCode.VALIDATION_ERROR)) from None
+            except StarletteHTTPException as error:
+                if (
+                    error.status_code == 400
+                    and error.detail == "There was an error parsing the body"
+                ):
+                    raise _error(DomainError(ErrorCode.VALIDATION_ERROR)) from None
+                raise
 
         return checked
 
@@ -53,6 +61,12 @@ def _principal(request: Request) -> PrincipalDTO:
         return service_principal(request)
     except DomainError as error:
         raise _error(error) from None
+    except HTTPException as error:
+        if error.status_code != 401:
+            raise
+        normalized = _error(DomainError(ErrorCode.AUTH_REQUIRED))
+        normalized.headers = error.headers
+        raise normalized from None
 
 
 def _describe(request, record):

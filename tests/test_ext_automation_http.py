@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from foxprofile_ext.automation.service import AutomationService
@@ -186,14 +187,34 @@ def test_post_is_idempotent_and_conflicting_profile_returns_409(setup):
     [
         ({}, ""),
         ({"X-API-Key": TOKEN}, ""),
+        ({"Authorization": "Bearer "}, ""),
+        ({"Authorization": "Basic wrong"}, ""),
         ({"Authorization": "Bearer wrong"}, ""),
         (HEADERS, "?token=secret"),
     ],
 )
-def test_service_bearer_required_without_cookie_key_or_query_fallback(setup, headers, query):
-    response = setup.client.post(BASE + query, headers=headers, json=CONTRACT["request"])
-    assert response.status_code in {401, 403}
-    assert not setup.service.dao.active()
+@pytest.mark.parametrize(
+    "method,path", [("POST", ""), ("GET", "/{sid}"), ("POST", "/{sid}/renew"), ("DELETE", "/{sid}")]
+)
+def test_service_bearer_required_without_cookie_key_or_query_fallback(
+    setup, headers, query, method, path
+):
+    record = setup.service.create(SERVICE, **CONTRACT["request"])
+    response = setup.client.request(
+        method,
+        BASE + path.format(sid=record.session_id) + query,
+        headers=headers,
+        json=CONTRACT["request"] if not path else None,
+    )
+    assert response.status_code == 401
+    assert response.json()["detail"] == {
+        "code": "AUTH_REQUIRED",
+        "message": "Authentication required.",
+    }
+    if headers.get("Authorization") == "Bearer wrong":
+        assert response.headers["WWW-Authenticate"] == "Bearer"
+    assert setup.service.dao.get(record.session_id) == record
+    assert not setup.coordinator.starts and not setup.coordinator.stops
 
 
 def test_personal_cookie_alone_never_authenticates_automation(setup):
@@ -235,6 +256,30 @@ def test_malformed_request_is_safe_400(setup, body):
         "message": "Invalid request or setting.",
     }
     assert not setup.coordinator.starts
+
+
+@pytest.mark.parametrize("content", [b"{", b"\xff"])
+def test_unparseable_json_is_safe_400(setup, content):
+    response = setup.client.post(
+        BASE, headers={**HEADERS, "Content-Type": "application/json"}, content=content
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"] == {
+        "code": "VALIDATION_ERROR",
+        "message": "Invalid request or setting.",
+    }
+    assert not setup.service.dao.active()
+    assert not setup.coordinator.starts
+
+
+def test_unrelated_http_error_is_preserved(setup, monkeypatch):
+    def reject(*_args):
+        raise HTTPException(status_code=400, detail="Unrelated request failure")
+
+    monkeypatch.setattr(setup.service, "create", reject)
+    response = create(setup)
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Unrelated request failure"
 
 
 def test_unknown_id_and_unsupported_engine_identity_do_not_start(setup):

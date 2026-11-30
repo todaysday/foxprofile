@@ -225,10 +225,7 @@ def get_profile(
         application = request.app.state.container.protected_application
         try:
             profile = application.profile_snapshot(principal, name)
-            is_running = any(
-                item.profile_id == profile.profile_id
-                for item in application.running_profiles(principal)
-            )
+            is_running = application.run_status(principal, profile.profile_id) is not None
         except DomainError as error:
             raise domain_http_error(error) from error
         payload = _protected_profile_response(profile, is_running)

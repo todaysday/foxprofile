@@ -109,3 +109,9 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 - [x] Implement the service API/lifecycle, shared gate, owner bind/private registry, local/Worker relay and current-generation fencing; complete the integrated offline regression (1570 passed, 67 prerequisite skips, 24 real-browser cases deselected). Exact source artifacts and final handoff are recorded in deploy/automation/application-artifacts.json and docs/AUTOMATION_ACCEPTANCE.md; native acceptance remains with DEPLOYMENT_AGENT.
 
 - [x] Lock automation source checkpoint `d275ec07c02d82185f5b5b98a4013cccdcd55117`; verify 248 source payload files in wheel/sdist and isolated installation, and hand off the 31-case native/local/Worker matrix with task 9 evidence still pending.
+
+## Automation xhigh review corrections (2026-11-30)
+
+- [x] AP08/AP17: normalize automation authentication/body parsing errors and reuse the target-specific read-only run-status query; focused API coverage passes.
+- [ ] Complete the remaining independently confirmed review fixes, integrated offline regression and fresh exact-source artifacts. Keep native tasks 9.1/9.2 with DEPLOYMENT_AGENT.
+- [ ] Deferred separate Files change: implement the selected shared runtime pin, narrow native-download helper, exact Worker file capabilities and automation-lease restrictions, then accept local/Worker UI and file behavior. Scope and dependencies: [shared contract sections 8 and 10](contracts/foxprofile-pinprofit-v1.md). Files implementation remains outside the automation change.

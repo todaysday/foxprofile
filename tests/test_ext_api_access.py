@@ -492,6 +492,71 @@ def real_api(monkeypatch, tmp_path):
     container.shutdown(timeout=0)
 
 
+@pytest.mark.parametrize("username", [None, "admin", "alice"])
+def test_profile_detail_reload_cost_does_not_grow_with_other_active_profiles(
+    real_api, monkeypatch, username
+):
+    from foxprofile_ext.runtime.coordinator import RuntimeCoordinator
+    from foxprofile_ext.storage.capacity import CapacityLedger
+    from foxprofile_ext.storage.dao import SettingsDAO
+
+    client, container, database, own, _ = real_api
+    application = container.protected_application
+    catalog = application._catalog
+    ledger = CapacityLedger(database)
+    coordinator = RuntimeCoordinator(
+        None,
+        ledger,
+        SimpleNamespace(host_id="master"),
+        None,
+        profile_by_id=catalog.get_profile,
+        authorize=lambda principal, _: application.current_principal(principal),
+        lock_path=catalog.lock_path,
+    )
+    monkeypatch.setattr(application, "_run_coordinator", coordinator)
+    headers = {"Authorization": f"Bearer {SERVICE_TOKEN}"}
+    if username is not None:
+        _login(client, username)
+        headers = {}
+    reloads = []
+    reload_profiles = catalog.manager.reload_profiles
+
+    def counted_reload():
+        reloads.append(True)
+        return reload_profiles()
+
+    monkeypatch.setattr(catalog.manager, "reload_profiles", counted_reload)
+
+    def detail():
+        reloads.clear()
+        response = client.get(f"/api/v1/profiles/{own.profile_id}", headers=headers)
+        assert response.status_code == 200
+        return response.json()["is_running"], len(reloads)
+
+    idle, baseline = detail()
+    assert idle is False
+    service = PrincipalDTO("trusted-service", PrincipalKind.SERVICE)
+    others = [application.create_profile(service, name=f"Other-{index}") for index in range(20)]
+    SettingsDAO(database).set_capacity(30)
+    ledger.reserve([profile.profile_id for profile in others], "master")
+    assert detail() == (False, baseline)
+    run = ledger.reserve([own.profile_id], "master").runs[0]
+    for state in (
+        "reserved",
+        "transferring",
+        "starting",
+        "running",
+        "stopping",
+        "syncing",
+        "uncertain",
+    ):
+        with database.transaction() as connection:
+            connection.execute(
+                "UPDATE browser_runs SET status=? WHERE run_id=?", (state, run.ref.run_id)
+            )
+        assert detail() == (True, baseline)
+
+
 def _profile_zip(name, extra=None):
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w") as archive:

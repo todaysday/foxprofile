@@ -145,6 +145,7 @@ class PlacementScheduler:
                 if (
                     local is not None
                     and profile.engine in local.ready_engines
+                    and (not automation or local.automation_ready)
                     and local_can_stage
                     and local_remaining >= self.browser_memory_bytes
                 ):
@@ -153,9 +154,11 @@ class PlacementScheduler:
                     continue
                 if not allow_remote:
                     raise DomainError(ErrorCode.NO_WORKER_MEMORY)
-                worker = self._choose_worker(profile.engine, workers, worker_headroom)
+                worker = self._choose_worker(
+                    profile.engine, workers, worker_headroom, automation=automation
+                )
                 if worker is None:
-                    self._raise_no_placement(profile.engine, workers, worker_headroom)
+                    self._raise_no_placement(profile.engine, workers, automation=automation)
                 host_id = f"worker:{worker.worker_id}:{worker.boot_id}"
                 placements.append((profile, host_id, worker))
                 worker_headroom[worker.worker_id] -= self.browser_memory_bytes
@@ -203,6 +206,8 @@ class PlacementScheduler:
         engine: str,
         workers: tuple[WorkerRecord, ...],
         headroom: dict[str, int],
+        *,
+        automation: bool,
     ) -> WorkerRecord | None:
         eligible = [
             worker
@@ -211,6 +216,7 @@ class PlacementScheduler:
             and worker.metrics is not None
             and worker.boot_id is not None
             and engine in worker.metrics.ready_engines
+            and (not automation or worker.metrics.automation_ready)
             and self._has_staging_space(worker.metrics)
             and headroom[worker.worker_id] >= self.browser_memory_bytes
         ]
@@ -222,7 +228,8 @@ class PlacementScheduler:
         self,
         engine: str,
         workers: tuple[WorkerRecord, ...],
-        headroom: dict[str, int],
+        *,
+        automation: bool,
     ) -> None:
         fresh = [
             worker for worker in workers if worker.state == "ready" and worker.metrics is not None
@@ -233,6 +240,10 @@ class PlacementScheduler:
             raise DomainError(ErrorCode.WORKER_UNAVAILABLE)
         if not any(engine in worker.metrics.ready_engines for worker in fresh if worker.metrics):
             raise DomainError(ErrorCode.RUNTIME_INCOMPATIBLE)
+        if automation and not any(
+            worker.metrics.automation_ready for worker in fresh if worker.metrics
+        ):
+            raise DomainError(ErrorCode.AUTOMATION_RUNTIME_UNAVAILABLE)
         raise DomainError(ErrorCode.NO_WORKER_MEMORY)
 
     def _worker_headroom(self, worker: WorkerRecord, reserved: dict[str, int]) -> int:

@@ -113,5 +113,6 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 ## Automation xhigh review corrections (2026-11-30)
 
 - [x] AP08/AP17: normalize automation authentication/body parsing errors and reuse the target-specific read-only run-status query; focused API coverage passes.
+- [x] AP24: advertise accepted automation readiness in current-generation telemetry, select only eligible local/Worker hosts and recheck the executing Worker before staging and launch; retain uncertain placement without failover.
 - [ ] Complete the remaining independently confirmed review fixes, integrated offline regression and fresh exact-source artifacts. Keep native tasks 9.1/9.2 with DEPLOYMENT_AGENT.
 - [ ] Deferred separate Files change: implement the selected shared runtime pin, narrow native-download helper, exact Worker file capabilities and automation-lease restrictions, then accept local/Worker UI and file behavior. Scope and dependencies: [shared contract sections 8 and 10](contracts/foxprofile-pinprofit-v1.md). Files implementation remains outside the automation change.

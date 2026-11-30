@@ -185,7 +185,11 @@ def test_http_launch_page_controller_helper_and_config_gate_while_status_and_sto
         assert metadata.status_code == 200 and metadata.json()["name"] == profile.name
         assert client.post(f"/api/v1/browser/{profile.profile_id}/stop").status_code == 200
     assert access["coordinator"].calls == []
-    assert [effect[0] for effect in access["coordinator"].effect_calls] == ["status", "stop"]
+    assert [effect[0] for effect in access["coordinator"].effect_calls] == [
+        "status",
+        "status",
+        "stop",
+    ]
 
 
 def test_mcp_launch_and_input_receive_same_api_busy_without_effect(access, monkeypatch):

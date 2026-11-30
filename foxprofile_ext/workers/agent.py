@@ -823,7 +823,7 @@ class WorkerAgent:
             budget = payload.get("memory_budget_bytes")
             if type(budget) is not int or not 0 < budget <= (1 << 60):
                 raise DomainError(ErrorCode.VALIDATION_ERROR)
-            self._check_local_capacity(profile.engine, budget)
+            self._check_local_capacity(profile.engine, budget, automation=automation_mode)
             snapshot = _strict_object(payload.get("snapshot"), "snapshot")
             expected_size = snapshot.get("size_bytes")
             base_revision = snapshot.get("base_revision")
@@ -882,7 +882,9 @@ class WorkerAgent:
                 ref,
                 on_ready=lambda: self._browser_ready(ref),
                 on_exit=lambda clean: self._browser_exited(ref, generation, clean),
-                check_capacity=lambda: self._check_local_capacity(profile.engine, budget),
+                check_capacity=lambda: self._check_local_capacity(
+                    profile.engine, budget, automation=automation_mode
+                ),
                 timeout=self.startup_timeout,
             )
             return {"state": state}
@@ -903,13 +905,17 @@ class WorkerAgent:
             # unknown. Master keeps the run blocked for recovery or host fencing.
             return
 
-    def _check_local_capacity(self, engine: str, memory_budget: int) -> None:
+    def _check_local_capacity(
+        self, engine: str, memory_budget: int, *, automation: bool = False
+    ) -> None:
         if engine not in self.manifest.ready_engines:
             raise DomainError(ErrorCode.RUNTIME_INCOMPATIBLE)
         try:
             metrics = self._metrics()
         except (OSError, ValueError):
             raise DomainError(ErrorCode.NO_WORKER_MEMORY) from None
+        if automation and not metrics.automation_ready:
+            raise DomainError(ErrorCode.AUTOMATION_RUNTIME_UNAVAILABLE)
         if metrics.usable_memory_bytes < memory_budget:
             raise DomainError(ErrorCode.NO_WORKER_MEMORY)
         if metrics.staging_free_bytes - self.staging_reserve_bytes <= 0:
@@ -920,6 +926,7 @@ class WorkerAgent:
             self.state_dir,
             self.manifest.ready_engines,
             memory_reserve_bytes=self.memory_reserve_bytes,
+            automation_executable=self.manifest.runtime["binaries"].get("camoufox", {}).get("path"),
         )
 
     async def _download_snapshot(

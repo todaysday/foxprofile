@@ -118,7 +118,7 @@ def test_session_and_remote_owner_tuple_commit_in_the_placement_transaction(tmp_
         worker.worker_id,
         worker.boot_id,
         worker.connection_generation,
-        NodeMetrics(4096, None, 4096, ("camoufox",)),
+        NodeMetrics(4096, None, 4096, ("camoufox",), automation_ready=True),
     )
     scheduler = PlacementScheduler(
         ledger,

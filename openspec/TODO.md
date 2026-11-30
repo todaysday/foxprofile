@@ -196,3 +196,7 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 - [x] Verify final integration metadata, compatibility, package/rebuild/isolated installation and Files UI: 44 passed, 3 warnings in 47.37s. Native acceptance remains open.
 
 - [x] Correct PR CI findings in bounded batches: exact namespace-equality proof and concurrent CLOSED Stop state, Windows portable export/catalog locking/restore, and isolated platform-specific fixtures. Native runtime regression: 136 passed plus the exact confined-container case; archive/catalog/maintenance regression: 194 passed. Preserve uncertain occupancy, archive identity checks and unsupported-host rejection. New exact-source artifacts and the PR's complete CI matrix supersede the initial integration checkpoint only when separately recorded.
+
+- [x] Lock corrected PR runtime source `b613f380d48f7966a763d1fdaad34d71e2d86661` and verify all 260 runtime files in its source, wheel, sdist and isolated installation. Preserve the initial integration checkpoint as historical; final PR checks and deployed acceptance retain separate evidence.
+
+- [x] Verify corrected-source compatibility metadata, package payload/rebuild/isolated installation and Files UI: 44 passed, 3 warnings in 47.88s. Exact final-head CI remains recorded on the integration PR.

@@ -790,3 +790,21 @@ boundaries and reused the existing unused-Files fixture. No extra production
 abstraction or unsupported-runtime fallback was added. Full Ruff check/format
 passes for 313 Python files; compatibility remains 96 routes, 111 hooks and 42
 launch callsites. The initial integration receipts are retained as historical.
+
+## Files/automation PR — corrected source evidence (2026-11-30)
+
+Locked corrected runtime source `b613f380d48f7966a763d1fdaad34d71e2d86661`, tree
+`f30942716f2b3287ca79e6812f97e1c3fc9f784b`. All 260 runtime payload files match the
+exact source archive, wheel, sdist and isolated installation. The original merge
+source and all parent artifacts retain their own historical identities. The
+structured record separates scoped correction checks, the initial full-suite run,
+final metadata verification and the PR's complete CI gate.
+
+Code Simplifier pre-commit review: this follow-up changes evidence, artifact
+identities and documentation only. No executable, test, schema or hook contract
+changes. Existing records and links are reused; no new abstraction is introduced.
+The PR must pass all eight jobs on its final head before merge. Native deployed
+Camoufox/Myuri, both architectures and two-host acceptance remain with the separate
+deployment agent.
+
+Final corrected-source metadata/package/UI verification: 44 passed, 3 warnings in 47.88s; log SHA-256 `a81f94c627b0bd20de6e0823b5c85051e940f3423c87fdffb8618dc956051445`. Only receipt fields and documentation were filled afterward.

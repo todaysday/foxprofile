@@ -107,6 +107,30 @@ focused checks do not relabel the initial full-suite or artifact receipts. The
 following evidence checkpoint records the corrected source and distributions;
 the PR must pass its complete CI matrix before merge. Live acceptance stays open.
 
+## Corrected source and distributions
+
+The current locked runtime source is **`b613f380d48f7966a763d1fdaad34d71e2d86661`**,
+tree `f30942716f2b3287ca79e6812f97e1c3fc9f784b`. All **260 runtime files** match the
+exact source archive, wheel, sdist and isolated installation. Source date epoch:
+`1796013976`. The following evidence commit changes metadata only.
+
+| Distribution | SHA-256 |
+|---|---|
+| `foxprofile-2.4.1-py3-none-any.whl` | `e37859676667cbf61be13e8dba4f1faa60fa25fdaa0a4e83a6ab53bbb264e781` |
+| `foxprofile-2.4.1.tar.gz` | `73a2da6c1ca62268eb5252e1a9dd85cbf46fef6aa5b799645c4112958bc49317` |
+
+Use the current [artifact manifest](../../../../deploy/extension/files-automation-artifacts.json)
+and [verification record](files-integration-verification.json). The initial full
+suite and package receipts above are historical; their exact identities are
+retained in the structured record and compatibility history. The corrected source
+has [its own CI run](https://github.com/todaysday/foxprofile/actions/runs/46355359833);
+[PR checks](https://github.com/todaysday/foxprofile/pull/1/checks) identify the final
+head and complete platform matrix. These results remain separate from deployed
+Camoufox/Myuri and two-host acceptance.
+
+Final corrected-source metadata/package/UI verification: **44 passed, 3 warnings in 47.88s**.
+Only receipt fields and documentation were filled afterward.
+
 ## Remaining deployment acceptance
 
 Files task 5.4/slice 9, automation tasks 9.1/9.2, the attachment-target CC26

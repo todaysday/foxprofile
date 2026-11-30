@@ -6,11 +6,11 @@
     "scope": "Stable source-audited hook baseline. merged_upstream identifies the incorporated upstream release."
   },
   "candidate": {
-    "commit": null,
-    "status": "uncommitted-draft",
+    "commit": "b613f380d48f7966a763d1fdaad34d71e2d86661",
+    "status": "locked",
     "base_commit": "cde85e700c78fa9521d1820fac578d2753923c1b",
     "incoming_commit": "01f96f94618e1e21a19edddde117a0fd82cc79b5",
-    "note": "PR CI corrections follow the initial combined source. Exact corrected source/artifact identities are recorded by the next evidence checkpoint; original source receipts remain historical."
+    "note": "Exact combined Files/automation/Myuri runtime source after PR CI corrections. Source ancestry and prior receipts are preserved. Later evidence metadata is a distinct artifact input; deployed acceptance remains open."
   },
   "schema": {
     "version": 9,
@@ -19,59 +19,62 @@
     "sql_sha256": "1c5e55a1aa50a3f8f2b9188700188993c061ca5e49c52ccc9c8ec953febf2d67"
   },
   "offline_evidence": {
-    "status": "Initial checkpoint evidence only; PR CI corrections require their own source/artifact receipt.",
+    "status": "PASS for scoped PR CI corrections and exact source artifacts; full PR CI and deployed acceptance have separate evidence",
     "record": "openspec/changes/add-pinprofit-automation-sessions/references/files-integration-verification.json",
     "checks": [
       {
-        "command": "python -m pytest -q -rs -m 'not browser' --maxfail=10",
-        "result": "2168 passed, 67 skipped, 24 deselected, 11 warnings in 361.66s (0:06:01)",
-        "log_sha256": "db26d84466c8f792870bc52544f5578c2de74371ac1dfb6e690f5fa472d07c4a"
+        "check": "Native runtime, lifecycle, Files Stop budget, watchdog and namespace proof regressions",
+        "command": "FOXPROFILE_RUN_NATIVE_X_TESTS=1 python -m pytest -q tests/test_ext_runtime.py tests/test_ext_supervisor.py tests/test_ext_runtime_lifecycle_review.py tests/test_ext_files_stop_budget.py tests/test_ext_worker_watchdog.py tests/test_ext_runtime_namespace_proof.py",
+        "result": "136 passed, 1 warning in 8.00s",
+        "log_sha256": "8726f506bcb24ea837ed84d16cda7554d7066603ec80f171306ac303d75485b8"
       },
       {
-        "command": "ruff check src tests chrome_engine foxprofile_ext; ruff format --check src tests chrome_engine foxprofile_ext",
-        "result": "PASS; 312 Python files formatted",
-        "log_sha256": "c54e094740e3732d7f7852c669daefd1dc2d812ac732863dcf7843ba4a40de0e"
+        "check": "Exact confined default-container CI case",
+        "result": "1 passed, 1 warning in 2.21s",
+        "log_sha256": "989d5c171d9af59e12afd20c7486803e857f6db093f6391f01177b19e32ebd05",
+        "scope": "Native test executed inside a private outer mount namespace with task-owned read-only resolver copies; host files and production policy unchanged."
       },
       {
-        "command": "node --check for panel-files.js, panel.js and panel-manual.js",
-        "result": "PASS"
+        "check": "Archive, catalog, maintenance, API and profile-store regressions",
+        "result": "194 passed, 4 warnings in 50.09s",
+        "log_sha256": "fd0880bcb93e72837f39f8d3ca20bf0ee1ef5793eccbdce89dba743f6b8dd819",
+        "scope": "Linux execution including focused Windows behavior models; actual platform confirmation belongs to PR CI."
+      },
+      {
+        "check": "Corrected isolated Worker directory and real TLS roundtrip",
+        "command": "python -m pytest -q tests/test_ext_worker_roundtrip.py::test_worker_agent_distributed_start_sync_and_close_over_tls",
+        "result": "2 passed, 3 warnings in 7.06s",
+        "log_sha256": "3eab998585b76042c25922ca4ebc9f46a9d7bacd7d1b1390b076c30145dbec58"
+      },
+      {
+        "check": "Ruff check and format",
+        "result": "PASS; 313 Python files formatted"
       },
       {
         "command": "python tools/check_extension_compatibility.py",
-        "result": "PASS: 96 route/method entries, 111 hooks, 42 launch callsites",
-        "log_sha256": "e5a8c6b49342ab69126259d297766bd6a4cb44cb268e5a47092d086070898f2d"
-      },
-      {
-        "command": "python tools/check_extension_compatibility.py --rehearse",
-        "result": "PASS: all four deliberate drifts rejected; restored source passed",
-        "log_sha256": "8f9f15e8aec671d1f3310762e43eb0807cc1f3bada893f169ee2b2715e0e2ca8"
-      },
-      {
-        "command": "openspec validate add-profile-file-exchange --type change --strict --no-interactive --json",
-        "result": "PASS; no issues",
-        "log_sha256": "3fb3534568667807c2eade48c2dae7e893266fce7aeb1423078bc2c7bdbdcc33"
-      },
-      {
-        "command": "openspec validate add-pinprofit-automation-sessions --type change --strict --no-interactive --json",
-        "result": "PASS; no issues",
-        "log_sha256": "84b90551b35e57ceb530cbcd7399e4f1b43ddc88ad68c57a350532ed584189da"
+        "result": "PASS: 96 route/method entries, 111 hooks, 42 launch callsites"
       },
       {
         "check": "Exact archived source, wheel, sdist and isolated installation",
         "result": "PASS: exact source bytes match wheel, sdist and isolated installed runtime",
         "runtime_payload_files": 260,
         "manifest": "deploy/extension/files-automation-artifacts.json",
-        "log_sha256": "d6b5462286c59f2298ca1f24566d92201b835966b61814269c810d11a7599c8e"
+        "log_sha256": "db07d718c10c50ec70245fb28b2953504b8b9f818200d2e43ad82ae2e1919e61"
       },
       {
-        "check": "Relative documentation links",
-        "result": "PASS: 50 relative links resolve"
-      },
-      {
-        "check": "Code Simplifier and independent integration correctness review",
-        "result": "PASS; no required source corrections; no additional security-angle review"
+        "check": "Independent correctness and Code Simplifier reviews",
+        "result": "PASS for both production correction batches; no required corrections and no additional security angle",
+        "review_sha256": {
+          "runtime": "878b2dd85572ff262b95ebb1d27b3af8dc12c189b8af7c3374acddefb491bef0",
+          "windows": "f067077d446dc128d5e94983723ed851145666df4022b061ad602fc53c353e1f"
+        }
       }
     ],
+    "ci": {
+      "pull_request": "https://github.com/todaysday/foxprofile/pull/1",
+      "corrected_source_run": "https://github.com/todaysday/foxprofile/actions/runs/46355359833",
+      "gate": "Merge requires all eight jobs on the final PR head: lint, native/Chromium integration and Linux/macOS/Windows on Python 3.11/3.12. Read the PR checks for the exact final head; this local receipt does not substitute for them."
+    },
     "limits": [
       "Files task5.4/slice9 and automation tasks9.1/9.2 remain assigned to DEPLOYMENT_AGENT.",
       "Native browser/driver behavior, supported host architectures, real Worker transport and installed nginx acceptance are not established by these offline checks.",
@@ -6627,14 +6630,14 @@
     }
   },
   "release_inputs": {
-    "status": "Historical initial integration artifacts; not the corrected PR runtime source.",
-    "runtime_source_revision": "fdc0aba4c0315778521e7bde571e5d33abc8f3b2",
-    "runtime_source_tree": "73ac9a90ebc240343ce550696066fecea370af6e",
-    "source_date_epoch": 1796012042,
+    "status": "PASS for exact corrected PR runtime source archive",
+    "runtime_source_revision": "b613f380d48f7966a763d1fdaad34d71e2d86661",
+    "runtime_source_tree": "f30942716f2b3287ca79e6812f97e1c3fc9f784b",
+    "source_date_epoch": 1796013976,
     "wheel_filename": "foxprofile-2.4.1-py3-none-any.whl",
-    "wheel_sha256": "dd136b712d0befa7d32b8c89cc7dc77840a29d4d4d06c34df5f73fbe06e4309d",
+    "wheel_sha256": "e37859676667cbf61be13e8dba4f1faa60fa25fdaa0a4e83a6ab53bbb264e781",
     "sdist_filename": "foxprofile-2.4.1.tar.gz",
-    "sdist_sha256": "180b781d92fbcab3281776d72ced88c49b1412c1c5eeb4b3592ea4ef77b6948b",
+    "sdist_sha256": "73a2da6c1ca62268eb5252e1a9dd85cbf46fef6aa5b799645c4112958bc49317",
     "runtime_payload_files": 260,
     "artifact_manifest": "deploy/extension/files-automation-artifacts.json",
     "dependency_report": "deploy/extension/dependencies-files-automation-py312-linux.txt",
@@ -6644,9 +6647,9 @@
     "post_lock_verification": {
       "status": "PASS",
       "command": "python -m pytest -q tests/test_ext_compatibility.py tests/test_ext_compatibility_gate.py tests/test_ext_packaging.py tests/test_ext_files_ui.py",
-      "result": "44 passed, 3 warnings in 47.37s",
-      "log_sha256": "4165a8ee37d72a8712690be5a90d62109b8b1cfcc50d3258481d840c2f10e291",
-      "scope": "Final compatibility metadata, wheel/sdist payload and isolated installation, plus Files UI. Only receipt fields and documentation were updated afterward; executable/test source is unchanged."
+      "scope": "Final corrected-source metadata, package payload/rebuild/isolated installation and offline Files UI. Metadata-only changes after the locked runtime source are separate artifact inputs.",
+      "result": "44 passed, 3 warnings in 47.88s",
+      "log_sha256": "a81f94c627b0bd20de6e0823b5c85051e940f3423c87fdffb8618dc956051445"
     }
   },
   "historical_evidence": [

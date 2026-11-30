@@ -14,6 +14,8 @@ import platform
 import re
 import stat
 import sys
+import threading
+from collections import OrderedDict
 from pathlib import Path
 
 from ..workers.manifest import architecture_name, canonical_digest
@@ -60,6 +62,9 @@ _PINS = {
     "myuri_source_commit": MYURI_SOURCE_COMMIT,
     "cursory_version": CURSORY_VERSION,
 }
+_HASH_CACHE_LIMIT = 8
+_HASH_CACHE: OrderedDict[tuple[int, ...], str] = OrderedDict()
+_HASH_LOCK = threading.Lock()
 
 
 class RuntimeUnavailable(RuntimeError):
@@ -144,7 +149,21 @@ def _read_json(path: Path, label: str) -> object:
         raise RuntimeUnavailable(f"Automation {label} is unavailable or invalid") from None
 
 
+def _artifact_identity(info: os.stat_result) -> tuple[int, ...]:
+    return (
+        info.st_dev,
+        info.st_ino,
+        info.st_uid,
+        info.st_mode,
+        info.st_nlink,
+        info.st_size,
+        info.st_mtime_ns,
+        info.st_ctime_ns,
+    )
+
+
 def _file_hash(path: Path) -> str:
+    """Reuse a digest only while the opened file and its path keep the measured identity."""
     try:
         descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(descriptor, "rb") as stream:
@@ -155,7 +174,26 @@ def _file_hash(path: Path) -> str:
                 or info.st_mode & 0o022
             ):
                 raise RuntimeUnavailable("Automation artifact is not a trusted regular file")
-            return hashlib.file_digest(stream, "sha256").hexdigest()
+            identity = _artifact_identity(info)
+            # Serialize only executable measurement. Every caller still opens
+            # and checks the actual file; all other pin metadata is reread by
+            # load_runtime_manifest on admission, telemetry and preparation.
+            with _HASH_LOCK:
+                if _artifact_identity(os.fstat(stream.fileno())) != identity:
+                    raise RuntimeUnavailable("Automation artifact changed during verification")
+                digest = _HASH_CACHE.get(identity)
+                if digest is None:
+                    digest = hashlib.file_digest(stream, "sha256").hexdigest()
+                if (
+                    _artifact_identity(os.fstat(stream.fileno())) != identity
+                    or _artifact_identity(os.stat(path, follow_symlinks=False)) != identity
+                ):
+                    raise RuntimeUnavailable("Automation artifact changed during verification")
+                _HASH_CACHE[identity] = digest
+                _HASH_CACHE.move_to_end(identity)
+                while len(_HASH_CACHE) > _HASH_CACHE_LIMIT:
+                    _HASH_CACHE.popitem(last=False)
+                return digest
     except OSError:
         raise RuntimeUnavailable("Automation artifact could not be verified") from None
 

@@ -1,5 +1,12 @@
 # OpenSpec TODO
 
+## Camoufox Beta text input (2026-11-30)
+
+- [x] Use `fill("")` only to clear selector fields, then type text through `press_sequentially` without overriding Myuri timing; preserve focused `keyboard.type`, REST/MCP parameters, submit ordering and Viewer behavior.
+- [x] Verify the pinned Camoufox adapter invokes the real Myuri planner and timed keyboard dispatch for ordinary launches: six integration cases cover both controller actions, three identity OSes and existing/new tabs with real Playwright API objects and a virtual clock. Keep `humanize=False` for client-driven automation sessions. Focused input/route tests: 46 passed; runtime/compatibility tests: 75 passed. Three native/browser prerequisite checks skipped; see `completion.review`.
+- [ ] DEPLOYMENT_AGENT: on an isolated ordinary Camoufox Beta profile, verify Viewer, REST selector/focused input and MCP against a local input/textarea/contenteditable fixture. Record individual input/key events, timing gaps, exact final Unicode text, replacement/append/empty clearing and Enter order. Repeat on local and Worker runs; no external account operations are needed.
+- [ ] Separate follow-up: define long-text cancellation/deadline and overlapping-control behavior. Existing control transports cap requests at 60 seconds; local controls can overlap and move focus during paced typing. Current scope preserves these contracts and documents sequential bounded input; timeout does not prove typing stopped.
+
 ## `add-multi-user-manual-browser-workflow`
 
 - [x] Clarify upstream provenance, fork additions, basic versus protected setup and current support limits in the English and Vietnamese READMEs; verify local navigation and documented shell examples.

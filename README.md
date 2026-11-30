@@ -146,6 +146,8 @@ python -m src.server --host 0.0.0.0      # exposed: FOXPROFILE_API_TOKEN is requ
 
 Open `http://<host>:8000/` for the **web panel**: the same profile table, filters and bulk actions as the desktop app; create, edit, launch and stop profiles, move cookies, and **view a profile's screen remotely**. Click on the screenshot and type to log in or solve a captcha even when the browser runs hidden on a server.
 
+On ordinary Camoufox Beta runs, text from the Viewer, REST `/page/type` and `/page/keyboard`, and MCP `browser_type` uses Myuri's character-by-character typing with its default timing. Normal launches enable `humanize=True`; noVNC is not required. Selector typing clears the field first unless `clear=false`, and `submit=true` presses Enter after typing finishes. The Viewer types into the focused field; keep focus there until the request completes. Control requests retain their existing 60-second transport limit: send long text in sequential smaller requests, using `clear=false` after the first selector-typing request.
+
 | Web panel | Remote screen view |
 | --- | --- |
 | ![Web panel](docs/images/en/panel.png) | ![Remote screen view](docs/images/en/panel-viewer.png) |

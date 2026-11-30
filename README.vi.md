@@ -146,6 +146,8 @@ python -m src.server --host 0.0.0.0      # mở ra mạng: BẮT BUỘC đặt t
 
 Mở `http://<địa-chỉ>:8000/` để vào **web panel**: cùng bảng profile, bộ lọc và thao tác hàng loạt như app desktop; tạo, sửa, mở/dừng profile, xuất/nhập cookie và **xem màn hình từ xa**. Bạn có thể bấm thẳng lên ảnh màn hình và gõ phím để tự đăng nhập hay giải captcha, kể cả khi trình duyệt đang chạy headless trên server.
 
+Với Camoufox Beta run thông thường, văn bản từ Viewer, REST `/page/type` và `/page/keyboard`, cùng MCP `browser_type` được Myuri gõ từng ký tự với timing mặc định. Launch thông thường bật `humanize=True`; không cần noVNC. Gõ theo selector xóa nội dung ô trước, trừ khi `clear=false`; `submit=true` nhấn Enter sau khi gõ xong. Viewer gõ vào ô đang focus; giữ focus ở đó đến khi request hoàn tất. Control request vẫn có giới hạn transport 60 giây hiện tại: gửi văn bản dài qua các request nhỏ tuần tự, dùng `clear=false` sau request gõ theo selector đầu tiên.
+
 | Web panel | Xem màn hình từ xa |
 | --- | --- |
 | ![Web panel](docs/images/panel.png) | ![Xem màn hình từ xa](docs/images/panel-viewer.png) |

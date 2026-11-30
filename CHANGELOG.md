@@ -10,6 +10,7 @@
 
 ### Fixed / Sửa
 
+- Selector text input clears the field separately and always uses sequential typing; ordinary Camoufox Beta Viewer, REST and MCP input retain Myuri's default key timing and existing interfaces. / Input văn bản theo selector xóa ô riêng rồi luôn gõ tuần tự; input từ Viewer, REST và MCP trên Camoufox Beta thông thường giữ timing phím mặc định của Myuri và interface hiện có.
 - Automation HTTP errors consistently expose the contract code for invalid Bearer credentials and malformed JSON; single-profile metadata reads no longer reload every active profile. / Lỗi HTTP automation trả mã theo contract cho Bearer không hợp lệ và JSON lỗi; đọc metadata một profile không còn tải lại mọi profile đang hoạt động.
 - Automation placement requires fresh accepted runtime readiness on the selected host and rechecks it before Worker staging and launch; ordinary browser placement keeps its existing rules. / Placement automation yêu cầu runtime được chấp nhận và readiness mới trên host đã chọn, kiểm tra lại trước staging và launch trên Worker; placement browser thông thường giữ quy tắc hiện có.
 - Reuse executable hashes only while the checked file identity remains unchanged; each automation admission and preparation still rereads acceptance and package provenance. / Chỉ tái sử dụng hash executable khi identity của file đã kiểm tra không đổi; mỗi lần admission và preparation automation vẫn đọc lại acceptance và nguồn gốc package.

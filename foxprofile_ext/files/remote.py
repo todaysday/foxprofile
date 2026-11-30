@@ -43,7 +43,6 @@ class FileCapability:
     token_hash: str = field(repr=False)
     claimed: bool = False
     revoked: bool = False
-    completed: bool = False
     worker_pinned: bool = True
     error: BaseException | None = field(default=None, repr=False)
     finished: threading.Event = field(default_factory=threading.Event, repr=False)
@@ -63,16 +62,19 @@ class RemoteFiles:
     def _payload(owner, actor_id, **values):
         return {"actor_id": actor_id, "run_scope": owner.run_scope, **values}
 
-    def _check(self, run, owner, authorize):
-        authorize()
+    def _check(self, run, owner, authorize, operation=None):
+        if operation is not None:
+            operation.check()
+        if operation is None or authorize != operation.check:
+            authorize()
         if FilesOwner.from_run(run) != owner:
             raise FilesError(409, "stale_run")
         self.coordinator.hub.connection_for(run)
 
-    def _command(self, run, owner, actor_id, action, authorize, **values):
+    def _command(self, run, owner, actor_id, action, authorize, *, cancel=None, **values):
         self._check(run, owner, authorize)
         result = self.coordinator.hub.command(
-            run, action, self._payload(owner, actor_id, **values), timeout=30
+            run, action, self._payload(owner, actor_id, **values), timeout=30, cancel=cancel
         )
         self._check(run, owner, authorize)
         if not isinstance(result, dict) or result.get("run_scope") != owner.run_scope:
@@ -84,24 +86,32 @@ class RemoteFiles:
             raise FilesError(413, "folder_too_large")
         return result
 
-    def list(self, run, owner, actor_id, authorize):
-        result = self._command(run, owner, actor_id, "files_list", authorize)
+    def list(self, run, owner, actor_id, authorize, *, cancel=None):
+        result = self._command(run, owner, actor_id, "files_list", authorize, cancel=cancel)
         if not isinstance(result.get("items"), list):
             raise FilesError(409, "file_unavailable")
         return result["items"]
 
-    def metadata(self, run, owner, actor_id, name, authorize):
-        return self._command(run, owner, actor_id, "files_metadata", authorize, name=name)["item"]
+    def metadata(self, run, owner, actor_id, name, authorize, *, cancel=None):
+        return self._command(
+            run, owner, actor_id, "files_metadata", authorize, cancel=cancel, name=name
+        )["item"]
 
-    def delete(self, run, owner, actor_id, name, version, authorize):
+    def delete(self, run, owner, actor_id, name, version, authorize, *, cancel=None):
         self._command(
-            run, owner, actor_id, "files_delete", authorize, name=name, entry_version=version
+            run,
+            owner,
+            actor_id,
+            "files_delete",
+            authorize,
+            cancel=cancel,
+            name=name,
+            entry_version=version,
         )
 
     def issue(self, run, owner, actor_id, action, name, operation, authorize, *, version=None):
         """Keep only the token hash; a claim fixes one exact HTTP operation."""
-        operation.check()
-        self._check(run, owner, authorize)
+        self._check(run, owner, authorize, operation)
         size = operation.expected_size
         cap = MAX_UPLOAD_BYTES if action == "upload" else MAX_DOWNLOAD_BYTES
         if action not in {"upload", "download"} or type(size) is not int or not 0 <= size <= cap:
@@ -135,8 +145,7 @@ class RemoteFiles:
     def check(self, capability):
         if capability.revoked:
             raise FilesError(409, "stale_run")
-        capability.operation.check()
-        self._check(capability.run, capability.owner, capability.authorize)
+        self._check(capability.run, capability.owner, capability.authorize, capability.operation)
 
     def claim(self, token, transfer_id, action, headers):
         """Validate binding before atomic one-use consumption and FD ownership."""
@@ -191,7 +200,6 @@ class RemoteFiles:
         with self._lock:
             if capability.finished.is_set():
                 return
-            capability.completed = error is None
             capability.error = error
             capability.finished.set()
         capability.operation.unpin()
@@ -281,10 +289,8 @@ class RemoteFiles:
             )
             while not capability.finished.wait(0.1):
                 self.check(capability)
-            if not capability.completed:
-                if capability.error is not None:
-                    raise capability.error
-                raise FilesError(409, "file_unavailable")
+            if capability.error is not None:
+                raise capability.error
             if action == "upload":
                 # Reauthorize after the entire outbound GET before allowing publication.
                 result = self._transfer_command(capability, "files_commit")

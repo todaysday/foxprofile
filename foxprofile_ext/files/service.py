@@ -103,7 +103,11 @@ class ProfileFiles:
         try:
             if target.root is None:
                 items = self.remote.list(
-                    target.run, target.owner, target.actor.subject_id, operation.check
+                    target.run,
+                    target.owner,
+                    target.actor.subject_id,
+                    operation.check,
+                    cancel=operation.cancel,
                 )
             else:
                 directory = self._directory(target, operation)
@@ -169,7 +173,7 @@ class ProfileFiles:
 
         if target.root is None:
             metadata = self.remote.metadata(
-                target.run, target.owner, target.actor.subject_id, name, authorize
+                target.run, target.owner, target.actor.subject_id, name, authorize, cancel=cancel
             )
             authorize()
             if metadata["entry_version"] != version:
@@ -233,6 +237,7 @@ class ProfileFiles:
                     name,
                     version,
                     operation.check,
+                    cancel=operation.cancel,
                 )
             else:
                 directory = self._directory(target, operation)

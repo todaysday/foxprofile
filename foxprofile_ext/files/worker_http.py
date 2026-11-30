@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import os
-import time
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -15,7 +14,8 @@ from src.api.dependencies import domain_http_error
 from ..errors import DomainError
 from ..workers.agent import _file_io
 from ..workers.http import _credential
-from .contracts import CHUNK_BYTES, IDLE_TIMEOUT_SECONDS, FilesError
+from .contracts import CHUNK_BYTES, FilesError
+from .http import guarded
 from .transfers import storage_error
 
 router = APIRouter(prefix="/workers/files", tags=["worker profile files"])
@@ -39,15 +39,6 @@ def _claim(request, transfer_id, action):
         raise FilesError(403, "invalid_file_capability")
     capability = remote.claim(token, transfer_id, action, request.headers)
     return remote, capability
-
-
-def _remaining(capability):
-    remaining = capability.operation.deadline - time.monotonic()
-    if remaining <= 0:
-        raise FilesError(504, "transfer_timeout")
-    if capability.operation.cancel.is_set():
-        raise FilesError(409, "stale_run")
-    return min(IDLE_TIMEOUT_SECONDS, remaining)
 
 
 class _WorkerFileResponse(StreamingResponse):
@@ -81,15 +72,16 @@ class _WorkerFileResponse(StreamingResponse):
 
     async def stream_response(self, send):
         async def bounded_send(message):
-            try:
-                timeout = _remaining(self.capability)
-                await asyncio.wait_for(send(message), timeout)
-            except asyncio.TimeoutError:
-                self.capability.operation.cancel.set()
-                raise FilesError(504, "transfer_timeout") from None
+            async def send_owned():
+                await send(message)
+                if message["type"] == "http.response.body" and not message.get("more_body", False):
+                    self.complete = True
+
+            # ASGI 2.3 can report disconnect immediately after the final send,
+            # before this waiter resumes. __call__ owns the completion decision.
+            await guarded(send_owned, self.capability.operation, cancel_on_task_cancel=False)
 
         await super().stream_response(bounded_send)
-        self.complete = True
 
     async def __call__(self, scope, receive, send):
         error = None
@@ -155,8 +147,7 @@ async def push_download(transfer_id: str, request: Request):
         while True:
             await _file_io(remote.check, capability)
             try:
-                timeout = _remaining(capability)
-                chunk = await asyncio.wait_for(body.__anext__(), timeout)
+                chunk = await guarded(body.__anext__, capability.operation)
             except StopAsyncIteration:
                 break
             if not chunk:

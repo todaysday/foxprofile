@@ -130,3 +130,5 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 
 - [x] Correct Files UI error/recovery/localization behavior (CC23/25/27/39/42), using shared mappings and translator. Both iframe/request paths and EN/VI pass offline UI/API contracts: 32 tests.
 - [ ] Deployment agent: resolve plausible CC26 by clicking two distinct Downloads attachments before delayed first-response headers arrive, on supported browsers. Observe cancellation and delivered bytes; compare independent targets. If shared-target navigation cancels the first transfer, implement verified per-request targets or visible preparation serialization while preserving bounded ownership and error handling.
+
+- [x] Complete adapter cancellation and transfer-state fixes (CC40/41/45/49): prompt joined private waits and metadata cancellation, one authoritative check per boundary, derived capability result. Focused Files adapter/protocol/HTTP/Worker selection: 101 passed.

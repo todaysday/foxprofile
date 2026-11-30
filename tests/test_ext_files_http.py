@@ -571,7 +571,7 @@ async def test_idle_request_timeout_cancels_wait_and_releases_reservation(env, m
         None,
         lambda: None,
     )
-    monkeypatch.setattr(ext_files, "IDLE_TIMEOUT_SECONDS", 0.02)
+    monkeypatch.setattr("foxprofile_ext.files.http.IDLE_TIMEOUT_SECONDS", 0.02)
 
     async def empty_progress():
         await asyncio.sleep(0.001)

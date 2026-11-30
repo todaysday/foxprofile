@@ -225,7 +225,8 @@ def test_https_claim_replay_and_download_digest_validation():
         assert result.status_code == 412 and result.json()["detail"] == "stale_entry"
         result = client.post(url, content=b"file", headers=headers)
         assert result.status_code in {403, 409}
-    assert capability.completed is False
+    assert capability.finished.is_set()
+    assert isinstance(capability.error, FilesError) and capability.error.code == "stale_entry"
     assert operation.refs == 2
     remote.prove_quiescent(owner)
     operation.close()

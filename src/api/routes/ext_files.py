@@ -19,6 +19,7 @@ from foxprofile_ext.files.contracts import (
     MAX_UPLOAD_BYTES,
     FilesError,
 )
+from foxprofile_ext.files.http import guarded
 from foxprofile_ext.files.transfers import storage_error
 from foxprofile_ext.policy import require_personal
 from foxprofile_ext.workers.agent import _file_io as _owned_file_io
@@ -53,35 +54,6 @@ async def _watch_disconnect(receive, cancel):
         if (await receive())["type"] == "http.disconnect":
             cancel.set()
             return
-
-
-async def guarded(make_awaitable, operation, *, idle_deadline=None):
-    """Cancel stalled body/send waits promptly on Stop without abandoning owned I/O."""
-    if idle_deadline is None:
-        idle_deadline = time.monotonic() + IDLE_TIMEOUT_SECONDS
-    await _file_io(operation.check, cancel=operation.cancel)
-    if min(idle_deadline, operation.deadline) <= time.monotonic():
-        operation.cancel.set()
-        raise FilesError(504, "transfer_timeout")
-    task = asyncio.ensure_future(make_awaitable())
-    try:
-        while True:
-            remaining = min(idle_deadline, operation.deadline) - time.monotonic()
-            if remaining <= 0:
-                operation.cancel.set()
-                raise FilesError(504, "transfer_timeout")
-            done, _ = await asyncio.wait({task}, timeout=min(0.25, remaining))
-            if done:
-                return task.result()
-            await _file_io(operation.check, cancel=operation.cancel)
-    except asyncio.CancelledError:
-        operation.cancel.set()
-        raise
-    finally:
-        if not task.done():
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
 
 
 @router.get("/{profile_id}/files")

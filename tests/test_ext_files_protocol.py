@@ -2,11 +2,9 @@
 
 import asyncio
 import hashlib
-import io
 import json
 import sys
 import threading
-import time
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -15,10 +13,8 @@ import anyio
 import pytest
 from aiohttp import web
 from aiohttp.base_protocol import BaseProtocol
-from fastapi import HTTPException
 
 from foxprofile_ext.dto import BrowserRunRefDTO
-from foxprofile_ext.files import worker_http
 from foxprofile_ext.files.contracts import FilesError, FilesOwner
 from foxprofile_ext.files.storage import Downloads
 from foxprofile_ext.workers import files as worker_files
@@ -99,7 +95,6 @@ def test_asyncio_timeout_handlers_support_a_distinct_timeout_class(monkeypatch):
     async def run():
         model = AsyncioModel()
         monkeypatch.setattr(worker_files, "asyncio", model)
-        monkeypatch.setattr(worker_http, "asyncio", model)
         owner = FilesOwner("profile", "run", "worker", "boot", 7)
         ref = BrowserRunRefDTO(owner.profile_id, owner.run_id)
         files = worker_files.WorkerFiles(SimpleNamespace(worker_id="worker", boot_id="boot"))
@@ -120,38 +115,6 @@ def test_asyncio_timeout_handlers_support_a_distinct_timeout_class(monkeypatch):
         finally:
             operation.done.set()
             files._operations.clear()
-
-        with io.BytesIO() as stage:
-            capability = SimpleNamespace(
-                size_bytes=1,
-                digest=hashlib.sha256(b"x").hexdigest(),
-                operation=SimpleNamespace(
-                    stage=stage, deadline=time.monotonic() + 5, cancel=threading.Event()
-                ),
-            )
-            finished = []
-            remote = SimpleNamespace(
-                check=lambda _: None, finish=lambda cap, **kw: finished.append(kw["error"])
-            )
-
-            async def stalled_body():
-                await asyncio.Event().wait()
-                yield b"x"
-
-            body = stalled_body()
-            request = SimpleNamespace(
-                headers={"content-type": "application/octet-stream", "content-length": "1"},
-                stream=lambda: body,
-            )
-            monkeypatch.setattr(worker_http, "_claim", lambda *_: (remote, capability))
-            try:
-                with pytest.raises(HTTPException) as caught:
-                    await worker_http.push_download("transfer", request)
-                assert caught.value.status_code == 504
-                assert capability.operation.cancel.is_set()
-                assert len(finished) == 1 and finished[0].code == "transfer_timeout"
-            finally:
-                await body.aclose()
 
     anyio.run(run)
 

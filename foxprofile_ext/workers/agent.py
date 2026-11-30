@@ -1477,20 +1477,24 @@ class WorkerAgent:
             "metrics": None,
             "active_runs": None,
             "memory_accounted_runs": [],
+            "running_runs": [],
             "stopped_runs": list(stopped),
         }
 
     def _heartbeat_sample(self) -> dict:
-        stopped = ()
+        stopped = []
         try:
             proofs = self.database.stopped_proofs(include_acknowledged=False)
             for proof in proofs:
-                self.files.cancel_run(BrowserRunRefDTO(proof["profile_id"], proof["run_id"]))
-            stopped = tuple(
-                {**proof, "files_quiescent": True}
-                for proof in proofs
-                if self.files.quiescent(BrowserRunRefDTO(proof["profile_id"], proof["run_id"]))
-            )
+                try:
+                    ref = BrowserRunRefDTO(proof.get("profile_id"), proof.get("run_id"))
+                except DomainError:
+                    # Malformed durable records stay retained without asserting
+                    # quiescence or interrupting unrelated control leases.
+                    continue
+                self.files.cancel_run(ref)
+                if self.files.quiescent(ref):
+                    stopped.append({**proof, "files_quiescent": True})
             running_before_sample = {
                 row["run_id"] for row in self.database.active_runs() if row["status"] == "running"
             }
@@ -1507,6 +1511,11 @@ class WorkerAgent:
             "active_runs": [
                 {"profile_id": row["profile_id"], "run_id": row["run_id"]} for row in active
             ],
+            "running_runs": [
+                {"profile_id": row["profile_id"], "run_id": row["run_id"]}
+                for row in active
+                if row["status"] == "running"
+            ],
             "memory_accounted_runs": [
                 {"profile_id": row["profile_id"], "run_id": row["run_id"]}
                 for row in active
@@ -1514,7 +1523,7 @@ class WorkerAgent:
                 and row["run_id"] in running_before_sample
                 and row["status"] == "running"
             ],
-            "stopped_runs": list(stopped),
+            "stopped_runs": stopped,
         }
 
     async def _event_loop(self, websocket, generation: int) -> None:

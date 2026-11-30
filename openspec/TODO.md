@@ -132,3 +132,5 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 - [ ] Deployment agent: resolve plausible CC26 by clicking two distinct Downloads attachments before delayed first-response headers arrive, on supported browsers. Observe cancellation and delivered bytes; compare independent targets. If shared-target navigation cancels the first transfer, implement verified per-request targets or visible preparation serialization while preserving bounded ownership and error handling.
 
 - [x] Complete adapter cancellation and transfer-state fixes (CC40/41/45/49): prompt joined private waits and metadata cancellation, one authoritative check per boundary, derived capability result. Focused Files adapter/protocol/HTTP/Worker selection: 101 passed.
+
+- [x] Complete Worker queue/heartbeat corrections (CC32/33/38): fair retained inventories, bounded retryable readiness and malformed-proof isolation. Focused channel/agent/telemetry/late-exit selection: 107 passed. Deploy matched Master/Worker revisions for running_runs retries.

@@ -130,3 +130,8 @@ Keep slice 9 unchecked until each result has evidence. Retain unresolved native/
 ### Review handoff — concurrent attachment navigation (CC26, PLAUSIBLE)
 
 The current view uses one iframe target for attachment links. Offline verification establishes shared targets and potentially long remote staging before headers, but does not establish browser cancellation behavior. On each supported browser, create two synthetic ready files, delay the first attachment response headers, and click both links before those headers arrive. Record connection cancellation and actual filenames/bytes received; compare independent frame targets as a control. If confirmed, retain ordinary attachments and per-request scope/version checks while introducing verified independent targets or visible preparation serialization. Do not mark this passed from the DOM harness. This belongs to task 5.4/slice 9 and remains open.
+
+
+### Worker heartbeat retry compatibility
+
+The reviewed Worker adds `running_runs` (current RUNNING profile/run pairs) to its bounded heartbeat inventory. The reviewed Master validates that inventory as a subset of `active_runs`, then retries readiness through the existing bounded reconciliation queue alongside retained stop proofs. Missing `running_runs` remains accepted, but an older sender cannot retry a one-shot readiness event omitted under queue pressure. Install the matching reviewed revision on both peers; include proof-queue saturation plus a concurrent start in the deployment test. A delayed readiness callback must not revive a stopping/closed run or a replacement owner.

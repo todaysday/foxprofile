@@ -57,6 +57,7 @@ class WorkerConnection:
     send_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
     dropped: bool = False
     drop_task: asyncio.Task | None = field(default=None, repr=False)
+    event_cursor: tuple | None = field(default=None, repr=False)
 
 
 class MasterWorkerHub:
@@ -238,7 +239,7 @@ class MasterWorkerHub:
         """Reconcile bounded exact-run events without occupying the WSS reader.
 
         A stop proof can wait for Files cancellation acknowledgments on this same
-        connection. Proof inventories retry work omitted while the queue is full.
+        connection. Heartbeat inventories retry work omitted while the queue is full.
         The dedicated pool keeps that wait out of the heartbeat/result executor.
         """
         envelope = {
@@ -246,13 +247,12 @@ class MasterWorkerHub:
             "boot_id": connection.boot_id,
             "connection_generation": connection.generation,
         }
+        inventory = message.get("type") == "heartbeat"
+        running = message.get("running_runs", []) if inventory else []
         if message.get("type") == "event" and message.get("event") == "running":
-            profile_id, run_id = message.get("profile_id"), message.get("run_id")
-            if any(
-                not isinstance(value, str) or not value.strip() or len(value) > 128
-                for value in (profile_id, run_id)
-            ):
-                raise DomainError(ErrorCode.VALIDATION_ERROR)
+            running = [message]
+        events = []
+        for profile_id, run_id in _run_inventory(running):
             key = (
                 "running",
                 connection.worker_id,
@@ -268,13 +268,12 @@ class MasterWorkerHub:
                 "profile_id": profile_id,
                 "run_id": run_id,
             }
-            if not self._dispatch_event(connection, key, event):
-                raise DomainError(ErrorCode.WORKER_UNAVAILABLE)
+            events.append((key, event))
         proofs = message.get("stopped_runs", [])
         if message.get("type") == "stopped":
             proofs = [message.get("proof")]
         if not isinstance(proofs, list) or len(proofs) > 10000:
-            return
+            proofs = []
         for proof in proofs:
             if not isinstance(proof, dict):
                 continue
@@ -293,7 +292,23 @@ class MasterWorkerHub:
             ):
                 continue
             key = ("stopped", owner[0], owner[1], generation, owner[2], owner[3])
-            self._dispatch_event(connection, key, {"type": "stopped", **envelope, "proof": proof})
+            events.append((key, {"type": "stopped", **envelope, "proof": proof}))
+        start = 0
+        if inventory:
+            start = next(
+                (index for index, (key, _) in enumerate(events) if key == connection.event_cursor),
+                0,
+            )
+        for offset in range(len(events)):
+            key, event = events[(start + offset) % len(events)]
+            if not self._dispatch_event(connection, key, event):
+                if inventory:
+                    # Resume at the first omitted entry, then wrap to retry any
+                    # unacknowledged prefix without retaining another event queue.
+                    connection.event_cursor = key
+                return
+        if inventory:
+            connection.event_cursor = None
 
     def _dispatch_event(self, connection, key, message):
         size = len(json.dumps(message).encode())
@@ -410,8 +425,11 @@ class MasterWorkerHub:
                     inventory = message["active_runs"]
                     active = _run_inventory(inventory) if inventory is not None else None
                     accounted = _run_inventory(message.get("memory_accounted_runs", []))
-                    if (metrics is not None and active is None) or not set(accounted).issubset(
-                        active or ()
+                    running = _run_inventory(message.get("running_runs", []))
+                    if (
+                        (metrics is not None and active is None)
+                        or not set(accounted).issubset(active or ())
+                        or not set(running).issubset(active or ())
                     ):
                         raise DomainError(ErrorCode.VALIDATION_ERROR)
                     await asyncio.to_thread(

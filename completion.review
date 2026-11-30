@@ -559,3 +559,8 @@ CC23/25/27/39/42: unify request/iframe error translation, preserve validation/do
 ## Profile file exchange — adapter cancellation and state review (2026-11-30)
 
 CC40/41/45/49: forward existing cancellation through metadata commands, share guarded HTTP waits, preserve actual final-send completion under ASGI 2.3, avoid duplicate operation authorization and redundant capability success state. Code Simplifier reuses the current waiter/operation rather than adding a parallel timer, queue or state machine. The private response retains its completion-based cancellation ownership; delegated I/O is still joined. Focused selection: 101 passed, 3 warnings; log SHA-256 `f91f6865afaac722456d1ad280d8dd47917090e2e03afab1eadb4a0a201bbaa7`. Seven red regressions preceded the fix; distinct-authorizer counters and existing bridge transfers pass. Ruff/format/whitespace and compatibility checks pass.
+
+
+## Profile file exchange — Worker queue and heartbeat review (2026-11-30)
+
+CC32/33/38: fair bounded full-inventory retries, readiness retry through additive heartbeat running_runs, and per-proof identity validation without losing heartbeat/leases or durable records. Code Simplifier reuses inventory validation and the existing event executor/queue, with one per-connection cursor. Matched Master/Worker revisions are required for the new retry behavior; absent inventory is accepted. Focused integration: 107 passed, 2 warnings; log SHA-256 `1504c5884f3657c5c22256d68f00d4930b71cd3d553c1e4f8ed1958fffabfb15`. Ruff/format/whitespace/compatibility pass; exact generation/status controls remain covered.

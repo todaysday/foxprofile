@@ -134,3 +134,14 @@ Remote capability checks invoke the operation authorizer once per boundary. A ge
 Validation: Files adapters/protocol/Worker/public HTTP/transport-review selection — **101 passed, 3 warnings**; log SHA-256 `f91f6865afaac722456d1ad280d8dd47917090e2e03afab1eadb4a0a201bbaa7`. Seven initial cancellation/deadline regressions failed before correction. Actual hub waits, SQLite reservations and staged HTTP pins now settle within the short test bound; the delegated wait is joined before final closure. Two counter cases prove one authoritative validation and preservation of distinct policy callbacks. Existing real bridge upload/download regressions cover final-send/disconnect ordering. An intermediate integration run exposed that ordering and an obsolete timeout monkeypatch; both were corrected before this result.
 
 Code Simplifier moves one guarded waiter into the shared Files HTTP module, reuses existing cancellation events and hub support, removes the duplicate private timeout implementation and redundant capability success state. Tests now target the shared timeout owner and observable finish/error state. Ruff lint/format, whitespace and compatibility checks pass.
+
+
+### Worker event fairness and heartbeat continuity
+
+Independent v07/v08 confirmed CC32/33/38. Full heartbeat inventories resume admission at the first omitted exact event and wrap, so retained suffixes receive service while unacknowledged prefixes remain retryable. Queue saturation no longer disconnects a healthy Worker on a running event. The updated Worker includes a bounded `running_runs` heartbeat inventory from current RUNNING rows; readiness and stopped proofs use the existing event queue, count/byte caps, execution-time owner checks and coordinator state transition. A missing field remains accepted for older peers; reliable saturation retry requires the updated Worker. Deploy matched Master/Worker revisions.
+
+Malformed retained proof identities are skipped before Files operations, while the durable malformed record is preserved. Valid proofs, unrelated heartbeat acknowledgments and running-run leases continue. No malformed record becomes quiescence proof.
+
+Validation: new channel regressions plus existing Worker channel/agent/telemetry/late-exit selections — **107 passed, 2 warnings**; log SHA-256 `1504c5884f3657c5c22256d68f00d4930b71cd3d553c1e4f8ed1958fffabfb15`. Sixteen new cases cover repeated full inventories, count/byte saturation, callback-owned command replies, delayed/replaced readiness and nine malformed identity shapes. Twelve initial cases failed before correction. Local ASGI/WebSocket and real SQLite fixtures establish these results; deployed network loss remains separate.
+
+Code Simplifier reuses inventory validation and the existing bounded queue, retaining only one cursor per connection and creating each proof reference once. Ruff lint/format, whitespace and compatibility checks pass with unchanged public inventories.

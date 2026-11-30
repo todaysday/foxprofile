@@ -133,6 +133,7 @@ let staleRefresh = false;
 let pendingList = null;
 let pendingUpload = null;
 let requestErrorCode = null;
+let listedItems = null;
 let pageDropCount = 0;
 document.body.addEventListener("drop", () => { pageDropCount++; });
 
@@ -188,7 +189,7 @@ const ctx = {
     if (method === "GET" && path.endsWith("/files") && !path.includes("?run_scope=") && pendingList) return pendingList.promise;
     if (method === "GET") return {
       run_scope: "scope:run/1",
-      items: [{ name: "<img src=x onerror=alert(1)>.txt", size_bytes: 3, modified_at: "2026-11-28T12:00:00Z", entry_version: "entry-1" }],
+      items: listedItems || [{ name: "<img src=x onerror=alert(1)>.txt", size_bytes: 3, modified_at: "2026-11-28T12:00:00Z", entry_version: "entry-1" }],
       limits: { max_upload_bytes: 100, max_profile_upload_bytes: 256, max_download_bytes: 512, max_master_staging_bytes: 1024, max_transfers: 4, max_uploads_per_profile: 1 },
     };
     if (method === "POST") return { name: "raw.bin", size_bytes: body.size || body.length || 4, modified_at: "2026-11-29T12:00:00Z", entry_version: "entry-2" };
@@ -224,6 +225,11 @@ for (const [language, expected] of [["en", "Invalid request or setting."], ["vi"
     error.status === 422 && error.code === "VALIDATION_ERROR" && error.message === expected);
 }
 document.documentElement.lang = "en";
+const OriginalDateTimeFormat = Intl.DateTimeFormat;
+let formatterConstructions = 0;
+Intl.DateTimeFormat = class extends OriginalDateTimeFormat {
+  constructor(...args) { super(...args); formatterConstructions++; }
+};
 const panel = createFilesPanel(ctx);
 const openButton = findAll(viewerBar, (node) => node.classList.contains("files-open"))[0];
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -429,5 +435,25 @@ panel.close(); pendingList = null;
 openButton.click(); await settle();
 assert.equal(findAll(modalRoot, (node) => node.tagName === "A").length, 1, "Explicit reopen acquires a fresh scope");
 panel.close();
+
+listedItems = Array.from({ length: 250 }, (_, index) => ({ name: `entry-${index}`, size_bytes: index,
+  modified_at: "2026-11-28T12:00:00Z", entry_version: `version-${index}` }));
+document.documentElement.lang = "en";
+const beforePopulated = formatterConstructions;
+openButton.click(); await settle();
+assert.ok(formatterConstructions - beforePopulated <= 1, "One formatter serves the entire populated view");
+const afterPopulated = formatterConstructions;
+findAll(modalRoot, (node) => node.tagName === "BUTTON" && node.textContent === "Refresh")[0].click();
+await settle();
+assert.equal(formatterConstructions, afterPopulated, "Busy and refreshed renders reuse the formatter");
+document.documentElement.lang = "vi"; panel.labels();
+assert.equal(formatterConstructions, afterPopulated + 1, "Locale change replaces one formatter");
+const expectedDate = new OriginalDateTimeFormat("vi", { dateStyle: "medium", timeStyle: "short" }).format(new Date(listedItems[0].modified_at));
+assert.equal(findAll(modalRoot, (node) => node.classList.contains("files-date"))[0].textContent, expectedDate);
+const limitBox = findAll(modalRoot, (node) => node.classList.contains("files-limits"))[0];
+assert.deepEqual(findAll(limitBox, (node) => node.classList.contains("data")).map((node) => node.textContent),
+  ["100 B", "256 B", "512 B", "1.0 KiB", "4", "1"]);
+panel.close();
+Intl.DateTimeFormat = OriginalDateTimeFormat;
 
 console.log("Files panel behavior passed");

@@ -569,3 +569,8 @@ CC32/33/38: fair bounded full-inventory retries, readiness retry through additiv
 ## Profile file exchange — storage reuse/efficiency review (2026-11-30)
 
 CC43/44/47/48/53/54: reuse final publication and stat/flag primitives, remove unused identity/condition state, use pinned per-entry reads and one locked fast-link quota scan. Code Simplifier preserves validation, lock scopes, final authorization and copy preflight. 1,000-file listing root traversals: 1003→3; anonymous quota scans: 2→1. Focused selection: 115 passed; final integrated affected selection: 24 passed, 1 warning; log SHA-256 `d4adc7b0cbaf63997131ad0a9b83da31c7ef45b75b29dfe4425e3de169419373`. Existing cancellation test now targets the locked final scan. CC46 is refuted by the actual historical named-stage writer, so its recovery remains. Ruff/format/whitespace/source compatibility pass.
+
+
+## Profile file exchange — rendering efficiency/conventions review (2026-11-30)
+
+CC52/55: one date formatter for the active locale; numeric limits reuse existing .data typography. Code Simplifier keeps bounded component state and one amount-rendering helper. Five Files UI tests pass; actual 250-row harness counts at most 1/0/1 new formatters on open/refresh/locale change with equivalent output, and checks all six numeric spans. Log SHA-256 `39988be1a86f51972d9d0aef61a984f6d7c1fece3ace5ed10f2a13fd1e1a285c`. Node syntax/whitespace pass; no computed native-font claim.

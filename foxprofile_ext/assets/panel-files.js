@@ -74,6 +74,7 @@ export function createFilesPanel(ctx) {
   let generation = 0;
   let controllers = new Set();
   let view = null;
+  let dateFormatter = null, dateLocale = null;
 
   function labels() {
     openButton.textContent = t("files");
@@ -240,7 +241,12 @@ export function createFilesPanel(ctx) {
   function formatDate(value) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return "—";
-    return new Intl.DateTimeFormat(document.documentElement.lang || "en", { dateStyle: "medium", timeStyle: "short" }).format(date);
+    const language = document.documentElement.lang || "en";
+    if (dateLocale !== language) {
+      dateFormatter = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
+      dateLocale = language;
+    }
+    return dateFormatter.format(date);
   }
 
   function buildDialog(version, close) {
@@ -346,7 +352,10 @@ export function createFilesPanel(ctx) {
     target.replaceChildren();
     if (!view?.limits) return;
     const limits = view.limits;
-    const value = (label, amount, bytes = true) => h("span", {}, h("b", {}, t(label)), ` ${bytes ? formatBytes(amount) : Number(amount).toLocaleString()}`);
+    function value(label, amount, bytes = true) {
+      const formatted = bytes ? formatBytes(amount) : Number(amount).toLocaleString();
+      return h("span", {}, h("b", {}, t(label)), " ", h("span", { class: "data" }, formatted));
+    }
     target.append(h("b", {}, `${t("files_limits")}:`),
       value("files_per_upload", limits.max_upload_bytes),
       value("files_folder_limit", limits.max_profile_upload_bytes),

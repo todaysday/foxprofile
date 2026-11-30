@@ -156,3 +156,10 @@ Listing checks entries relative to the pinned Downloads descriptor, keeping per-
 Validation: **115 focused storage/transfer/native tests passed** after the changes; the final publication error-scope refinement and integrated final scan matrix passed **24 tests, 1 warning**, log SHA-256 `d4adc7b0cbaf63997131ad0a9b83da31c7ef45b75b29dfe4425e3de169419373`. Three new counter regressions failed before correction, with 17 behavior controls already passing. The matrix covers root/leaf replacement, cancellation, late collisions, partial companions, quota changes, cross-filesystem preflight and both publication paths. Source compatibility contracts pass.
 
 Code Simplifier reuses the regular-file and final-publication primitives without changing validation bodies or lock scope. The historical named-stage recovery remains: independent CC46 verification executed the actual producer at commit `183e2dd`, so removing its recovery is REFUTED. Unknown historical host ownership still remains retained; no automatic attribution is invented. Ruff lint/format and whitespace checks pass.
+
+
+### Files rendering cost and numeric typography
+
+Independent CC52/55 confirmed repeated date formatter construction and missing existing data typography for limit amounts. The component now keeps one formatter for its active locale and replaces it only when that locale changes. Limits render their numeric values in the established `.data` span while labels retain their normal style.
+
+Validation: **5 Files UI tests passed, 3 warnings**; log SHA-256 `39988be1a86f51972d9d0aef61a984f6d7c1fece3ace5ed10f2a13fd1e1a285c`. The actual DOM harness renders 250 entries, then refreshes and switches EN→VI. Construction is at most one for opening the whole view, zero for busy/refresh renders, and one for the locale switch; output matches a fresh locale formatter. All six limit amounts use `.data`, including transfer counts. Earlier independent baseline measurement created 250/500/250 formatters for those same phases. Node syntax and whitespace checks pass. Code Simplifier keeps a single bounded formatter, without a cache of arbitrary locales or another rendering subsystem.

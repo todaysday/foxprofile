@@ -1,0 +1,949 @@
+[
+  {
+    "rank": 1,
+    "ranking_basis": "Remaining deployment action first, then fixed impact; this subset is not the full audit.",
+    "id": "CC37",
+    "file": "openspec/changes/add-profile-file-exchange/references/dependency-identities.json",
+    "line": 6,
+    "location_commit": "fc135f97187223b98dfe07d06752461b30273973",
+    "summary": "Selected Camoufox runtime installation and activation remain unverified.",
+    "failure_scenario": "Deploying only the recorded offline Camoufox 0.5.9 environment would not establish the shared contract selected Camoufox 0.5.10b2 matrix. Installation, packaging/activation and native acceptance for the selected runtime remain open; the historical offline receipt is not itself false.",
+    "category": "dependency contract / acceptance mismatch",
+    "verdict": "PLAUSIBLE",
+    "severity": "P2",
+    "severity_basis": "Review prioritization judgment: P1 high-impact correctness/resource ownership; P2 normal fix or deployment gate; P3 limited quality/convention cleanup. This is not a measured production incident severity.",
+    "outcome": "skipped",
+    "resolution": "Deferred to the deployment agent as an installation/activation gap: provision and identify the selected Camoufox 0.5.10b2 runtime and architecture-specific executables, then run the native matrix. The truthful offline 0.5.9 receipt and unchanged shared contract are preserved; neither proves selected-runtime acceptance. Task 5.4/slice 9 and the repository TODO remain open.",
+    "finder_candidates": [
+      "A_DOCS-04"
+    ],
+    "independent_verification": {
+      "batch": "v08_deployment_contract",
+      "reason": "The selected shared matrix and the observed offline environment differ, and generic requirements admit the off-matrix version: the contract selects Camoufox 0.5.10b2, whereas the receipt/runtime here is 0.5.9 and requirements only impose >=0.5.9. No recorded Files-only waiver was found in the baseline. However, the candidate overstates what was completed: the dependency report explicitly is not a production lock, the handoff labels these as offline identities, the shared contract is a plan for implementation, and native/deployment gates remain open. The exact Playwright-only helper guard is itself the stated Files task 5.2 contract. Thus this survives narrowly as an unresolved selected-runtime packaging/activation gap, not as proof of bad historical evidence, a false live acceptance claim, or defective beta browser behavior.",
+      "method_and_result": "The shared contract, declared requirements and truthful installed-package receipt establish the version difference. Selected beta/native behavior and deployment activation were not tested.",
+      "source_evidence": [
+        {
+          "files": [
+            "openspec/contracts/foxprofile-pinprofit-v1.md"
+          ],
+          "line": 21,
+          "observation": "The selected Camoufox Python artifact is explicit; line 110 says Files applies the same runtime pin.",
+          "source_excerpt": "| Camoufox Python | `0.5.10b2`, source `f24d59ce091bb6a8abdb69a9a1943cba501020e9` |"
+        },
+        {
+          "files": [
+            "openspec/contracts/foxprofile-pinprofit-v1.md"
+          ],
+          "line": 110,
+          "observation": "No baseline text grants Files an independent accepted Camoufox 0.5.9 production matrix.",
+          "source_excerpt": "Files: применяет тот же runtime pin"
+        },
+        {
+          "files": [
+            "requirements.txt"
+          ],
+          "line": 2,
+          "observation": "This general application requirement accepts both 0.5.9 and the selected beta; it does not enforce the selected exact runtime.",
+          "source_excerpt": "camoufox[geoip]>=0.5.9"
+        },
+        {
+          "files": [
+            "deploy/extension/dependencies-files-py312-linux.txt"
+          ],
+          "line": 2,
+          "observation": "Concrete counter-evidence to interpreting the 0.5.9 snapshot as a production selection instruction.",
+          "source_excerpt": "# Linux x86_64 offline review; not a production dependency lock."
+        },
+        {
+          "files": [
+            "openspec/changes/add-profile-file-exchange/references/implementation-handoff.md"
+          ],
+          "line": 49,
+          "observation": "The handoff accurately reports the historical environment rather than claiming selected native acceptance.",
+          "source_excerpt": "These are offline package identities, not live browser executable receipts."
+        },
+        {
+          "files": [
+            "openspec/changes/add-profile-file-exchange/tasks.md"
+          ],
+          "line": 43,
+          "observation": "Task 5.4 and slice 9 remain open. Task 5.2 specifically guards Playwright Python/driver 1.62.0, so the absence of an extra Camoufox check is not independently contrary to that helper specification.",
+          "source_excerpt": "Actual deployed browser binary versions/hashes and native execution remain assigned to slice 9.1–9.2"
+        },
+        {
+          "files": [
+            "openspec/contracts/foxprofile-pinprofit-v1.md"
+          ],
+          "line": 11,
+          "observation": "Existing generic-platform CI alone is not evidence of completed protected-Linux matrix acceptance. Python >=3.10 metadata and CI must be assessed against the eventual selected-runtime installation path, not silently treated as new Linux acceptance.",
+          "source_excerpt": "Существующие общие проверки приложения на других платформах сохраняются"
+        }
+      ],
+      "limits": "Offline verification of the stated mechanism only; no native-browser or deployed multi-host acceptance is implied. Source line numbers refer to location_commit."
+    },
+    "follow_up_owner": "DEPLOYMENT_AGENT",
+    "follow_up_records": [
+      "openspec/TODO.md",
+      "openspec/changes/add-profile-file-exchange/references/implementation-handoff.md"
+    ]
+  },
+  {
+    "rank": 2,
+    "ranking_basis": "Remaining deployment action first, then fixed impact; this subset is not the full audit.",
+    "id": "CC26",
+    "file": "foxprofile_ext/assets/panel-files.js",
+    "line": 374,
+    "location_commit": "fc135f97187223b98dfe07d06752461b30273973",
+    "summary": "A shared iframe target may replace an attachment while its response headers are pending.",
+    "failure_scenario": "While a remote attachment is staging before response headers, a second link click navigates the same iframe. That may replace the pending first navigation; actual cancellation and delivered-file behavior require the supported-browser deployment probe.",
+    "category": "concurrency / browser navigation lifecycle",
+    "verdict": "PLAUSIBLE",
+    "severity": "P2",
+    "severity_basis": "Review prioritization judgment: P1 high-impact correctness/resource ownership; P2 normal fix or deployment gate; P3 limited quality/convention cleanup. This is not a measured production incident severity.",
+    "outcome": "skipped",
+    "resolution": "Deferred to the separately assigned deployment agent: delay first attachment headers, click two distinct links on each supported browser, record cancellation and received bytes, and compare independent targets. Implement independent targets or visible preparation serialization only if the browser behavior is confirmed. Task 5.4/slice 9 and the repository TODO remain open.",
+    "finder_candidates": [
+      "A_NATIVE_UI-05"
+    ],
+    "independent_verification": {
+      "batch": "v06_native_ui",
+      "reason": "Two different download links target the same iframe and have no click admission state. The backend can spend substantial time staging a remote download before creating the attachment response, leaving a pending iframe navigation during which another click can replace it. The shared-target/pre-header mechanism is established; actual browser cancellation and delivery behavior still need the assigned native-browser probe.",
+      "method_and_result": "Offline source/DOM checks established a shared iframe target and potentially long preparation before headers. Actual browser cancellation/delivery remains unverified.",
+      "source_evidence": [
+        {
+          "files": [
+            "foxprofile_ext/assets/panel-files.js"
+          ],
+          "line": 260,
+          "source_excerpt": "const downloadFrame = h(\"iframe\", { class: \"hidden files-download-frame\", name: `files-download-${version}`,\n      title: t(\"files_download_frame\"), onload: () => inspectDownloadResponse(downloadFrame, version, profileId) });"
+        },
+        {
+          "files": [
+            "foxprofile_ext/assets/panel-files.js"
+          ],
+          "line": 374,
+          "source_excerpt": "const download = h(\"a\", { class: \"btn btn-line\", href, target: `files-download-${version}` }, t(\"files_download\"));"
+        },
+        {
+          "files": [
+            "src/api/routes/ext_files.py"
+          ],
+          "line": 283,
+          "observation": "prepare calls files.download before constructing the response.",
+          "source_excerpt": "return _FileResponse(*await _file_io(prepare, cancel=cancel))"
+        },
+        {
+          "files": [
+            "foxprofile_ext/files/service.py"
+          ],
+          "line": 171,
+          "observation": "Remote staging completes before the browser receives attachment response headers.",
+          "source_excerpt": "metadata = self.remote.download(\n                    target.run,\n                    target.owner,\n                    target.actor.subject_id,\n                    name,\n                    version,\n                    operation,\n                    operation.check,\n                )\n                operation.check()\n                operation.stage.seek(0)\n                return operation, operation.stage, metadata, operation.check"
+        }
+      ],
+      "limits": "Offline verification of the stated mechanism only; no native-browser or deployed multi-host acceptance is implied. Source line numbers refer to location_commit."
+    },
+    "follow_up_owner": "DEPLOYMENT_AGENT",
+    "follow_up_records": [
+      "openspec/TODO.md",
+      "openspec/changes/add-profile-file-exchange/references/implementation-handoff.md"
+    ]
+  },
+  {
+    "rank": 3,
+    "ranking_basis": "Remaining deployment action first, then fixed impact; this subset is not the full audit.",
+    "id": "CC29",
+    "file": "foxprofile_ext/workers/agent.py",
+    "line": 1046,
+    "location_commit": "fc135f97187223b98dfe07d06752461b30273973",
+    "summary": "A Files drain timeout discards the already-known clean browser exit.",
+    "failure_scenario": "A browser exits cleanly while a Files operation is still closing or joining blocking I/O for longer than the 10-second grace. _finalize_stopped raises before persisting clean_stopped or any proof, and _browser_exited only consumes the exception. Once the handle actually closes, heartbeat inventories contain neither the closed run nor a stop proof, so Master can continue showing RUNNING indefinitely. On a subsequent reconnect, _retire_previous_runs sees no clean_stopped marker and records an immutable loss proof for this clean exit; the normal return path is abandoned and Master can quarantine/clean up the Worker copy containing completed user files. A bounded synthetic probe with the grace reduced to 0.03 seconds reproduced proofs=[], clean_stopped=null, events=0 after the callback, stopped_runs=[] after quiescence, and reason=loss on reconnect.",
+    "category": "lost lifecycle state / clean-return correctness",
+    "verdict": "CONFIRMED",
+    "severity": "P1",
+    "severity_basis": "Review prioritization judgment: P1 high-impact correctness/resource ownership; P2 normal fix or deployment gate; P3 limited quality/convention cleanup. This is not a measured production incident severity.",
+    "outcome": "fixed",
+    "resolution": "The Worker persists verified clean-stop intent before Files drain, retains exact-run completion work and resumes archive/proof publication after owned handles close. Disconnect/shutdown join completion tasks.",
+    "finder_candidates": [
+      "A_LIFECYCLE-001",
+      "B_LIFECYCLE-2"
+    ],
+    "independent_verification": {
+      "batch": "v07_exit_reconciliation",
+      "reason": "An ordinary clean browser exit with an owned Files operation lasting beyond the drain grace loses its only finalization attempt before any durable clean-stop intent or stop proof is written. The callback consumes RUN_UNCERTAIN, and successful later handle closure does not retry finalization. The Worker execution row can already be closed, so subsequent heartbeat inventories contain neither this run nor a stop proof. Reconnect retirement then records an immutable loss proof because clean_stopped was never recorded. The defect is loss of the already-observed clean lifecycle outcome and its completion owner; retaining occupancy while Files ownership is unresolved is intentional.",
+      "method_and_result": "Bounded Worker lifecycle/SQLite probes exceeded the Files grace, then closed the handle and reconnected; clean intent/proof publication was lost on the original implementation.",
+      "source_evidence": [
+        {
+          "files": [
+            "foxprofile_ext/workers/agent.py"
+          ],
+          "line": 1046,
+          "observation": "This exit precedes the finalization lock, tree/helper validation, durable intent, and proof.",
+          "source_excerpt": "if not await self.files.drain(ref, STOP_DRAIN_SECONDS):\n    raise DomainError(ErrorCode.RUN_UNCERTAIN)"
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/agent.py"
+          ],
+          "line": 1102,
+          "observation": "The first durable clean marker is reached only after Files has drained.",
+          "source_excerpt": "context = self.database.update_run_context(ref.run_id, clean_stopped=True)"
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/agent.py"
+          ],
+          "line": 1368,
+          "observation": "The sole natural-exit attempt consumes failure without scheduling retry.",
+          "source_excerpt": "future.add_done_callback(\n    lambda completed: completed.exception() if not completed.cancelled() else None\n)"
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/agent.py"
+          ],
+          "line": 601,
+          "observation": "Only this durable marker protects pending clean data during reconnect; line 608 otherwise calls _finalize_stopped(ref, reason=\"loss\", event=False).",
+          "source_excerpt": "if context.get(\"clean_stopped\") is True:"
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/files.py"
+          ],
+          "line": 262,
+          "observation": "Final handle closure notifies Files waiters only; it does not resume lifecycle finalization.",
+          "source_excerpt": "operation.done.set()\nif operation.guard is not None:\n    operation.guard.cancel()"
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/execution.py"
+          ],
+          "line": 282,
+          "observation": "record_stop_proof preserves the first loss proof, so the later classification cannot be upgraded by a clean retry.",
+          "source_excerpt": "if run_id in proofs:\n    return"
+        }
+      ],
+      "limits": "Offline verification of the stated mechanism only; no native-browser or deployed multi-host acceptance is implied. Source line numbers refer to location_commit."
+    },
+    "fix_commit": "c8cffbcc704113b130d2ae49ed0c0007bc0f9f10"
+  },
+  {
+    "rank": 4,
+    "ranking_basis": "Remaining deployment action first, then fixed impact; this subset is not the full audit.",
+    "id": "CC30",
+    "file": "foxprofile_ext/runtime/supervisor.py",
+    "line": 337,
+    "location_commit": "fc135f97187223b98dfe07d06752461b30273973",
+    "summary": "Local natural exit has no completion owner after the Files grace expires.",
+    "failure_scenario": "A local browser exits normally while a Files handle remains owned for longer than the drain grace. This branch makes clean=False and lets the supervisor exit without recording the local completion receipt or releasing the run. The parent watcher attempts release once while the transfer row still exists, then returns. Closing the handle later only deletes the transfer row; it does not retry run release or journal the known clean exit. The profile remains STOPPING and occupied after quiescence until another explicit lifecycle action or restart, and the clean storage outcome has been lost. An actual synthetic supervisor probe, with its grace shortened to 0.03 seconds, exited with code 0 but left status=stopping and zero save receipts both before and after the final handle closed.",
+    "category": "lost lifecycle state / retained capacity",
+    "verdict": "CONFIRMED",
+    "severity": "P1",
+    "severity_basis": "Review prioritization judgment: P1 high-impact correctness/resource ownership; P2 normal fix or deployment gate; P3 limited quality/convention cleanup. This is not a measured production incident severity.",
+    "outcome": "fixed",
+    "resolution": "The trusted local supervisor retains responsibility for clean-session receipt creation across late Files closure; the receipt precedes release of runtime occupancy.",
+    "finder_candidates": [
+      "A_LIFECYCLE-002"
+    ],
+    "independent_verification": {
+      "batch": "v07_exit_reconciliation",
+      "reason": "A trusted local supervisor that observed BROWSER_CLOSED and a zero child exit changes its general cleanup flag to false when Files exceeds the grace. It consequently skips both the only clean-session receipt and run release, then exits. The parent watcher tries release once while the transfer row still exists and has no scheduled retry after the final operation closes. A real synthetic supervisor exited successfully yet left the run stopping with zero receipts even after file quiescence. The retained-capacity aspect overlaps CC34; loss of the clean-session receipt needs separate preservation and cannot be solved by blindly closing the row.",
+      "method_and_result": "A synthetic trusted supervisor observed normal child closure but exited without a clean receipt or later release after Files exceeded the initial grace.",
+      "source_evidence": [
+        {
+          "files": [
+            "foxprofile_ext/runtime/supervisor.py"
+          ],
+          "line": 336,
+          "observation": "A bounded Files timeout suppresses the entire following completion block.",
+          "source_excerpt": "ledger.mark_stopping(ref)\nif not wait_for_file_quiescence(database, ref):\n    clean = False"
+        },
+        {
+          "files": [
+            "foxprofile_ext/runtime/supervisor.py"
+          ],
+          "line": 343,
+          "observation": "The clean local receipt is only journaled in this guarded supervisor block; lines 348-354 call record_local_session with the exact supervisor identity.",
+          "source_excerpt": "if clean_session and browser_ready and track_local_data:"
+        },
+        {
+          "files": [
+            "foxprofile_ext/runtime/supervisor.py"
+          ],
+          "line": 355,
+          "observation": "Release is skipped together with the clean receipt.",
+          "source_excerpt": "ledger.release_after_exit(ref, identity, lambda _host, _pid: ProcessLiveness.DEAD)"
+        },
+        {
+          "files": [
+            "foxprofile_ext/runtime/processes.py"
+          ],
+          "line": 565,
+          "observation": "Parent watcher makes only one release attempt and has no receipt replay from a persisted clean intent.",
+          "source_excerpt": "self.ledger.release_after_exit(ref, run.process, self._probe_run)\nself._forget_terminal_run(ref)"
+        },
+        {
+          "files": [
+            "foxprofile_ext/files/transfers.py"
+          ],
+          "line": 142,
+          "observation": "Final operation cleanup removes ownership but schedules no run completion.",
+          "source_excerpt": "\"DELETE FROM profile_file_transfers WHERE operation_id = ?\""
+        }
+      ],
+      "limits": "Offline verification of the stated mechanism only; no native-browser or deployed multi-host acceptance is implied. Source line numbers refer to location_commit."
+    },
+    "fix_commit": "c8cffbcc704113b130d2ae49ed0c0007bc0f9f10"
+  },
+  {
+    "rank": 5,
+    "ranking_basis": "Remaining deployment action first, then fixed impact; this subset is not the full audit.",
+    "id": "CC15",
+    "file": "src/api/routes/ext_files.py",
+    "line": 229,
+    "location_commit": "fc135f97187223b98dfe07d06752461b30273973",
+    "summary": "A changed final download chunk can become a successful HTTP download before the stale-entry check runs",
+    "failure_scenario": "A local file of at most CHUNK_BYTES is changed between the pre-read self.check() and source.read(), or the final chunk of a larger file changes in that window. The returned bytes are sent using guarded(), which checks only operation authority, not the file version. The next self.check() raises stale_entry, but the entire advertised Content-Length has already reached the client. HTTP/1.1 clients can therefore report a complete 200 download containing changed bytes even though the server believes it aborted the stream. A synthetic _FileResponse/h11 reproduction produced Response, Data, EndOfMessage on the client while the application raised stale_entry and never sent its terminal ASGI body.",
+    "category": "data integrity / HTTP response framing",
+    "verdict": "CONFIRMED",
+    "severity": "P1",
+    "severity_basis": "Review prioritization judgment: P1 high-impact correctness/resource ownership; P2 normal fix or deployment gate; P3 limited quality/convention cleanup. This is not a measured production incident severity.",
+    "outcome": "fixed",
+    "resolution": "Each chunk is checked after reading; the final payload and empty-file response headers wait for length, EOF and source-version validation. Buffering remains bounded to a chunk plus EOF probe.",
+    "finder_candidates": [
+      "A_API-01"
+    ],
+    "independent_verification": {
+      "batch": "v03_transfer_lifecycle",
+      "reason": "For the only/final chunk, the response sends all advertised Content-Length bytes before checking the source version after the read. The subsequent check can correctly detect stale_entry while an HTTP/1.1 client has already completed a 200 response containing changed bytes. Omitting the terminal ASGI body does not make a length-delimited response incomplete once the declared length arrived. This concerns a detected change being invisible to the receiver, not a request for atomic CAS against an independent browser writer.",
+      "method_and_result": "Real pinned files, source-version checks and h11 response parsing showed complete successful Content-Length responses before detected final-chunk/empty-source changes could affect the client.",
+      "source_evidence": [
+        {
+          "files": [
+            "src/api/routes/ext_files.py"
+          ],
+          "observation": "src/api/routes/ext_files.py:203 emits content-length from metadata. :222-234 performs self.check(), source.read(), then guarded(send(chunk), operation)."
+        },
+        {
+          "files": [
+            "src/api/routes/ext_files.py",
+            "foxprofile_ext/files/service.py"
+          ],
+          "observation": "src/api/routes/ext_files.py:56-60 shows guarded checks operation.check only. The stronger local check from foxprofile_ext/files/service.py:198-200 also calls directory.validate_download(name, source, version)."
+        },
+        {
+          "files": [
+            "src/api/routes/ext_files.py"
+          ],
+          "observation": "src/api/routes/ext_files.py:235-237 performs final source and count checks after all chunks have been sent. The comment at :251 claims 'No terminal success body: the connection must report an interrupted file', which is false for a receiver that has consumed the full Content-Length."
+        },
+        {
+          "files": [
+            "foxprofile_ext/files/storage.py"
+          ],
+          "observation": "foxprofile_ext/files/storage.py:419-420 compares _entry_version(self.run_scope, source_stat) with entry_version and raises stale_entry. The probe used this real validator and an actual pinned regular-file FD."
+        },
+        {
+          "files": [
+            "openspec/changes/add-profile-file-exchange/specs/profile-file-exchange/spec.md"
+          ],
+          "observation": "openspec/changes/add-profile-file-exchange/specs/profile-file-exchange/spec.md:135-139 selects reporting a browser change if a subsequent check observes it, while explicitly disclaiming a global writer lock or atomic CAS guarantee."
+        }
+      ],
+      "limits": "Offline verification of the stated mechanism only; no native-browser or deployed multi-host acceptance is implied. Source line numbers refer to location_commit."
+    },
+    "fix_commit": "f23a4c7559245e0340c4be99e05d4bb95fd73b8b"
+  },
+  {
+    "rank": 6,
+    "ranking_basis": "Remaining deployment action first, then fixed impact; this subset is not the full audit.",
+    "id": "CC28",
+    "file": "foxprofile_ext/files/native.py",
+    "line": 83,
+    "location_commit": "fc135f97187223b98dfe07d06752461b30273973",
+    "summary": "The Preferences error path closes an FD twice after os.fdopen has taken ownership.",
+    "failure_scenario": "Reading malformed or truncated Chromium Preferences raises from json.load. Exiting the with os.fdopen(...) block already closes prefs_fd, then the except block calls os.close(prefs_fd) again. If another thread opens a file or socket in that interval, Linux can reuse the number and the second close silently closes the unrelated resource. Suppressing OSError only hides EBADF when reuse does not happen. A deterministic synthetic interleaving reopened an unrelated stream immediately after the context-manager close; its reused descriptor was then incorrectly closed by this handler.",
+    "category": "Python/POSIX: descriptor ownership and double close",
+    "verdict": "CONFIRMED",
+    "severity": "P1",
+    "severity_basis": "Review prioritization judgment: P1 high-impact correctness/resource ownership; P2 normal fix or deployment gate; P3 limited quality/convention cleanup. This is not a measured production incident severity.",
+    "outcome": "fixed",
+    "resolution": "Preferences reading has one raw descriptor owner spanning fstat, fdopen construction and JSON parsing; a single finally closes it exactly once.",
+    "finder_candidates": [
+      "D_ALL-04"
+    ],
+    "independent_verification": {
+      "batch": "v06_native_ui",
+      "reason": "When json.load raises, the fdopen context already closes its owned descriptor. The outer handler then raw-closes the same numeric descriptor. A controlled reuse immediately after the context close made that second close invalidate a newly opened unrelated file; suppressing OSError does not prevent this when the descriptor number has been reused.",
+      "method_and_result": "A controlled descriptor-number reuse after parsing failure demonstrated that the second raw close invalidated an unrelated newly opened file.",
+      "source_evidence": [
+        {
+          "files": [
+            "foxprofile_ext/files/native.py"
+          ],
+          "line": 80,
+          "source_excerpt": "with os.fdopen(prefs_fd, \"r\", encoding=\"utf-8\") as source:\n                    prefs = json.load(source)"
+        },
+        {
+          "files": [
+            "foxprofile_ext/files/native.py"
+          ],
+          "line": 83,
+          "source_excerpt": "except BaseException:\n                with contextlib.suppress(OSError):\n                    os.close(prefs_fd)\n                raise"
+        }
+      ],
+      "limits": "Offline verification of the stated mechanism only; no native-browser or deployed multi-host acceptance is implied. Source line numbers refer to location_commit."
+    },
+    "fix_commit": "4ced3836bd3a5e11f4af4461b10ab68d62ee4446"
+  },
+  {
+    "rank": 7,
+    "ranking_basis": "Remaining deployment action first, then fixed impact; this subset is not the full audit.",
+    "id": "CC09",
+    "file": "src/api/routes/ext_files.py",
+    "line": 283,
+    "location_commit": "fc135f97187223b98dfe07d06752461b30273973",
+    "summary": "Concurrent remote download preparation can exhaust the executor required to receive its own Worker replies",
+    "failure_scenario": "A burst of remote attachment GETs fills all asyncio default-executor threads with files.download -> remote.metadata -> hub.command. Metadata is requested before TransferManager.begin, so the four-transfer limit does not bound these callers. Each thread waits for a WSS result, but MasterWorkerHub._result dispatches _publish_result to the same default executor; heartbeat handling also uses it. Healthy replies cannot settle until callers time out after roughly 30 seconds, and the WSS reader can miss the Worker loss deadline. A synthetic 32-thread reproduction sent 32 commands and delivered 32 successful replies, yet all 32 callers returned transfer_timeout.",
+    "category": "concurrency: executor starvation",
+    "verdict": "CONFIRMED",
+    "severity": "P1",
+    "severity_basis": "Review prioritization judgment: P1 high-impact correctness/resource ownership; P2 normal fix or deployment gate; P3 limited quality/convention cleanup. This is not a measured production incident severity.",
+    "outcome": "fixed",
+    "resolution": "Blocking Files work uses the AnyIO worker pool, leaving the event loop default executor available for Worker replies, heartbeats and browser Stop.",
+    "finder_candidates": [
+      "G_ALL-01",
+      "A_TRANSFER-2",
+      "D_ALL-02"
+    ],
+    "independent_verification": {
+      "batch": "v03_transfer_lifecycle",
+      "reason": "Remote download preflights can fill the event loop's default executor with synchronous hub.command waiters before any transfer admission occurs. The same executor must publish their replies. The WSS reader awaits that publication, so a healthy reply cannot settle until command timeouts free executor capacity. A queued heartbeat also stalls. This is timeout-bounded executor starvation, independently verified for the shared G_ALL-01 / A_TRANSFER-2 / D_ALL-02 mechanism.",
+      "method_and_result": "Real hub command/result paths with bounded saturated executors showed replies and heartbeats waiting behind their own synchronous command callers.",
+      "source_evidence": [
+        {
+          "files": [
+            "src/api/routes/ext_files.py"
+          ],
+          "observation": "src/api/routes/ext_files.py:42-46: _file_io passes asyncio.to_thread(function, *args, **kwargs) to _join_on_cancel; :276-283 runs files.download inside that helper."
+        },
+        {
+          "files": [
+            "foxprofile_ext/files/service.py"
+          ],
+          "observation": "foxprofile_ext/files/service.py:158-169: metadata = self.remote.metadata(...) precedes operation = self.transfers.begin(...). The four-transfer admission limit therefore does not bound these metadata waiters."
+        },
+        {
+          "files": [
+            "foxprofile_ext/files/remote.py",
+            "foxprofile_ext/workers/channel.py"
+          ],
+          "observation": "foxprofile_ext/files/remote.py:74-76: result = self.coordinator.hub.command(..., timeout=30). foxprofile_ext/workers/channel.py:143: return future.result(timeout=timeout + 1)."
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/channel.py"
+          ],
+          "observation": "foxprofile_ext/workers/channel.py:194-196: await asyncio.to_thread(self._publish_result, connection, message, future). The serial reader uses await self._result(connection, message) at :437-438; heartbeat processing also uses asyncio.to_thread at :417-425."
+        }
+      ],
+      "limits": "Offline verification of the stated mechanism only; no native-browser or deployed multi-host acceptance is implied. Source line numbers refer to location_commit."
+    },
+    "fix_commit": "f23a4c7559245e0340c4be99e05d4bb95fd73b8b"
+  },
+  {
+    "rank": 8,
+    "ranking_basis": "Remaining deployment action first, then fixed impact; this subset is not the full audit.",
+    "id": "CC10",
+    "file": "foxprofile_ext/workers/files.py",
+    "line": 194,
+    "location_commit": "fc135f97187223b98dfe07d06752461b30273973",
+    "summary": "Repeated cancellation can cancel a prepared upload's cleanup task before cleanup starts",
+    "failure_scenario": "A prepared Worker upload has task=None and still owns its staged FD. Two cancel notifications queued before the loop resumes cause the first cancel_owned_task callback to create _file_io(_close), then the second to task.cancel() that new task before its first step. _close never runs, operation.done remains unset, the stage stays open, and drain reports nonquiescence despite no file I/O running. Concurrent files_cancel/Stop notifications and cancel_all followed by cancel_run during retirement can create this interleaving. A synthetic reproduction observed cleanup_task_cancelled=True, stage_closed=False, and quiescent=False.",
+    "category": "resource lifecycle: cancellation race",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "severity_basis": "Review prioritization judgment: P1 high-impact correctness/resource ownership; P2 normal fix or deployment gate; P3 limited quality/convention cleanup. This is not a measured production incident severity.",
+    "outcome": "fixed",
+    "resolution": "Prepared-upload cancellation retains a distinct idempotent cleanup task. Repeated cancellation joins that owner rather than cancelling cleanup before it starts.",
+    "finder_candidates": [
+      "G_ALL-02",
+      "A_TRANSFER-1",
+      "D_ALL-01",
+      "C_ALL-02"
+    ],
+    "independent_verification": {
+      "batch": "v03_transfer_lifecycle",
+      "reason": "Prepared uploads retain their staged FD while operation.task is None. The first queued cancellation creates a cleanup task and stores it in operation.task. A second queued cancellation sees that task as a cancellable transfer and cancels it before its first step. _close never executes, leaving the FD open, done unset and the operation registered. Both duplicate cancel_run calls and concurrent public drain calls reproduce the shared G_ALL-02 / A_TRANSFER-1 / D_ALL-01 mechanism.",
+      "method_and_result": "Prepared operations and repeated cancellation/concurrent drain calls reproduced a cancelled-before-start cleanup task, open stage and incomplete quiescence.",
+      "source_evidence": [
+        {
+          "files": [
+            "foxprofile_ext/workers/files.py"
+          ],
+          "observation": "foxprofile_ext/workers/files.py:289-295: after _upload and _check, operation.streaming = False; operation.task = None; prepared = True. The finally block skips _close for prepared uploads at :310-312."
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/files.py"
+          ],
+          "observation": "foxprofile_ext/workers/files.py:194-199: task = operation.task; if task is not None and not task.done(): task.cancel(); elif not operation.done.is_set(): operation.task = asyncio.create_task(_file_io(self._close, operation))."
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/files.py"
+          ],
+          "observation": "foxprofile_ext/workers/files.py:233-242: drain first calls self.cancel_run(ref), then waits for operation.done. Concurrent drains or cancel_run followed immediately by drain can therefore queue repeated cancellation before cleanup starts."
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/files.py",
+            "foxprofile_ext/workers/agent.py"
+          ],
+          "observation": "foxprofile_ext/workers/files.py:215-219: cancel_all collects one ref per operation without deduplication. foxprofile_ext/workers/agent.py:589-591 also calls files.cancel_all() then files.cancel_run(ref) during retirement."
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/files.py"
+          ],
+          "observation": "foxprofile_ext/workers/files.py:247-267: _close owns closing the stream, removing the operation and scheduling operation.done.set(). None of those steps happens when the cleanup task is cancelled before startup."
+        }
+      ],
+      "limits": "Offline verification of the stated mechanism only; no native-browser or deployed multi-host acceptance is implied. Source line numbers refer to location_commit."
+    },
+    "fix_commit": "f23a4c7559245e0340c4be99e05d4bb95fd73b8b"
+  },
+  {
+    "rank": 9,
+    "ranking_basis": "Remaining deployment action first, then fixed impact; this subset is not the full audit.",
+    "id": "CC11",
+    "file": "foxprofile_ext/files/transfers.py",
+    "line": 131,
+    "location_commit": "fc135f97187223b98dfe07d06752461b30273973",
+    "summary": "A transient cleanup failure leaves a live Master's transfer charged with no production retry path",
+    "failure_scenario": "An HTTP request reaches operation.close, but an owned close, stage close, or DELETE transaction fails once. The operation remains in _operations and profile_file_transfers with _closing=True and zero references. The request then exits. Subsequent Stop only sets cancellation and polls the row; shutdown does not retry close; recover_dead refuses the still-live owner PID. Even after the storage/SQLite problem clears, the profile cannot drain and the reservation remains charged until process restart or direct manipulation of the private operation. Four such failures exhaust all transfer permits.",
+    "category": "resource lifecycle: orphaned cleanup ownership",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "severity_basis": "Review prioritization judgment: P1 high-impact correctness/resource ownership; P2 normal fix or deployment gate; P3 limited quality/convention cleanup. This is not a measured production incident severity.",
+    "outcome": "fixed",
+    "resolution": "Drain and shutdown retry failed cleanup only after the operation is closing and has no live references. Failed or uncertain closure remains charged until cleanup succeeds.",
+    "finder_candidates": [
+      "G_ALL-03",
+      "C_ALL-03",
+      "ALTITUDE_ALL-01"
+    ],
+    "independent_verification": {
+      "batch": "v02_cancel_cleanup",
+      "reason": "A one-time cleanup error can leave a Master operation with _closing=True, _refs=0, an occupied registry row, and no production retry after the HTTP owner returns. Public Stop cancellation/drain, live-owner recovery, and shutdown do not retry it. This remains a defect even when every file handle is already closed: a transient failure deleting the reservation row reproduced the same permanent live-process occupancy. Retaining uncertain ownership immediately after failure is correct; missing a reachable retry is the problem.",
+      "method_and_result": "A one-time handle or SQL cleanup failure left the live process charged; public Stop/drain and shutdown did not retry after the request owner returned.",
+      "source_evidence": [
+        {
+          "files": [
+            "foxprofile_ext/files/transfers.py"
+          ],
+          "lines": "118-152",
+          "observation": "close() decrements the initial reference once. Failed _cleanup_if_ready leaves _closing true, zero refs, and the operation in the registry; its finally only clears _cleaning.",
+          "source_excerpt": "# Failed cleanup remains charged and is retried only by an explicit close."
+        },
+        {
+          "files": [
+            "src/api/routes/ext_files.py"
+          ],
+          "lines": "161-174",
+          "observation": "The public upload route invokes close once in its finalizer and then exits with the cleanup error. It has no subsequent owner-driven retry.",
+          "source_excerpt": "if acquired: ... await _file_io(operation.close)"
+        },
+        {
+          "files": [
+            "foxprofile_ext/files/transfers.py"
+          ],
+          "lines": "256-262; 283-291; 313-326",
+          "observation": "cancel_run/shutdown set cancellation only; drain polls DB rows; recover_dead skips an owner whose process is not proven DEAD. None retries a finished live-Master operation's cleanup.",
+          "source_excerpt": "def drain(self, owner, timeout=STOP_DRAIN_SECONDS): return wait_for_file_quiescence(self.database, owner, timeout)"
+        },
+        {
+          "files": [
+            "tests/test_ext_files_http.py"
+          ],
+          "lines": "522-527",
+          "observation": "The existing retention test recovers through private test access, not through a production service path. Worker-local _cancel has a separate retry mechanism; it does not clean this Master registry.",
+          "source_excerpt": "operation = next(iter(env.files.transfers._operations.values())); operation.close()"
+        }
+      ],
+      "limits": "Offline verification of the stated mechanism only; no native-browser or deployed multi-host acceptance is implied. Source line numbers refer to location_commit."
+    },
+    "fix_commit": "db841fc0a08f091edc711bfff5cc92d44b3fb313"
+  },
+  {
+    "rank": 10,
+    "ranking_basis": "Remaining deployment action first, then fixed impact; this subset is not the full audit.",
+    "id": "CC04",
+    "file": "foxprofile_ext/files/storage.py",
+    "line": 219,
+    "location_commit": "fc135f97187223b98dfe07d06752461b30273973",
+    "summary": "Blocking directory flock cannot observe transfer cancellation or the total deadline.",
+    "failure_scenario": "An earlier API mutation holds the Downloads flock while stalled or suspended; a later upload/delete blocks in LOCK_EX before its authorize callback can run. Passing its total deadline or stopping its run cannot interrupt this wait, so the request/thread and reservation remain indefinitely occupied until the first holder releases the lock. A synthetic second publisher remained blocked after both an expired deadline and an explicit cancel, and only reported stale_run after unlocking.",
+    "category": "cancellation / unbounded lock wait",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "severity_basis": "Review prioritization judgment: P1 high-impact correctness/resource ownership; P2 normal fix or deployment gate; P3 limited quality/convention cleanup. This is not a measured production incident severity.",
+    "outcome": "fixed",
+    "resolution": "Mutation locks use nonblocking acquisition with cooperative cancellation/deadline checks, so a waiting mutation can close without waiting for an unrelated lock holder.",
+    "finder_candidates": [
+      "A_STORAGE-04",
+      "F_ALL-2",
+      "G_ALL-05"
+    ],
+    "independent_verification": {
+      "batch": "v02_cancel_cleanup",
+      "reason": "A legitimate overlapping Files mutation can hold the Downloads inode flock while its I/O stalls. The next mutation waits in blocking LOCK_EX before reaching its operation callback, so neither total deadline nor Stop cancellation can end that wait. This is a functional cancellation/cleanup defect; no adversarial holder or security premise is needed. The existing post-acquisition check does prevent the canceled waiter from mutating after the holder eventually releases, but it does not bound the wait or release its ownership while blocked.",
+      "method_and_result": "A bounded synthetic lock holder kept a second mutation blocked past cancellation/deadline; releasing the unrelated holder was required on the original implementation.",
+      "source_evidence": [
+        {
+          "files": [
+            "foxprofile_ext/files/storage.py"
+          ],
+          "lines": "213-228",
+          "observation": "Lock acquisition has neither LOCK_NB nor a cancellation/deadline callback. The finally block is reached only after acquisition succeeds.",
+          "source_excerpt": "def _mutation_lock(self): ... fcntl.flock(directory_fd, fcntl.LOCK_EX) ... yield ... fcntl.flock(directory_fd, fcntl.LOCK_UN)"
+        },
+        {
+          "files": [
+            "foxprofile_ext/files/storage.py"
+          ],
+          "lines": "440-442; 553-555; 610-611",
+          "observation": "Delete and both publication branches authorize after waiting for the lock.",
+          "source_excerpt": "with self._mutation_lock(): ... self._authorize(authorize)"
+        },
+        {
+          "files": [
+            "foxprofile_ext/files/transfers.py"
+          ],
+          "lines": "90-96; 256-262",
+          "observation": "These checks require check() to run; cancel_run only sets the event and closes admission.",
+          "source_excerpt": "if self.cancel.is_set(): raise FilesError(409, \"stale_run\"); if time.monotonic() >= self.deadline: ... raise FilesError(504, \"transfer_timeout\")"
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/agent.py"
+          ],
+          "lines": "146-158",
+          "observation": "Cancellation deliberately joins owned threaded I/O. It cannot interrupt the blocking flock and must not be changed to abandon the owner.",
+          "source_excerpt": "while not joined.done(): ... await asyncio.shield(joined)"
+        }
+      ],
+      "limits": "Offline verification of the stated mechanism only; no native-browser or deployed multi-host acceptance is implied. Source line numbers refer to location_commit."
+    },
+    "fix_commit": "db841fc0a08f091edc711bfff5cc92d44b3fb313",
+    "historical_evidence_note": "Initial F observations predate the user disabling that angle and are retained only as duplicates of independently verified correctness findings. No further security review was performed."
+  },
+  {
+    "rank": 11,
+    "ranking_basis": "Remaining deployment action first, then fixed impact; this subset is not the full audit.",
+    "id": "CC32",
+    "file": "foxprofile_ext/workers/channel.py",
+    "line": 278,
+    "location_commit": "fc135f97187223b98dfe07d06752461b30273973",
+    "summary": "Repeated full proof inventories can permanently starve the suffix beyond the queue limit.",
+    "failure_scenario": "A Worker has more than 128 retained stop proofs and the leading proofs remain unacknowledged, for example because their immutable manual_helpers_stopped=False proofs cannot pass terminal cleanup. Each heartbeat starts from the same insertion-ordered proof prefix. If reconciliation is slow enough to fill the bounded queue, only that prefix is admitted; _event_done then forgets it, so the next full heartbeat admits the same prefix again. Later valid stop proofs can remain unprocessed forever, retaining unrelated runs and capacity. A bounded probe with MAX_PENDING_EVENTS=6 and ten proofs replayed the identical complete inventory three times: only run-0 through run-5 were ever reconciled. The added test avoids this case by sending proofs[6:] explicitly, whereas the real Worker sends the full inventory.",
+    "category": "queue fairness / lost reconciliation progress",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "severity_basis": "Review prioritization judgment: P1 high-impact correctness/resource ownership; P2 normal fix or deployment gate; P3 limited quality/convention cleanup. This is not a measured production incident severity.",
+    "outcome": "fixed",
+    "resolution": "A per-connection cursor advances fairly through repeated full readiness/proof inventories while retaining bounded queue and frame limits.",
+    "finder_candidates": [
+      "A_LIFECYCLE-004"
+    ],
+    "independent_verification": {
+      "batch": "v07_exit_reconciliation",
+      "reason": "The bounded event queue has no progress cursor or fair retry policy. Every full inventory starts at its first proof; admission deduplicates only pending jobs, and completed jobs are immediately forgotten. If the prefix remains retained and its reconciliation is slow enough to fill the queue, each later heartbeat admits that same prefix again. Replaying the identical complete inventory through the real local WebSocket three times processed only its first six proofs each time. Repeating that valid schedule indefinitely starves the suffix. Existing retention permits more proofs than the 128-event queue; removing retained proofs to mask this would break proof policy.",
+      "method_and_result": "Repeated complete inventories through the local WebSocket processed the same retained prefix while later proofs remained unhandled.",
+      "source_evidence": [
+        {
+          "files": [
+            "foxprofile_ext/workers/channel.py"
+          ],
+          "line": 278,
+          "observation": "Every inventory begins in the same Worker-supplied order.",
+          "source_excerpt": "for proof in proofs:"
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/channel.py"
+          ],
+          "line": 296,
+          "observation": "A full-queue rejection is ignored without recording the omitted position.",
+          "source_excerpt": "self._dispatch_event(connection, key, {\"type\": \"stopped\", **envelope, \"proof\": proof})"
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/channel.py"
+          ],
+          "line": 307,
+          "observation": "Deduplication remembers only currently queued/running proofs.",
+          "source_excerpt": "if key in self._events:\n    return True"
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/channel.py"
+          ],
+          "line": 342,
+          "observation": "Completed prefix proofs become eligible for admission again on the next inventory.",
+          "source_excerpt": "self._events.pop(key)"
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/agent.py"
+          ],
+          "line": 1424,
+          "observation": "Production Worker advertises the full retained inventory; it does not slice the suffix as the existing queue test does.",
+          "source_excerpt": "proofs = self.database.stopped_proofs(include_acknowledged=False)"
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/execution.py"
+          ],
+          "line": 26,
+          "observation": "Retained proof capacity exceeds the event queue's 128 entries.",
+          "source_excerpt": "_MAX_RETAINED_PROOFS = 2048"
+        },
+        {
+          "files": [
+            "tests/test_ext_worker_channel.py"
+          ],
+          "line": 521,
+          "observation": "Existing test retries a sliced suffix and therefore does not cover repeated full inventories.",
+          "source_excerpt": "_heartbeat(socket, run, proofs[6:])"
+        }
+      ],
+      "limits": "Offline verification of the stated mechanism only; no native-browser or deployed multi-host acceptance is implied. Source line numbers refer to location_commit."
+    },
+    "fix_commit": "6aaa8ce70b0e20186aef359cc3797ba34ae51aa1"
+  },
+  {
+    "rank": 12,
+    "ranking_basis": "Remaining deployment action first, then fixed impact; this subset is not the full audit.",
+    "id": "CC33",
+    "file": "foxprofile_ext/workers/channel.py",
+    "line": 271,
+    "location_commit": "fc135f97187223b98dfe07d06752461b30273973",
+    "summary": "A full proof queue disconnects a healthy Worker when its browser becomes ready.",
+    "failure_scenario": "Slow stop-proof reconciliation fills the shared 128-event queue, potentially with events from other Workers. A healthy Worker then sends its ordinary running event after a browser finishes launching. _dispatch_event returns False solely because the queue is full, which is converted into WORKER_UNAVAILABLE; serve catches that exception and drops the entire authenticated connection. All active assignments on that Worker become uncertain, in-flight Files are cancelled, and the Worker proceeds through connection-loss retirement despite a functioning transport. A bounded direct probe reproduced WORKER_UNAVAILABLE for a valid running event while the queue contained six pending proof events.",
+    "category": "queue backpressure / unintended Worker loss",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "severity_basis": "Review prioritization judgment: P1 high-impact correctness/resource ownership; P2 normal fix or deployment gate; P3 limited quality/convention cleanup. This is not a measured production incident severity.",
+    "outcome": "fixed",
+    "resolution": "Queue pressure no longer disconnects a healthy Worker for a one-shot readiness event. Matched Worker/Master revisions retry RUNNING inventory through bounded heartbeats; older senders remain accepted but lack that retry behavior.",
+    "finder_candidates": [
+      "A_LIFECYCLE-005",
+      "B_LIFECYCLE-1",
+      "ALTITUDE_ALL-03"
+    ],
+    "independent_verification": {
+      "batch": "v07_exit_reconciliation",
+      "reason": "Valid running events share the bounded proof queue. A False admission result caused solely by queue pressure is raised as WORKER_UNAVAILABLE, caught by serve, and followed by full connection teardown. The actual local WebSocket fixture lost its authenticated connection with code 1012 after a valid running event arrived behind six blocked proof events. Coordinator teardown then marks all matching active assignments uncertain and cancels Files. Queue pressure is therefore misclassified as Worker/transport failure.",
+      "method_and_result": "A valid readiness event behind a bounded full proof queue caused the real local WebSocket connection to close and active assignments to become uncertain.",
+      "source_evidence": [
+        {
+          "files": [
+            "foxprofile_ext/workers/channel.py"
+          ],
+          "line": 271,
+          "observation": "Readiness admission failure is fatal to the connection.",
+          "source_excerpt": "if not self._dispatch_event(connection, key, event):\n    raise DomainError(ErrorCode.WORKER_UNAVAILABLE)"
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/channel.py"
+          ],
+          "line": 309,
+          "observation": "An otherwise healthy current connection gets the same False return for ordinary backpressure.",
+          "source_excerpt": "if (\n    len(self._events) >= MAX_PENDING_EVENTS\n    or self._event_bytes + size > MAX_MESSAGE_BYTES\n):\n    return False"
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/channel.py"
+          ],
+          "line": 443,
+          "observation": "The DomainError exits serve; its finally at lines 445-448 drops the connection.",
+          "source_excerpt": "except (DomainError, ValueError, TypeError, KeyError, TimeoutError, OSError):\n    pass"
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/coordinator.py"
+          ],
+          "line": 570,
+          "observation": "Drop propagates to every active assignment owned by that connection.",
+          "source_excerpt": "if self.files is not None:\n    self.files.cancel_run(run)\nself._uncertain(run)"
+        }
+      ],
+      "limits": "Offline verification of the stated mechanism only; no native-browser or deployed multi-host acceptance is implied. Source line numbers refer to location_commit."
+    },
+    "fix_commit": "6aaa8ce70b0e20186aef359cc3797ba34ae51aa1"
+  },
+  {
+    "rank": 13,
+    "ranking_basis": "Remaining deployment action first, then fixed impact; this subset is not the full audit.",
+    "id": "CC35",
+    "file": "openspec/changes/add-profile-file-exchange/design.md",
+    "line": 50,
+    "location_commit": "fc135f97187223b98dfe07d06752461b30273973",
+    "summary": "The existing HTTPS ingress buffers request bodies before the new Files admission and reservation checks.",
+    "failure_scenario": "Deploy through the supplied protected Nginx template and start five ordinary 100 MiB uploads. Nginx can spool all five bodies before forwarding any request to Files; the fifth consumes network and disk before the promised pre-body transfer-limit rejection, and these copies are outside the 2 GiB reservation ledger. Worker POST downloads likewise acquire an unaccounted full proxy copy. The handoff does not configure or identify the required request-streaming setting.",
+    "category": "deployment integration / resource accounting",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "severity_basis": "Review prioritization judgment: P1 high-impact correctness/resource ownership; P2 normal fix or deployment gate; P3 limited quality/convention cleanup. This is not a measured production incident severity.",
+    "outcome": "fixed",
+    "resolution": "The shared nginx location disables request buffering and retains HTTP/1.1 forwarding, so application admission can precede body consumption. English/Vietnamese docs and config contracts cover both public and Worker Files routes; actual proxy validation remains a deployment gate.",
+    "finder_candidates": [
+      "A_DOCS-02"
+    ],
+    "independent_verification": {
+      "batch": "v08_deployment_contract",
+      "reason": "The supplied ingress cannot provide the new pre-body admission behavior under its default effective request-buffering policy. Its only location covers both personal uploads and Worker file POSTs, disables response buffering, but never disables request buffering. Nginx therefore receives each complete body before the application can reserve/reject it, with disk spill beyond the request-body buffer. This is a functional deployment/resource-accounting defect in the new streaming contract; it does not allege a live deployment was tested. An external http{} override could avoid the defect, but none is supplied or required by the handoff.",
+      "method_and_result": "Template/route/admission inspection and official nginx semantics established complete pre-application body buffering. No native nginx process or deployed traffic was tested.",
+      "source_evidence": [
+        {
+          "files": [
+            "openspec/changes/add-profile-file-exchange/design.md"
+          ],
+          "line": 50,
+          "observation": "The selected contract requires reservation before accepting the transfer; line 51 limits logical byte transfers to four.",
+          "source_excerpt": "До принятия transfer Master atomically reserves ожидаемую длину."
+        },
+        {
+          "files": [
+            "src/api/routes/ext_files.py"
+          ],
+          "line": 132,
+          "observation": "Admission occurs before creation/consumption of request.stream(); real SQLite admission at foxprofile_ext/files/transfers.py:204–209 rejects a fifth logical transfer.",
+          "source_excerpt": "target, operation = await _file_io(begin, cancel=cancel)"
+        },
+        {
+          "files": [
+            "foxprofile_ext/files/worker_http.py"
+          ],
+          "line": 142,
+          "observation": "Worker POST claim/check also occurs only after the proxied request reaches the application; the body is then written into the reserved stage. Proxy spooling is an additional unaccounted copy.",
+          "source_excerpt": "remote, capability = await _file_io(claim)"
+        }
+      ],
+      "limits": "Offline verification of the stated mechanism only; no native-browser or deployed multi-host acceptance is implied. Source line numbers refer to location_commit."
+    },
+    "fix_commit": "527b64f5c75280ae6be495a504dfa09039eed498"
+  },
+  {
+    "rank": 14,
+    "ranking_basis": "Remaining deployment action first, then fixed impact; this subset is not the full audit.",
+    "id": "CC36",
+    "file": "openspec/changes/add-profile-file-exchange/references/implementation-handoff.md",
+    "line": 33,
+    "location_commit": "fc135f97187223b98dfe07d06752461b30273973",
+    "summary": "The 900-second remote transfer policy conflicts with the supplied proxy's 90-second response timeout.",
+    "failure_scenario": "Download a 1 GiB Worker file over a healthy 8 MiB/s link. Worker-to-Master staging takes roughly 128 seconds with continuous progress, within every application byte/idle/total limit. The personal GET sends no response headers until staging completes, so the supplied Nginx ingress closes it at 90 seconds. The user receives a proxy timeout instead of the promised attachment, even though the transfer is otherwise valid.",
+    "category": "deployment integration / timeout mismatch",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "severity_basis": "Review prioritization judgment: P1 high-impact correctness/resource ownership; P2 normal fix or deployment gate; P3 limited quality/convention cleanup. This is not a measured production incident severity.",
+    "outcome": "fixed",
+    "resolution": "The supplied nginx upstream read timeout is 960 seconds, covering metadata preparation, the 900-second admitted transfer and margin. Application idle/total timers and WebSocket keepalive remain independent; delayed-header proxy traffic remains to be tested on the deployment.",
+    "finder_candidates": [
+      "A_DOCS-03"
+    ],
+    "independent_verification": {
+      "batch": "v08_deployment_contract",
+      "reason": "A valid remote download intentionally stays silent on the personal GET while the Worker-to-Master body is staged and verified. The ingress closes silent upstream responses after 90 seconds, while the Files transfer policy allows 900 seconds. Continuous progress on the separate Worker POST cannot reset the personal GET response-read timer. A 1 GiB transfer at 8 MiB/s needs approximately 128 seconds for that leg and is therefore a concrete permitted size/rate exceeding the ingress silence limit.",
+      "method_and_result": "Remote preparation flow and the configured timers established the 90-second versus 900-second mismatch; the size/rate example is arithmetic, not a measured network run.",
+      "source_evidence": [
+        {
+          "files": [
+            "openspec/changes/add-profile-file-exchange/references/implementation-handoff.md"
+          ],
+          "line": 33,
+          "observation": "The public handoff selects a 900-second total budget and a 2 GiB download cap.",
+          "source_excerpt": "Claim/connect/idle/total/stop-drain defaults are 300/10/30/900/10 seconds."
+        },
+        {
+          "files": [
+            "foxprofile_ext/files/service.py"
+          ],
+          "line": 171,
+          "observation": "The synchronous remote transfer finishes before line 182 returns the stage as an attachment source.",
+          "source_excerpt": "metadata = self.remote.download("
+        },
+        {
+          "files": [
+            "src/api/routes/ext_files.py"
+          ],
+          "line": 283,
+          "observation": "The response object and its headers are not available while remote preparation is in progress.",
+          "source_excerpt": "return _FileResponse(*await _file_io(prepare, cancel=cancel))"
+        }
+      ],
+      "limits": "Offline verification of the stated mechanism only; no native-browser or deployed multi-host acceptance is implied. Source line numbers refer to location_commit."
+    },
+    "fix_commit": "527b64f5c75280ae6be495a504dfa09039eed498"
+  },
+  {
+    "rank": 15,
+    "ranking_basis": "Remaining deployment action first, then fixed impact; this subset is not the full audit.",
+    "id": "CC57",
+    "file": "foxprofile_ext/workers/files.py",
+    "line": 474,
+    "location_commit": "43a35c76558f7987566a746b30f0174c6bf57c48",
+    "summary": "A late files_commit can close a prepared upload concurrently with its already-running cancellation cleanup.",
+    "failure_scenario": "Cancellation starts closing a prepared upload while a late commit still sees no active transfer task. The commit can claim the operation and enter a second closing path, causing concurrent cleanup and premature quiescence in a bounded real-stage reproduction.",
+    "category": "concurrency",
+    "verdict": "CONFIRMED",
+    "severity": "P2",
+    "severity_basis": "Prioritization judgment retained from the finder/verifier.",
+    "outcome": "fixed",
+    "resolution": "Under the existing registry lock, a prepared commit checks cancellation/deadline and rejects a distinct cleanup owner before claiming the task or entering a closing finally. Late rejected commits cannot close resources owned by cancellation cleanup; existing failed-close retry remains.",
+    "finder_candidates": [
+      "GAP_ALL-01"
+    ],
+    "independent_verification": {
+      "batch": "v12_gap",
+      "reason": "The prepared-upload commit admission gate checks operation.task but not cancellation or the distinct cleanup_task. Cancellation cleanup can therefore own the stage while a late commit claims task, fails its cancellation check, and independently closes the same operation in finally. This is a reachable cleanup-ownership regression introduced by the separate-cleanup-task correction, rather than a repeat of CC10 duplicate cancellation.",
+      "method_and_result": "A real prepared command and anonymous stage with a bounded close gate produced two closers and premature done/quiescence before the first owner joined. No live transport or unrelated descriptor reuse was induced.",
+      "source_evidence": [
+        {
+          "files": [
+            "foxprofile_ext/workers/files.py"
+          ],
+          "lines": "196-214",
+          "observation": "Prepared cancellation starts a separate cleanup owner and leaves operation.task as None.",
+          "source_excerpt": "operation.cleanup_task = asyncio.create_task(self._close_cancelled(operation))"
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/files.py"
+          ],
+          "lines": "467-503",
+          "observation": "The claim excludes active transfer tasks but not an active cancellation cleanup. The unconditional finally then calls _close even after _check rejects cancellation.",
+          "source_excerpt": "or operation.task is not None"
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/files.py"
+          ],
+          "lines": "233-257,259-279",
+          "observation": "Both closers manipulate shared resources; either can remove the registry entry and signal done while the other remains active.",
+          "source_excerpt": "self._operations.pop(operation.transfer_id, None)"
+        },
+        {
+          "files": [
+            "foxprofile_ext/workers/agent.py"
+          ],
+          "lines": "682-686,790-792",
+          "observation": "Control frames create concurrent dispatch tasks; Files commit has no per-run serialization against Stop/cancel cleanup."
+        }
+      ],
+      "limits": "Offline verification of the stated mechanism only; no native-browser or deployed multi-host acceptance is implied. Source line numbers refer to location_commit."
+    },
+    "fix_commit": "20cddcecfdbebd1f267466886b7dcf3555e3a807"
+  }
+]

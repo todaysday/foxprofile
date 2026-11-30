@@ -4,7 +4,34 @@
 
 Review scope: `caccfb674760bc2de1169ca57751c5296f8e8bb8..fc135f97187223b98dfe07d06752461b30273973`, on branch `codex/openspec-multi-user-manual-browser-workflow`. The user requested `code-review-cc -xhigh -fix`, independent verification in batches, and commits/pushes for completed logical parts. Findings use an immutable copy of the original head while fixes proceed separately.
 
-**Final verification pending.** First-pass finder angles and independent verdicts are complete. The single fresh gap sweep returned two independently confirmed candidates, corrected below. Final corrected-source regression and artifacts remain to be bound. The user's later instruction disables the security angle; its earlier completed observations are retained only as duplicate historical evidence of independently found correctness defects. No further security review is performed. Native/deployed acceptance remains assigned to the separate deployment agent, with task 5.4 and slice 9 open.
+**Completed for the available offline environment.** All non-security first-pass angles, 12 independent verification batches and the single fresh gap sweep are complete. Of 58 canonical candidates, 55 are CONFIRMED and fixed, 2 remain PLAUSIBLE deployment gates (CC26/37), and 1 is REFUTED (CC46; historical recovery retained). No confirmed finding remains unfixed. The user's later instruction disables the security angle; its earlier completed observations are retained only as duplicate historical evidence of independently found correctness defects. No further security review is performed. Native/deployed acceptance remains assigned to the separate deployment agent, with task 5.4 and slice 9 open.
+
+
+## Final corrected-source evidence
+
+Runtime source: **`fd62da3394277c3206abafb6f99df80398f15f5a`**, tree **`be228f2327e6f33909fff6d775f5befbb9c47a7e`**. The later evidence commit changes only the compatibility register and documentation/review data. Full sanitized findings are in [code-review-cc-audit.json](code-review-cc-audit.json); [code-review-cc.json](code-review-cc.json) ranks 15 entries, prioritizing the two remaining deployment actions and then fixed impact. Source locations refer to each finding's immutable `location_commit`; fixed findings are not current defects. Exact commands, hashes, artifact receipt and limits are in [offline-verification.json](offline-verification.json).
+
+| Gate | Observed result |
+|---|---|
+| Whole offline suite | **1754 passed, 64 skipped, 24 deselected, 11 warnings in 319.27s (0:05:19)** |
+| Ruff lint/format | PASS; 285 files formatted |
+| JavaScript syntax | PASS for Files, panel and manual modules |
+| Strict OpenSpec 1.16.0 | PASS; no issues; shared contract matches both input ZIPs |
+| Compatibility and rehearsal | PASS; 90 routes, 107 hooks, 42 launch callsites; four deliberate drift cases rejected |
+| Source/wheel/sdist/isolated install | PASS; all 251 runtime payload files match |
+
+Whole-suite log SHA-256: `7dd386b2b5001de62352619f460e11052a0660f557e917f6e547c0ce4df5f450`. Compatibility log SHA-256: `230af69a3d3ea499bd39a400f0ae1bbf71024d735458c439f08ce0d5dae680a2`.
+
+| Artifact from the source checkpoint | SHA-256 |
+|---|---|
+| `foxprofile-2.4.1-py3-none-any.whl` | `2a272d1e164282ee4b92d1ddd40b6b0c43065d81e0bacca53984d1d037f10c26` |
+| `foxprofile-2.4.1.tar.gz` | `8eedf91b6f3d02bf6d4b0abe59985e614aeb97f3077952c4542a8e681884c550` |
+
+64 prerequisite skips and 24 real-engine cases deselected. Linux filesystem, SQLite, owned process, local TLS/ASGI and Node DOM fixtures do not establish native browsers or deployed multi-host acceptance. Focused selections overlap and are not summed. No nginx executable was available. The observed Camoufox Python 0.5.9 environment does not validate the selected shared 0.5.10b2 runtime.
+
+CC26 requires supported-browser concurrent attachment navigation with delayed headers. CC37 requires exact selected-runtime installation/activation and native evidence. Both remain in the handoff/TODO under the separately assigned deployment owner. Actual nginx streaming/deadline behavior and the existing task 5.4/slice 9 matrix also remain open. The earlier interrupted suite and its intermediate artifacts are not final acceptance evidence. Code Simplifier was applied before each logical fix commit and reviewed the final evidence organization; all review commits include `openspec/TODO.md`.
+
+Final locked-metadata/package/UI selection: **44 passed, 3 warnings in 45.41s**. Log SHA-256: `b54a217e49427312d3a903f194648f437e2ac41f6c6de2ad150d44b397970cd8`. It checks the evidence register, compatibility hooks, package payload, sdist rebuild, isolated installation and actual Files DOM harness. Only receipt fields were filled afterward; executable/test source and hook contracts did not change.
 
 ## Completed fix batches
 

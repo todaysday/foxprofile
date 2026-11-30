@@ -1,0 +1,129 @@
+{
+  "source_commit": "fd62da3394277c3206abafb6f99df80398f15f5a",
+  "source_tree": "be228f2327e6f33909fff6d775f5befbb9c47a7e",
+  "status": "PASS for available offline checks; native/deployed acceptance remains open",
+  "environment": {
+    "system": "Linux",
+    "architecture": "x86_64",
+    "python": "3.12.14",
+    "playwright_python": "1.62.0",
+    "playwright_driver": "1.62.0",
+    "camoufox_python": "0.5.9"
+  },
+  "whole_suite": {
+    "result": "1754 passed, 64 skipped, 24 deselected, 11 warnings in 319.27s (0:05:19)",
+    "passed": 1754,
+    "skipped": 64,
+    "deselected": 24,
+    "warnings": 11,
+    "log_sha256": "7dd386b2b5001de62352619f460e11052a0660f557e917f6e547c0ce4df5f450"
+  },
+  "checks": [
+    {
+      "command": "python -m pytest -q -rs -m 'not browser' --maxfail=10",
+      "result": "1754 passed, 64 skipped, 24 deselected, 11 warnings in 319.27s (0:05:19)",
+      "log_sha256": "7dd386b2b5001de62352619f460e11052a0660f557e917f6e547c0ce4df5f450"
+    },
+    {
+      "command": "ruff check src tests chrome_engine foxprofile_ext; ruff format --check src tests chrome_engine foxprofile_ext",
+      "result": "PASS; 285 files already formatted",
+      "log_sha256": "b050d6505dd8db3d0221fc357dd925dbcdfa89c5296a1040702e6082a97d9bf1"
+    },
+    {
+      "command": "node --check foxprofile_ext/assets/panel-files.js; node --check foxprofile_ext/assets/panel.js; node --check foxprofile_ext/assets/panel-manual.js",
+      "result": "PASS"
+    },
+    {
+      "command": "OPENSPEC_TELEMETRY=0 openspec validate add-profile-file-exchange --type change --strict --no-interactive --json",
+      "result": "PASS with OpenSpec 1.16.0; valid=true, issues=[]; three original relative links resolve",
+      "log_sha256": "a0062ff0b31e65fd43dea11e0a627d2b1ef723d30d34b3e51551c680b187a475"
+    },
+    {
+      "command": "python tools/check_extension_compatibility.py; python tools/check_extension_compatibility.py --rehearse",
+      "result": "PASS: 90 route/method entries, 107 hooks, 42 launch callsites; four deliberate drift cases rejected; restored candidate passes",
+      "log_sha256": "230af69a3d3ea499bd39a400f0ae1bbf71024d735458c439f08ce0d5dae680a2"
+    },
+    {
+      "command": "Build wheel/sdist from git archive with SOURCE_DATE_EPOCH; isolated pip install --no-index --no-deps --no-compile",
+      "result": "PASS: all 251 runtime payload files match the exact archived source, wheel, sdist and isolated installation",
+      "log_sha256": "7f62576253a8cdf31727c50f22912e885d8c0ae1571e11ef1e6261d4af739726"
+    }
+  ],
+  "distribution": {
+    "source_commit": "fd62da3394277c3206abafb6f99df80398f15f5a",
+    "source_tree": "be228f2327e6f33909fff6d775f5befbb9c47a7e",
+    "source_date_epoch": 1796006954,
+    "runtime_payload_files": 251,
+    "wheel": {
+      "filename": "foxprofile-2.4.1-py3-none-any.whl",
+      "sha256": "2a272d1e164282ee4b92d1ddd40b6b0c43065d81e0bacca53984d1d037f10c26"
+    },
+    "sdist": {
+      "filename": "foxprofile-2.4.1.tar.gz",
+      "sha256": "8eedf91b6f3d02bf6d4b0abe59985e614aeb97f3077952c4542a8e681884c550"
+    },
+    "result": "PASS: exact source bytes match wheel, sdist and isolated installed runtime"
+  },
+  "spec_fidelity": {
+    "shared_contract_sha256": "5139d0f498340c581be0dd3d4b69fd82ef4f0bed80efd52aee84b490b40facf6",
+    "archives": [
+      {
+        "name": "Foxprofile_OpenSpec.zip",
+        "sha256": "924197eb67f297e6418c071850fec204d4d38e26410c191a91a3f06fdaac603e",
+        "shared_contract_matches": true
+      },
+      {
+        "name": "PinProfit_OpenSpec.zip",
+        "sha256": "edb437b9b95a1a2712d11c54471d8894931215fd437ac64df09b3ce7290eaad4",
+        "shared_contract_matches": true
+      }
+    ],
+    "links": [
+      {
+        "file": "openspec/changes/add-profile-file-exchange/design.md",
+        "target": "../../contracts/foxprofile-pinprofit-v1.md",
+        "exists": true
+      },
+      {
+        "file": "openspec/changes/add-profile-file-exchange/design.md",
+        "target": "../../contracts/foxprofile-pinprofit-v1.md",
+        "exists": true
+      },
+      {
+        "file": "openspec/changes/add-profile-file-exchange/proposal.md",
+        "target": "reuse.md",
+        "exists": true
+      }
+    ],
+    "final_relative_links_verified": 9
+  },
+  "review": {
+    "scope_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "scope_head": "fc135f97187223b98dfe07d06752461b30273973",
+    "gap_checkpoint": "43a35c76558f7987566a746b30f0174c6bf57c48",
+    "gap_sweeps": 1,
+    "verification_batches": 12,
+    "canonical_candidates": 58,
+    "confirmed_fixed": 55,
+    "plausible_deployment_gates": [
+      "CC26",
+      "CC37"
+    ],
+    "refuted": [
+      "CC46"
+    ],
+    "security_angle": "Disabled by user; earlier duplicate evidence is historical only",
+    "full_audit": "code-review-cc-audit.json",
+    "full_audit_sha256": "811289cf3148c005221d94d1526eb1373649eca4b931fc7fdc2d73f502d8e6ed",
+    "ranked_subset": "code-review-cc.json",
+    "ranked_subset_sha256": "782a298bb3f526bb96404c414dc40250cdc1fe55e77eb6fe2f39dbb1c5451a1c"
+  },
+  "limits": "64 prerequisite skips and 24 real-engine cases deselected. Linux filesystem, SQLite, owned process, local TLS/ASGI and Node DOM fixtures do not establish native browsers or deployed multi-host acceptance. Focused selections overlap and are not summed. No nginx executable was available. The observed Camoufox Python 0.5.9 environment does not validate the selected shared 0.5.10b2 runtime.",
+  "final_metadata_gate": {
+    "status": "PASS",
+    "command": "python -m pytest -q tests/test_ext_compatibility.py tests/test_ext_compatibility_gate.py tests/test_ext_packaging.py tests/test_ext_files_ui.py",
+    "result": "44 passed, 3 warnings in 45.41s; locked metadata, compatibility contracts, source-distribution rebuild, isolated installed payload and Files DOM behavior",
+    "log_sha256": "b54a217e49427312d3a903f194648f437e2ac41f6c6de2ad150d44b397970cd8",
+    "scope": "Executed after locking the evidence register. Only receipt fields were filled afterward; executable/test source and hook contracts did not change."
+  }
+}

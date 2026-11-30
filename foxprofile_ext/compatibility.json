@@ -6,9 +6,10 @@
     "scope": "Stable source-audited hook baseline. merged_upstream identifies the incorporated upstream release."
   },
   "candidate": {
-    "commit": null,
-    "status": "uncommitted-draft",
-    "note": "Files xhigh review fixes in progress. Previous source/artifact receipts remain historical; final corrected-source regression and exact artifact binding are pending. See the Files code-review-cc record."
+    "commit": "fd62da3394277c3206abafb6f99df80398f15f5a",
+    "status": "locked",
+    "review_base": "caccfb674760bc2de1169ca57751c5296f8e8bb8",
+    "note": "Locked reviewed Files runtime-source checkpoint. The following evidence commit changes the compatibility register and review records only. Available offline regression passes; task 5.4/slice 9 and plausible CC26/CC37 remain open."
   },
   "schema": {
     "version": 8,
@@ -17,18 +18,26 @@
     "sql_sha256": "cbe6f26513b4f88dbb03413aa842c561d77653ad9ea18618cbf3e772748df3a9"
   },
   "offline_evidence": {
-    "status": "Historical PASS for pre-review source 11b7d695314d2cda5b10b4bbcf5bf733c26be3b3; corrected-source whole-candidate verification pending",
-    "record": "openspec/changes/add-profile-file-exchange/references/implementation-handoff.md",
+    "status": "PASS for available offline checks; native/deployed acceptance remains open",
+    "environment": {
+      "system": "Linux",
+      "architecture": "x86_64",
+      "python": "3.12.14",
+      "playwright_python": "1.62.0",
+      "playwright_driver": "1.62.0",
+      "camoufox_python": "0.5.9"
+    },
+    "record": "openspec/changes/add-profile-file-exchange/references/offline-verification.json",
     "checks": [
       {
         "command": "python -m pytest -q -rs -m 'not browser' --maxfail=10",
-        "result": "1510 passed, 64 skipped, 24 deselected, 11 warnings in 293.81s (0:04:53)",
-        "log_sha256": "2d0ecefa28795f6d2ce724c37af8efcbc7d8e39c24e3279b6004a89bbf267558"
+        "result": "1754 passed, 64 skipped, 24 deselected, 11 warnings in 319.27s (0:05:19)",
+        "log_sha256": "7dd386b2b5001de62352619f460e11052a0660f557e917f6e547c0ce4df5f450"
       },
       {
         "command": "ruff check src tests chrome_engine foxprofile_ext; ruff format --check src tests chrome_engine foxprofile_ext",
-        "result": "PASS; 272 files already formatted",
-        "log_sha256": "12f4c66ee1144bfd461369b6252e3f04ea8033aa219ea73a2987a10fb91ffa3a"
+        "result": "PASS; 285 files already formatted",
+        "log_sha256": "b050d6505dd8db3d0221fc357dd925dbcdfa89c5296a1040702e6082a97d9bf1"
       },
       {
         "command": "node --check foxprofile_ext/assets/panel-files.js; node --check foxprofile_ext/assets/panel.js; node --check foxprofile_ext/assets/panel-manual.js",
@@ -36,21 +45,26 @@
       },
       {
         "command": "OPENSPEC_TELEMETRY=0 openspec validate add-profile-file-exchange --type change --strict --no-interactive --json",
-        "result": "PASS with OpenSpec 1.16.0; valid=true, issues=[]; three relative links resolve",
-        "log_sha256": "ddf38787f974d16435fb70e2ba4afe437ef8bc7e03b492a563dc92cfcd4defc7"
+        "result": "PASS with OpenSpec 1.16.0; valid=true, issues=[]; three original relative links resolve",
+        "log_sha256": "a0062ff0b31e65fd43dea11e0a627d2b1ef723d30d34b3e51551c680b187a475"
       },
       {
         "command": "python tools/check_extension_compatibility.py; python tools/check_extension_compatibility.py --rehearse",
-        "result": "PASS: 90 route/method entries, 105 hooks, 42 launch callsites; all four unsafe drift cases rejected; restored source passes",
-        "log_sha256": "f2c4bc598c53380b4c60b5d69c311b1d9ddb10f3d7ab10f4517cafbbb15b3595"
+        "result": "PASS: 90 route/method entries, 107 hooks, 42 launch callsites; four deliberate drift cases rejected; restored candidate passes",
+        "log_sha256": "230af69a3d3ea499bd39a400f0ae1bbf71024d735458c439f08ce0d5dae680a2"
+      },
+      {
+        "command": "Build wheel/sdist from git archive with SOURCE_DATE_EPOCH; isolated pip install --no-index --no-deps --no-compile",
+        "result": "PASS: all 251 runtime payload files match the exact archived source, wheel, sdist and isolated installation",
+        "log_sha256": "7f62576253a8cdf31727c50f22912e885d8c0ae1571e11ef1e6261d4af739726"
       },
       {
         "command": "python -m pytest -q tests/test_ext_compatibility.py tests/test_ext_compatibility_gate.py tests/test_ext_packaging.py tests/test_ext_files_ui.py",
-        "result": "44 passed, 3 warnings in 43.37s; locked metadata, runtime payload allowlists, sdist rebuild, isolated installation and expanded drop-event behavior",
-        "log_sha256": "343cc58b64eb34fc486e927fe6a56aa1bddec529ce0e934b88f955bc0af8b328"
+        "result": "44 passed, 3 warnings in 45.41s; locked metadata, compatibility contracts, source-distribution rebuild, isolated installed payload and Files DOM behavior",
+        "log_sha256": "b54a217e49427312d3a903f194648f437e2ac41f6c6de2ad150d44b397970cd8"
       }
     ],
-    "limits": "44 browser DOM/module and 20 native/confinement prerequisite skips; 24 actual Chromium-engine cases deselected. Local TLS, filesystem, SQLite, process and Node fixtures do not establish deployed two-host or native browser acceptance. Overlapping focused counts are not summed."
+    "limits": "64 prerequisite skips and 24 real-engine cases deselected. Linux filesystem, SQLite, owned process, local TLS/ASGI and Node DOM fixtures do not establish native browsers or deployed multi-host acceptance. Focused selections overlap and are not summed. No nginx executable was available. The observed Camoufox Python 0.5.9 environment does not validate the selected shared 0.5.10b2 runtime."
   },
   "live_evidence": {
     "status": "NOT RUN for add-profile-file-exchange; assigned to a separate deployment agent",
@@ -6310,21 +6324,21 @@
     }
   },
   "release_inputs": {
-    "status": "Verified Files artifacts from the exact runtime-source checkpoint; final evidence metadata is separate",
-    "runtime_source_revision": "11b7d695314d2cda5b10b4bbcf5bf733c26be3b3",
-    "runtime_source_tree": "9cba9c51ffbc05c31ef44c85c7edefafc2600917",
+    "status": "Verified reviewed Files artifacts from the exact runtime-source checkpoint; final evidence metadata is separate",
+    "runtime_source_revision": "fd62da3394277c3206abafb6f99df80398f15f5a",
+    "runtime_source_tree": "be228f2327e6f33909fff6d775f5befbb9c47a7e",
     "wheel_filename": "foxprofile-2.4.1-py3-none-any.whl",
-    "wheel_sha256": "77d84ad94bd59322c72373b4683b0581a6ff1e8abcdab016ae5d4f95a3b8fa8e",
+    "wheel_sha256": "2a272d1e164282ee4b92d1ddd40b6b0c43065d81e0bacca53984d1d037f10c26",
     "sdist_filename": "foxprofile-2.4.1.tar.gz",
-    "sdist_sha256": "e03c557555e945818c38da163c7eefe35c71a834be338c0a2e3b2a4c47069894",
-    "source_date_epoch": 1795997332,
-    "runtime_payload_files": 250,
+    "sdist_sha256": "8eedf91b6f3d02bf6d4b0abe59985e614aeb97f3077952c4542a8e681884c550",
+    "source_date_epoch": 1796006954,
+    "runtime_payload_files": 251,
     "dependency_report": "deploy/extension/dependencies-files-py312-linux.txt",
     "dependency_report_sha256": "d6577f5b2e1e0a944091f9276f0925b29f1f2aec3a57a1ac979037ac68f98e79",
     "dependency_report_scope": "Observed Linux x86_64 Python 3.12.14 environment, including installed build/test tools; package versions without source locations or credentials. Actual native browser executable identities remain a deployment obligation.",
     "artifact_verification": "PASS: exact source bytes match wheel, sdist and isolated installed runtime",
-    "note": "These hashes identify the exact source-checkpoint artifacts. The subsequent evidence/UI-test commit changes packaged compatibility.json and is a distinct artifact input. Prior artifact receipts remain bound to their original revisions.",
-    "post_lock_verification": "44 passed, 3 warnings in 43.37s; final evidence register and expanded Node drop-event harness verified. The metadata-build artifacts remain distinct from the source-checkpoint hashes above."
+    "note": "These hashes identify the exact reviewed source-checkpoint artifacts. The following evidence commit changes packaged compatibility.json and is a distinct artifact input. Earlier source/artifact receipts remain historical and cannot certify review fixes.",
+    "post_lock_verification": "44 passed, 3 warnings in 45.41s; locked register, package payload, sdist rebuild, isolated installation and Files DOM behavior pass. Only receipt fields filled afterward; these metadata-build artifacts are distinct from the source-checkpoint hashes."
   },
   "historical_evidence": [
     {
@@ -6648,6 +6662,73 @@
         "artifact_verification": "Wheel, sdist and isolated installed runtime bytes match the exact source archive.",
         "post_lock_verification": "39 passed, 3 warnings in 41.56s; locked metadata, distribution allowlists, sdist rebuild and isolated installed payload verified. Later metadata-build artifacts are distinct from the source-checkpoint hashes above."
       }
+    },
+    {
+      "change": "Profile Files before xhigh review",
+      "candidate": {
+        "commit": "11b7d695314d2cda5b10b4bbcf5bf733c26be3b3",
+        "status": "locked",
+        "note": "Files runtime-source checkpoint with definitive offline regression. The following evidence/UI-test commit updates the packaged register; its build is a distinct artifact input. Native/deployed acceptance remains assigned to DEPLOYMENT_AGENT."
+      },
+      "offline_evidence": {
+        "status": "PASS on Linux x86_64 / Python 3.12.14; Files native/deployed acceptance remains open",
+        "record": "openspec/changes/add-profile-file-exchange/references/implementation-handoff.md",
+        "checks": [
+          {
+            "command": "python -m pytest -q -rs -m 'not browser' --maxfail=10",
+            "result": "1510 passed, 64 skipped, 24 deselected, 11 warnings in 293.81s (0:04:53)",
+            "log_sha256": "2d0ecefa28795f6d2ce724c37af8efcbc7d8e39c24e3279b6004a89bbf267558"
+          },
+          {
+            "command": "ruff check src tests chrome_engine foxprofile_ext; ruff format --check src tests chrome_engine foxprofile_ext",
+            "result": "PASS; 272 files already formatted",
+            "log_sha256": "12f4c66ee1144bfd461369b6252e3f04ea8033aa219ea73a2987a10fb91ffa3a"
+          },
+          {
+            "command": "node --check foxprofile_ext/assets/panel-files.js; node --check foxprofile_ext/assets/panel.js; node --check foxprofile_ext/assets/panel-manual.js",
+            "result": "PASS"
+          },
+          {
+            "command": "OPENSPEC_TELEMETRY=0 openspec validate add-profile-file-exchange --type change --strict --no-interactive --json",
+            "result": "PASS with OpenSpec 1.16.0; valid=true, issues=[]; three relative links resolve",
+            "log_sha256": "ddf38787f974d16435fb70e2ba4afe437ef8bc7e03b492a563dc92cfcd4defc7"
+          },
+          {
+            "command": "python tools/check_extension_compatibility.py; python tools/check_extension_compatibility.py --rehearse",
+            "result": "PASS: 90 route/method entries, 105 hooks, 42 launch callsites; all four unsafe drift cases rejected; restored source passes",
+            "log_sha256": "f2c4bc598c53380b4c60b5d69c311b1d9ddb10f3d7ab10f4517cafbbb15b3595"
+          },
+          {
+            "command": "python -m pytest -q tests/test_ext_compatibility.py tests/test_ext_compatibility_gate.py tests/test_ext_packaging.py tests/test_ext_files_ui.py",
+            "result": "44 passed, 3 warnings in 43.37s; locked metadata, runtime payload allowlists, sdist rebuild, isolated installation and expanded drop-event behavior",
+            "log_sha256": "343cc58b64eb34fc486e927fe6a56aa1bddec529ce0e934b88f955bc0af8b328"
+          }
+        ],
+        "limits": "44 browser DOM/module and 20 native/confinement prerequisite skips; 24 actual Chromium-engine cases deselected. Local TLS, filesystem, SQLite, process and Node fixtures do not establish deployed two-host or native browser acceptance. Overlapping focused counts are not summed."
+      },
+      "live_evidence": {
+        "status": "NOT RUN for add-profile-file-exchange; assigned to a separate deployment agent",
+        "owner": "DEPLOYMENT_AGENT; protected Linux x86-64 and ARM64 Master/Worker",
+        "record": "openspec/changes/add-profile-file-exchange/references/implementation-handoff.md"
+      },
+      "release_inputs": {
+        "status": "Verified Files artifacts from the exact runtime-source checkpoint; final evidence metadata is separate",
+        "runtime_source_revision": "11b7d695314d2cda5b10b4bbcf5bf733c26be3b3",
+        "runtime_source_tree": "9cba9c51ffbc05c31ef44c85c7edefafc2600917",
+        "wheel_filename": "foxprofile-2.4.1-py3-none-any.whl",
+        "wheel_sha256": "77d84ad94bd59322c72373b4683b0581a6ff1e8abcdab016ae5d4f95a3b8fa8e",
+        "sdist_filename": "foxprofile-2.4.1.tar.gz",
+        "sdist_sha256": "e03c557555e945818c38da163c7eefe35c71a834be338c0a2e3b2a4c47069894",
+        "source_date_epoch": 1795997332,
+        "runtime_payload_files": 250,
+        "dependency_report": "deploy/extension/dependencies-files-py312-linux.txt",
+        "dependency_report_sha256": "d6577f5b2e1e0a944091f9276f0925b29f1f2aec3a57a1ac979037ac68f98e79",
+        "dependency_report_scope": "Observed Linux x86_64 Python 3.12.14 environment, including installed build/test tools; package versions without source locations or credentials. Actual native browser executable identities remain a deployment obligation.",
+        "artifact_verification": "PASS: exact source bytes match wheel, sdist and isolated installed runtime",
+        "note": "These hashes identify the exact source-checkpoint artifacts. The subsequent evidence/UI-test commit changes packaged compatibility.json and is a distinct artifact input. Prior artifact receipts remain bound to their original revisions.",
+        "post_lock_verification": "44 passed, 3 warnings in 43.37s; final evidence register and expanded Node drop-event harness verified. The metadata-build artifacts remain distinct from the source-checkpoint hashes above."
+      },
+      "published_evidence_commit": "fc135f97187223b98dfe07d06752461b30273973"
     }
   ],
   "merged_upstream": {

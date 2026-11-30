@@ -8,7 +8,22 @@ Source: the approved `add-profile-file-exchange` package and shared `foxprofile-
 
 ## Review status
 
-The subsequent xhigh review is in progress; see `code-review-cc.md`. Source/artifact receipts below identify the pre-review checkpoint and remain historical. Corrected source must receive fresh final verification and distribution hashes before deployment.
+The requested non-security `code-review-cc -xhigh -fix` is complete for available offline checks. All 55 confirmed findings are fixed; CC26/37 remain explicit deployment gates, and CC46 was refuted. The 12 independent batches and one fresh sweep are recorded in [code-review-cc.md](code-review-cc.md), with all 58 candidates in [code-review-cc-audit.json](code-review-cc-audit.json).
+
+## Current reviewed source and distributions
+
+Use runtime source **`fd62da3394277c3206abafb6f99df80398f15f5a`**, tree **`be228f2327e6f33909fff6d775f5befbb9c47a7e`**, and the matching artifacts below. Whole-source verification: **1754 passed, 64 skipped, 24 deselected, 11 warnings in 319.27s (0:05:19)**. Ruff/format (285 files), three JavaScript modules, strict OpenSpec and compatibility/rehearsal (90 routes, 107 hooks, 42 launch callsites) pass. All 251 runtime payload files match the exact source archive, wheel, sdist and isolated installation. [offline-verification.json](offline-verification.json) contains command/log hashes, input identities and the complete receipt.
+
+| Artifact | SHA-256 |
+|---|---|
+| `foxprofile-2.4.1-py3-none-any.whl` | `2a272d1e164282ee4b92d1ddd40b6b0c43065d81e0bacca53984d1d037f10c26` |
+| `foxprofile-2.4.1.tar.gz` | `8eedf91b6f3d02bf6d4b0abe59985e614aeb97f3077952c4542a8e681884c550` |
+
+Build timestamp: `SOURCE_DATE_EPOCH=1796006954`. The subsequent evidence commit changes packaged `compatibility.json` and is a distinct artifact input; rebuilding any later revision requires recording its own hashes. Executable/test source remains the reviewed checkpoint. Earlier receipts below are historical only.
+
+64 prerequisite skips and 24 real-engine cases deselected. Linux filesystem, SQLite, owned process, local TLS/ASGI and Node DOM fixtures do not establish native browsers or deployed multi-host acceptance. Focused selections overlap and are not summed. No nginx executable was available. The observed Camoufox Python 0.5.9 environment does not validate the selected shared 0.5.10b2 runtime.
+
+Final locked-metadata/package/UI selection: **44 passed, 3 warnings in 45.41s**. Log SHA-256: `b54a217e49427312d3a903f194648f437e2ac41f6c6de2ad150d44b397970cd8`. It checks the evidence register, compatibility hooks, package payload, sdist rebuild, isolated installation and actual Files DOM harness. Only receipt fields were filled afterward; executable/test source and hook contracts did not change.
 
 ## Implemented surfaces
 
@@ -46,7 +61,7 @@ Stop closes file admission and starts exact browser termination concurrently wit
 
 Snapshot limits remain 512 MiB compressed, 2 GiB expanded and 100,000 members. Native downloads can exceed those bounds. A successful Files upload/download is not proof that a later full profile snapshot will fit; failed return keeps the existing unsaved/recovery behavior.
 
-## Offline verification record
+## Historical pre-review verification record
 
 The runtime/source checkpoint is **`11b7d695314d2cda5b10b4bbcf5bf733c26be3b3`**, tree **`9cba9c51ffbc05c31ef44c85c7edefafc2600917`**. The foundation commit is `183e2dd66911905904477f0854aef6fe1226fb77`; the personal API/Worker backend is `99754929a727b8a36d85eee2dff28546bad8b788`; native launch is `6c766c3ad05f703a873c428400f86c53dff7f62b`; maintenance is `c3ed821fe7c6b19c2a49b0742905306d4f9c8027`; shared UI is `7f760fd9cb5fab38790022b5fc2ede7871c49ba8`. The checkpoint also aligns existing migration, native-runner and Worker-proof regression fixtures with the implemented contracts.
 
@@ -75,7 +90,7 @@ python -m pytest -q tests/test_ext_compatibility.py tests/test_ext_compatibility
 Log SHA-256: `343cc58b64eb34fc486e927fe6a56aa1bddec529ce0e934b88f955bc0af8b328`. This separately verifies the final metadata, distribution allowlists, sdist rebuild, isolated installed payload and drop handling while active, busy or stale. Drops cannot bubble to the surrounding page or upload into a newly selected profile. The component required no runtime correction. Final OpenSpec validation still passes. Only receipt fields were filled after this run; executable source and hook contracts did not change.
 
 
-## Distribution identity
+## Historical pre-review distribution identity
 
 Fresh distributions were built from `git archive 11b7d695314d2cda5b10b4bbcf5bf733c26be3b3` with `SOURCE_DATE_EPOCH=1795997332`, using installed build tools without downloading dependencies. All **250 runtime payload files** match that exact source archive in the wheel, sdist and an isolated `pip install --no-index --no-deps --no-compile` target.
 
@@ -84,7 +99,7 @@ Fresh distributions were built from `git archive 11b7d695314d2cda5b10b4bbcf5bf73
 | `foxprofile-2.4.1-py3-none-any.whl` | `77d84ad94bd59322c72373b4683b0581a6ff1e8abcdab016ae5d4f95a3b8fa8e` |
 | `foxprofile-2.4.1.tar.gz` | `e03c557555e945818c38da163c7eefe35c71a834be338c0a2e3b2a4c47069894` |
 
-These hashes identify the source-checkpoint artifacts. The following evidence commit updates the packaged compatibility register, documentation and an offline UI test; its build is a distinct artifact input. The deployment agent should use the exact source/artifact pair above, or rebuild its chosen later revision and record new hashes. Earlier 2.4.1 artifacts remain historical receipts for their own revisions.
+These original hashes remain historical receipts for their own source checkpoint. They do not certify the review corrections. Use the current reviewed source/artifact pair near the top of this handoff, or rebuild a later chosen revision and record new hashes.
 
 ## Requirement coverage
 

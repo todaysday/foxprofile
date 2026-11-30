@@ -137,8 +137,23 @@ The first outer user/PID namespace fixture passed locally, but GitHub rejected
 the production browser's nested user namespace. The revised setup creates only
 a private mount namespace and restores the original runner UID, GID, groups and
 home before pytest. The selected Python and its library path are passed explicitly.
-Shell syntax, quoting, environment reset and selection were checked locally;
-privileged mount execution requires the GitHub runner and remains a CI gate.
+Shell syntax, quoting, environment reset and selection were checked locally.
+The [GitHub native job](https://github.com/todaysday/foxprofile/actions/runs/46357574366/job/141645145426)
+then passed on `bf94d1829589b3c5a917932a20ae9d3024873709`: 113 browser/native/package
+cases and the separate confined-container case. This establishes the mount-only
+fixture on the hosted runner; the complete final-head matrix remains the PR gate.
+
+The remaining 19 Windows failures in the corrected-source run had fixture causes.
+Six Worker lifecycle tests now retain their explicit directory-preparation fixture
+after construction; the manual-admission helper models private metadata only for
+its exact temporary service directory. Malformed-proof tests consume a completed
+future containing the real inventory sample, independently of the 10 ms sampling
+deadline. Existing slow-sampler tests retain real asynchronous execution.
+The same dependency model reproduced all 19 failures before these edits and passed
+all 19 afterward; all 90 tests in the six affected modules passed. An independent
+correctness and Code Simplifier review passed. No production code, assertion,
+skip or timeout budget changed. Actual Windows results remain recorded in the
+final PR checks, separately from this local dependency model.
 
 Final corrected-source metadata/package/UI verification: **44 passed, 3 warnings in 47.88s**.
 Only receipt fields and documentation were filled afterward.

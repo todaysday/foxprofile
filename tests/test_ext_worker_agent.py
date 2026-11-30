@@ -539,7 +539,9 @@ def test_acknowledged_run_retention_is_bounded_without_pruning_live_or_unacked_s
     assert unacked_proof in database.stopped_proofs(include_acknowledged=False)
 
 
-def test_parallel_exit_callback_and_stop_create_one_immutable_clean_archive(tmp_path, monkeypatch):
+def test_parallel_exit_callback_and_stop_create_one_immutable_clean_archive(
+    tmp_path, monkeypatch, isolated_worker_directory
+):
     from foxprofile_ext.workers import profile_store
 
     entered_pack = threading.Event()

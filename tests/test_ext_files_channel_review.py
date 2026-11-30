@@ -304,6 +304,18 @@ def test_malformed_retained_proof_keeps_heartbeat_lease_and_durable_record(
                 await incoming.put(None)
 
     async def scenario():
+        loop = asyncio.get_running_loop()
+        run_in_executor = loop.run_in_executor
+
+        def completed_sample(executor, function, *args):
+            if function != agent._heartbeat_sample:
+                return run_in_executor(executor, function, *args)
+            # Inventory validation must not depend on SQLite finishing within 10 ms.
+            result = loop.create_future()
+            result.set_result(function(*args))
+            return result
+
+        monkeypatch.setattr(loop, "run_in_executor", completed_sample)
         await asyncio.wait_for(agent._serve_connection(Socket(), 1), 2)
 
     asyncio.run(scenario())

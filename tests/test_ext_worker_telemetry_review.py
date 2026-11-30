@@ -385,7 +385,9 @@ def test_hidden_cgroup_ancestors_are_unknown(tmp_path, cgroup_proc):
         read_local_metrics(tmp_path, proc_root=cgroup_proc)
 
 
-def test_invalid_service_timeout_stops_before_watchdog_or_systemd_ready(tmp_path, monkeypatch):
+def test_invalid_service_timeout_stops_before_watchdog_or_systemd_ready(
+    tmp_path, monkeypatch, isolated_worker_directory
+):
     from foxprofile_ext.workers import agent as module
 
     template = _agent(tmp_path)

@@ -1,6 +1,8 @@
 """Distributed Stop, exact local dispatch, and manual capability preflight."""
 
 import asyncio
+import os
+import stat
 import time
 from types import SimpleNamespace
 
@@ -14,6 +16,7 @@ from foxprofile_ext.dto import (
     RuntimeDescriptor,
 )
 from foxprofile_ext.errors import DomainError, ErrorCode
+from foxprofile_ext.manual import factory as manual_factory
 from foxprofile_ext.manual.factory import build_manual_gateway
 from foxprofile_ext.storage import ManualLeaseDAO, SessionDAO, UserDAO
 from foxprofile_ext.storage.capacity import ProcessLiveness, RunStatus
@@ -106,7 +109,26 @@ def test_local_dispatch_keeps_first_selected_run_after_replacement(
     assert cluster.ledger.get(replacement.ref).status is replacement.status
 
 
-def _gateway_for(cluster):
+def _gateway_for(cluster, monkeypatch):
+    state_root = cluster.db.path.with_name(".foxprofile-manual")
+    lstat = type(state_root).lstat
+
+    def private_state_metadata(path):
+        info = lstat(path)
+        if path != state_root:
+            return info
+        # These admission tests use an already prepared Linux service directory.
+        values = list(info)
+        values[stat.ST_MODE] = stat.S_IFMT(info.st_mode) | 0o700
+        values[stat.ST_UID] = 1000
+        return os.stat_result(values)
+
+    monkeypatch.setattr(type(state_root), "lstat", private_state_metadata)
+    monkeypatch.setattr(
+        manual_factory,
+        "os",
+        SimpleNamespace(**{**vars(manual_factory.os), "getuid": lambda: 1000}),
+    )
     now = time.time()
     UserDAO(cluster.db).bootstrap_admin("operator", "operator", "fixture-hash")
     SessionDAO(cluster.db).create("session", "operator", "fixture-token-digest", now - 1, now + 600)
@@ -151,7 +173,7 @@ def test_missing_manual_backend_cannot_claim_a_helperless_lease(
         raise DomainError(ErrorCode.MANUAL_UNSUPPORTED_RUNTIME)
 
     monkeypatch.setattr(cluster.hub, "command", command)
-    gateway, actor = _gateway_for(cluster)
+    gateway, actor = _gateway_for(cluster, monkeypatch)
     try:
         with pytest.raises(DomainError) as blocked:
             gateway.service.create(actor, run.ref.profile_id)
@@ -248,7 +270,7 @@ def test_supported_remote_open_without_reply_keeps_lease_in_recovery(
         raise DomainError(ErrorCode.WORKER_UNAVAILABLE)
 
     monkeypatch.setattr(cluster.hub, "command", command)
-    gateway, actor = _gateway_for(cluster)
+    gateway, actor = _gateway_for(cluster, monkeypatch)
     try:
         with pytest.raises(DomainError) as unavailable:
             gateway.service.create(actor, run.ref.profile_id)

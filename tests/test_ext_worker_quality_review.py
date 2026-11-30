@@ -34,7 +34,9 @@ from tests.test_ext_worker_agent import _agent
 from tests.test_ext_worker_profile_store import _write_browser_state, _write_identity
 
 
-def test_worker_releases_launch_profiles_and_idle_run_locks(tmp_path, monkeypatch):
+def test_worker_releases_launch_profiles_and_idle_run_locks(
+    tmp_path, monkeypatch, isolated_worker_directory
+):
     agent = _agent(tmp_path)
     agent.connection_generation = 5
     runtime = agent.runtime

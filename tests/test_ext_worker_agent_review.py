@@ -154,7 +154,9 @@ def test_worker_launch_uses_verified_binaries_and_prepares_camoufox_only(tmp_pat
         runtime.shutdown(0)
 
 
-def test_capacity_drop_during_preparation_prevents_launch(tmp_path, monkeypatch):
+def test_capacity_drop_during_preparation_prevents_launch(
+    tmp_path, monkeypatch, isolated_worker_directory
+):
     agent = _agent(tmp_path)
     ref = BrowserRunRefDTO("profile", "run-budget")
     available = 128 << 20
@@ -199,7 +201,9 @@ def test_capacity_drop_during_preparation_prevents_launch(tmp_path, monkeypatch)
     ("exit_code", "completed"),
     [(0, True), (0, False), (17, False), (-9, False), (None, False), (17, True)],
 )
-def test_supervisor_exit_controls_worker_stop_proof(tmp_path, monkeypatch, exit_code, completed):
+def test_supervisor_exit_controls_worker_stop_proof(
+    tmp_path, monkeypatch, exit_code, completed, isolated_worker_directory
+):
     agent = _agent(tmp_path)
     ref, identity, ledger = _owned_run(agent)
     data = agent.state_dir / "profiles" / ref.run_id
@@ -252,7 +256,9 @@ def test_supervisor_exit_controls_worker_stop_proof(tmp_path, monkeypatch, exit_
     assert ("archive_digest" in proof) == expected_clean
 
 
-def test_restarted_worker_retains_stopped_copy_after_staging_exhaustion(tmp_path, monkeypatch):
+def test_restarted_worker_retains_stopped_copy_after_staging_exhaustion(
+    tmp_path, monkeypatch, isolated_worker_directory
+):
     agent = _agent(tmp_path)
     agent.connection_generation = 1
     ref, identity, ledger = _owned_run(agent)

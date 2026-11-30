@@ -842,3 +842,34 @@ cannot execute the privileged mount step; GitHub CI remains authoritative.
 Application source and the b613f38 artifact receipt are unchanged. The corrected
 source's Windows CI also completed and its remaining fixture failures are being
 resolved as a separate batch before merge.
+
+## Files/automation PR — remaining Windows fixture batch (2026-11-30)
+
+Both Windows versions reported the same 19 failures. Six lifecycle functions
+reached Linux directory initialization after their constructor-only fixture ended;
+four manual-admission cases needed prepared service-directory metadata; nine
+inventory-validation cases raced the intentionally bounded 10 ms SQLite sampler.
+The correction reuses the explicit lifetime-scoped directory fixture, models
+metadata only for the exact manual fixture path and supplies completed futures
+containing the real inventory samples. The independent slow-sampler tests keep
+their asynchronous execution. Production code, existing assertions, skips and
+timeout budgets are unchanged.
+
+The concrete Windows dependency model produced 19 failures before and 19 passes
+after. All six affected modules pass: 90 tests, 3 dependency warnings in 6.65s.
+Ruff check/format and diff checks pass. Independent correctness and Code Simplifier
+review found no required changes; the parent review agrees that each dependency
+model belongs in its existing test/helper, with no shared or autouse abstraction.
+
+Evidence SHA-256:
+- Before: `30613d5523265179297c8315dcdaed7e97f2975ef9f39c684b88828e73b3ff72`.
+- After: `5d623b47599acd352bd9c6c3a386b2c50502b99e9c49b12342e5a54ec9830cfb`.
+- Affected suite: `930d3d86778e2860ccede12a744651e3442a049354051bcb607d293f4c298c68`.
+- Independent review: `e516e5fe7e2c580f4cf7000ee6c0d831366d8a396c8bc8630c9c2146c9732647`.
+
+The mount-only native fixture is now confirmed by GitHub run 46357574366 on
+`bf94d1829589b3c5a917932a20ae9d3024873709`: 113 tests passed in 151.07s and the
+separate confined-container case passed in 4.08s. Log SHA-256:
+`a2cffc4eefdb61aa108354ba5bc221709a34d6d646a6cb441d36dc900fdd18ab`.
+All eight final-head PR jobs must still pass before merge. The exact b613f38
+runtime artifact receipt and separately assigned deployed acceptance are unchanged.

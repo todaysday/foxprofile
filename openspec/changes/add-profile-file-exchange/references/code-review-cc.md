@@ -85,3 +85,14 @@ Independent batch v05 confirmed CC20/21/22. Worker response parsing now accumula
 Validation: Files protocol/Worker/transport-review selection — **55 passed, 3 warnings**; log SHA-256 `80411d1ca37a08fd9b86f45615bd29c5f8aa052d7399f748d9cdd30504664443`. The final regression harness against the immutable original runtime produces **6 failed, 4 passed**, including real loopback aiohttp source truncation, fragmented error responses and a distinct asyncio-timeout-class model. The model is not a claim of an executed Python 3.10 interpreter. Intermediate stream-fixture failures were corrected by providing a connected protocol; they are not acceptance results. The existing HTTPX response adapter now models consuming reads and EOF.
 
 Code Simplifier keeps bounded parsing in one response helper and preserves the locally captured source exception without depending on aiohttp exception-chain internals. Ruff lint/format and whitespace checks pass.
+
+
+### Late browser completion and Files drainage
+
+Independent batch v07 confirmed CC29/30/31/34. The Worker records verified clean tree/helper completion before the bounded Files wait, retains one completion task for that exact run, and resumes archive/proof publication after handles close. Connection replacement retains the clean-save intent and cannot authorize the old generation. The local trusted supervisor stays available to journal its clean-session receipt before releasing the claim. The parent watcher also retains exact-dead abnormal-run reconciliation across late Files cleanup, stopping without release on unknown liveness, process replacement or manager shutdown. No elapsed timeout releases a live or unknown Files owner.
+
+CC31 required no additional executor change: the previously committed AnyIO Files isolation already permits browser Stop while Files threads are occupied. Its new saturation regression fails on the immutable original runtime and passes on the corrected implementation.
+
+Validation: new exit regressions plus affected existing Worker/supervisor/runtime cases — **25 passed, 2 warnings**; log SHA-256 `225314d25bda57b3d06a16f15c56dae6b0e19d5f89f6fc2939609cd1af5143ed`. Twelve new cases include actual SQLite state, owned file handles, a synthetic child/supervisor and receipt-before-release checks; native browsers are not exercised. Initial implementation reproduced five failures and four controls. The new Worker fixture declares its Linux primitive dependency; pure protocol tests remain portable. Source compatibility contracts report no drift.
+
+Code Simplifier reuses the current supervisor, watcher, finalization lock and Files drain instead of creating another cleanup service. Completion tasks are joined on disconnect/shutdown; exact generation checks are repeated after the awaited drain. Ruff lint/format and whitespace checks pass.

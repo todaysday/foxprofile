@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TextIO
 
 from ..dto import BrowserRunRefDTO, ProcessIdentity
-from ..storage.capacity import CapacityLedger, ProcessLiveness
+from ..storage.capacity import CapacityLedger, ProcessLiveness, RunStatus
 from ..storage.database import ExtensionDatabase
 from .confinement import ConfinementSpec, build_confined_command
 from .processes import _process_group_liveness, _runtime_liveness, _signal_group
@@ -334,8 +334,20 @@ def supervise(config_stream: TextIO, output: TextIO) -> int:
 
             # Natural browser exit uses the same admission/drain barrier as explicit Stop.
             ledger.mark_stopping(ref)
-            if not wait_for_file_quiescence(database, ref):
-                clean = False
+            # Keep this trusted completion owner alive until Files really
+            # closes; its clean receipt must precede releasing the claim.
+            while True:
+                run = ledger.get(ref)
+                if (
+                    run is None
+                    or run.host_id != host_id
+                    or run.process != identity
+                    or run.status is not RunStatus.STOPPING
+                ):
+                    clean = False
+                    break
+                if wait_for_file_quiescence(database, ref):
+                    break
         if clean and claimed and ledger is not None:
             # The trusted supervisor has completed its final cleanup, will
             # create no further children, and verified the browser boundary.

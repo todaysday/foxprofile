@@ -442,6 +442,7 @@ class WorkerAgent:
         self._events: asyncio.Queue[dict[str, Any]] | None = None
         self._send_lock: asyncio.Lock | None = None
         self._commands: dict[str, asyncio.Task] = {}
+        self._exit_tasks: dict[str, asyncio.Task] = {}
         self._command_cache: OrderedDict[str, tuple[str, dict[str, Any], int]] = OrderedDict()
         self._command_cache_bytes = 0
         # Holders and waiters keep their lock alive; idle generations need no cache.
@@ -504,6 +505,7 @@ class WorkerAgent:
                     delay = min(30.0, delay * 2)
         finally:
             self.files.cancel_all()
+            self._shutdown.set()
             active_before_shutdown = ()
             with contextlib.suppress(Exception):
                 active_before_shutdown = self.runtime.ledger.active_runs()
@@ -527,7 +529,10 @@ class WorkerAgent:
                             with contextlib.suppress(Exception):
                                 await self._finalize_stopped(ref, reason="loss", event=False)
                     finally:
-                        await asyncio.to_thread(self.watchdog.close, 65)
+                        try:
+                            await asyncio.to_thread(self.watchdog.close, 65)
+                        finally:
+                            await self._cancel_exit_tasks()
 
     async def stop(self) -> None:
         self.files.cancel_all()
@@ -691,6 +696,7 @@ class WorkerAgent:
                 task.cancel()
             await asyncio.gather(*tuple(self._commands.values()), return_exceptions=True)
             self._commands.clear()
+            await self._cancel_exit_tasks()
             self._events = None
             self._send_lock = None
 
@@ -1049,8 +1055,6 @@ class WorkerAgent:
     async def _finalize_stopped(
         self, ref: BrowserRunRefDTO, *, reason: str, event: bool
     ) -> dict[str, Any]:
-        if not await self.files.drain(ref, STOP_DRAIN_SECONDS):
-            raise DomainError(ErrorCode.RUN_UNCERTAIN)
         lock = self._finalize_locks.setdefault(ref.run_id, asyncio.Lock())
         async with lock:
             # An explicit stop and BrowserLauncher callback can arrive at the
@@ -1058,6 +1062,9 @@ class WorkerAgent:
             # immutable archive/proof is produced for this run generation.
             existing = self._proof_for_run(ref.run_id)
             if existing is not None:
+                if not await self.files.drain(ref, STOP_DRAIN_SECONDS):
+                    raise DomainError(ErrorCode.RUN_UNCERTAIN)
+                existing["files_quiescent"] = True
                 if event:
                     self._emit_event({"type": "stopped", "proof": existing})
                 return existing
@@ -1100,12 +1107,17 @@ class WorkerAgent:
                 "manual_helpers_stopped": manual_ok,
                 "reason": reason,
             }
-        proof["files_quiescent"] = True
         if reason == "clean":
-            # Record tree and helper death before any fallible archive work. A
-            # retry packages this stopped copy without repeating process control.
+            # Preserve verified tree/helper death before the bounded Files wait
+            # or archive work. A late close must not turn this clean exit into loss.
             retry = context.get("clean_stopped") is True
             context = self.database.update_run_context(ref.run_id, clean_stopped=True)
+            if self.connection_generation != context["connection_generation"]:
+                raise DomainError(ErrorCode.SYNC_FAILED)
+        if not await self.files.drain(ref, STOP_DRAIN_SECONDS):
+            raise DomainError(ErrorCode.RUN_UNCERTAIN)
+        proof["files_quiescent"] = True
+        if reason == "clean":
             if self.connection_generation != context["connection_generation"]:
                 raise DomainError(ErrorCode.SYNC_FAILED)
             archive_path = self.state_dir / "sync" / f"{ref.run_id}.zip"
@@ -1359,21 +1371,65 @@ class WorkerAgent:
         self._emit_event({"type": "event", "event": "running", **asdict(ref)})
 
     def _browser_exited(self, ref: BrowserRunRefDTO, generation: int, clean: bool) -> None:
+        context = self.database.run_context(ref.run_id)
+        if context is None or any(
+            context.get(key) != expected
+            for key, expected in (
+                ("profile_id", ref.profile_id),
+                ("worker_id", self.worker_id),
+                ("worker_boot_id", self.boot_id),
+                ("connection_generation", generation),
+            )
+        ):
+            return
         self.files.cancel_run(ref)
         loop = self._loop
         if loop is None or loop.is_closed():
             return
         current = self.connection_generation == generation and not self._shutdown.is_set()
-        future = asyncio.run_coroutine_threadsafe(
-            self._finalize_stopped(
-                ref, reason="clean" if clean and current else "loss", event=True
-            ),
-            loop,
-        )
+        reason = "clean" if clean and current else "loss"
+
+        def start_completion() -> None:
+            if ref.run_id in self._exit_tasks:
+                return
+            task = loop.create_task(self._complete_browser_exit(ref, generation, reason))
+            self._exit_tasks[ref.run_id] = task
+
+            def finished(completed: asyncio.Task) -> None:
+                self._exit_tasks.pop(ref.run_id, None)
+                if not completed.cancelled():
+                    completed.exception()
+
+            task.add_done_callback(finished)
+
         # callback thread must not block BrowserLauncher monitor thread
-        future.add_done_callback(
-            lambda completed: completed.exception() if not completed.cancelled() else None
-        )
+        loop.call_soon_threadsafe(start_completion)
+
+    async def _complete_browser_exit(
+        self, ref: BrowserRunRefDTO, generation: int, reason: str
+    ) -> None:
+        while True:
+            files_pending = not self.files.quiescent(ref)
+            try:
+                await self._finalize_stopped(ref, reason=reason, event=True)
+                return
+            except DomainError as error:
+                if (
+                    error.code is not ErrorCode.RUN_UNCERTAIN
+                    or not files_pending
+                    or self.connection_generation != generation
+                    or self._shutdown.is_set()
+                ):
+                    raise
+                # Retain this existing completion owner across drain grace periods.
+                # Actual handle closure, never elapsed time, permits the next step.
+                await self.files.drain(ref, STOP_DRAIN_SECONDS)
+
+    async def _cancel_exit_tasks(self) -> None:
+        tasks = tuple(self._exit_tasks.values())
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     def _emit_event(self, message: dict[str, Any]) -> None:
         loop, queue = self._loop, self._events

@@ -562,7 +562,27 @@ class RuntimeSupervisor:
             run.process is not None
             and self._probe_run(run.host_id, run.process) is ProcessLiveness.DEAD
         ):
-            self.ledger.release_after_exit(ref, run.process, self._probe_run)
+            from ..files.transfers import wait_for_file_quiescence
+
+            identity = run.process
+            self.ledger.mark_stopping(ref)
+            # Reuse this run's watcher while a late Files owner is joining.
+            while not wait_for_file_quiescence(self.database, ref, timeout=0.5):
+                with self._lock:
+                    if self._closed:
+                        return
+                current = self.ledger.get(ref)
+                if (
+                    current is None
+                    or current.process != identity
+                    or current.host_id != self.host_id
+                    or self._probe_run(current.host_id, identity) is not ProcessLiveness.DEAD
+                ):
+                    return
+            with self._lock:
+                if self._closed:
+                    return
+            self.ledger.release_after_exit(ref, identity, self._probe_run)
             self._forget_terminal_run(ref)
 
 

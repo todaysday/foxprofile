@@ -755,3 +755,38 @@ metadata/package/UI selection is recorded in the structured verification receipt
 Live acceptance stays open with the deployment agent; no new security review.
 
 Final metadata/package/UI verification: 44 passed, 3 warnings in 47.37s; log SHA-256`4165a8ee37d72a8712690be5a90d62109b8b1cfcc50d3258481d840c2f10e291`. All 50 relative documentation links resolve. Only evidence fields and documentation were filled afterward.
+
+## Files/automation PR — CI corrections (2026-11-30)
+
+Initial PR CI found additional native and cross-platform failures. Runtime fixes
+retain uncertain ownership while positively excluding unrelated current-namespace
+processes, and preserve an exact durable CLOSED result across a concurrent probe.
+The before-fix native reproducer failed with an unrelated nondumpable process;
+the corrected native/runtime selection passed 136 cases and the separate exact
+confined-container case passed. Independent correctness and Code Simplifier review
+found no required correction. No stop timeout was increased.
+
+Windows archive export now uses fresh lstat identities; catalog locks perform no
+pre-acquisition byte I/O; restore handles Windows directory publication without
+overwriting a concurrent destination. Seven dependency regressions failed against
+the previous source; the corrected archive/catalog/maintenance/API/profile-store
+selection passed 194 cases. Platform fixtures preserve their behavioral assertions
+and native prerequisites. The timestamp test fixes time before normal rendering;
+noVNC retains exact bytes and uses portable manifest keys.
+
+Root fixture verification passed 183 cases initially; two TLS roundtrip failures
+exposed missing private-directory mode in the new isolated test setup. Restoring
+that setup invariant made both cases pass, including clean profile return and
+staging-full retention. The isolated Container now reuses the existing unused
+Files double. The one Node startup timeout in the first Windows 3.12 job was absent
+on Windows 3.11 at the same source; full CI will retest it without changing its
+behavioral assertions or timeout. Existing source/artifact receipts remain scoped
+to their original commit until the separate corrected-source evidence checkpoint.
+
+Code Simplifier pre-commit review: both independent production reviews pass. The
+four production files use existing state, lock and publication paths; the only
+new helper expresses the narrow namespace-equality proof. Root reviewed the test
+boundaries and reused the existing unused-Files fixture. No extra production
+abstraction or unsupported-runtime fallback was added. Full Ruff check/format
+passes for 313 Python files; compatibility remains 96 routes, 111 hooks and 42
+launch callsites. The initial integration receipts are retained as historical.

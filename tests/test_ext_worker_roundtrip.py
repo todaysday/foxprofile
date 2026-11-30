@@ -232,7 +232,7 @@ def _wait_for(predicate, timeout=5):
     raise AssertionError("condition was not reached before timeout")
 
 
-def test_worker_agent_roundtrip_over_trusted_tls(tmp_path, monkeypatch):
+def test_worker_agent_roundtrip_over_trusted_tls(tmp_path, monkeypatch, isolated_worker_directory):
     import foxprofile_ext.workers.channel as channel_module
 
     monkeypatch.setattr(channel_module, "HEARTBEAT_INTERVAL_SECONDS", 1)
@@ -351,7 +351,7 @@ def test_worker_agent_roundtrip_over_trusted_tls(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("staging_full", [False, True])
 def test_worker_agent_distributed_start_sync_and_close_over_tls(
-    tmp_path, monkeypatch, staging_full
+    tmp_path, monkeypatch, staging_full, isolated_worker_directory
 ):
     import foxprofile_ext.workers.channel as channel_module
 

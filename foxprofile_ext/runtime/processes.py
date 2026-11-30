@@ -360,7 +360,9 @@ class RuntimeSupervisor:
                         self._forget_terminal_run(ref)
                     return stopped
             if liveness is ProcessLiveness.UNKNOWN:
-                return False
+                # The supervisor may have committed CLOSED between the probe's
+                # active-row read and its descriptor lookup. Recheck durable state.
+                break
             time.sleep(min(interval, max(0.0, deadline - time.monotonic())))
             interval = min(interval * 2, 0.8)
         current = self.ledger.get(ref)
@@ -808,6 +810,30 @@ def _process_group_liveness(identity: ProcessIdentity) -> ProcessLiveness:
     return ProcessLiveness.UNKNOWN if uncertain else ProcessLiveness.DEAD
 
 
+def _shares_current_pid_namespace(process: Path) -> bool:
+    """Prove equality only when both processes occupy this procfs mount's namespace."""
+    for directory, expected_pid in (
+        (Path("/proc/self"), os.getpid()),
+        (process, int(process.name)),
+    ):
+        try:
+            status = directory.joinpath("status").read_text(encoding="ascii")
+        except (OSError, UnicodeError):
+            return False
+        rows = [line.split()[1:] for line in status.splitlines() if line.startswith("NSpid:")]
+        if len(rows) != 1 or len(rows[0]) != 1:
+            return False
+        value = rows[0][0]
+        if (
+            not value.isascii()
+            or not value.isdecimal()
+            or int(value) <= 0
+            or int(value) != expected_pid
+        ):
+            return False
+    return True
+
+
 def _runtime_liveness(identity: ProcessIdentity, namespace: str | None) -> ProcessLiveness:
     group = _process_group_liveness(identity)
     if group is not ProcessLiveness.DEAD:
@@ -833,7 +859,16 @@ def _runtime_liveness(identity: ProcessIdentity, namespace: str | None) -> Proce
             fields = stat[stat.rfind(")") + 2 :].split()
             if fields[0] in {"Z", "X"}:
                 continue
-            if os.readlink(entry / "ns/pid") == namespace:
+            try:
+                candidate_namespace = os.readlink(entry / "ns/pid")
+            except PermissionError:
+                # One NSpid value identifies the procfs mount's PID namespace.
+                # If self has one too, this is our namespace, already excluded
+                # above. Nested or unreadable hierarchies prove nothing.
+                if _shares_current_pid_namespace(entry):
+                    continue
+                raise
+            if candidate_namespace == namespace:
                 return ProcessLiveness.LIVE
         except FileNotFoundError:
             continue

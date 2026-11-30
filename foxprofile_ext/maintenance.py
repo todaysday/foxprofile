@@ -14,7 +14,7 @@ import stat
 import sys
 import tempfile
 import time
-from contextlib import closing
+from contextlib import closing, suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -360,7 +360,18 @@ def restore(snapshot: Path, destination: Path) -> None:
         # Recheck immediately before replacing the empty directory.
         if any(destination.iterdir()) or destination.is_symlink():
             raise MaintenanceError("restore destination changed during copy")
-        staging.replace(destination)
+        if os.name == "nt":
+            # Windows cannot replace a directory. Remove only the still-empty
+            # destination; rename refuses any concurrently recreated entry.
+            destination.rmdir()
+            try:
+                staging.rename(destination)
+            except BaseException:
+                with suppress(FileExistsError):
+                    destination.mkdir(mode=0o700)
+                raise
+        else:
+            staging.replace(destination)
     finally:
         if staging.exists():
             shutil.rmtree(staging)

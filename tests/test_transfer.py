@@ -1,5 +1,8 @@
 import json
+import os
 import zipfile
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -189,7 +192,7 @@ def test_export_without_data_portable_fallback_keeps_regular_identity_and_skips_
     outside = tmp_path / "outside.txt"
     outside.write_bytes(b"outside profile data")
     (data / "chrome_persona.json").symlink_to(outside)
-    monkeypatch.delattr(transfer.os, "O_NOFOLLOW")
+    monkeypatch.delattr(transfer.os, "O_NOFOLLOW", raising=False)
 
     ok, archive_path = export_to_zip(Profile(name="safe"), str(data), str(tmp_path), False)
 
@@ -211,7 +214,7 @@ def test_export_with_data_portable_fallback_verifies_nested_files(tmp_path, monk
     outside = tmp_path / "outside.txt"
     outside.write_bytes(b"outside profile data")
     (nested / "Preferences").symlink_to(outside)
-    monkeypatch.delattr(transfer.os, "O_NOFOLLOW")
+    monkeypatch.delattr(transfer.os, "O_NOFOLLOW", raising=False)
 
     ok, archive_path = export_to_zip(Profile(name="safe"), str(data), str(tmp_path), True)
 
@@ -221,6 +224,10 @@ def test_export_with_data_portable_fallback_verifies_nested_files(tmp_path, monk
         assert "data/Default/Preferences" not in archive.namelist()
 
 
+@pytest.mark.skipif(
+    not hasattr(os, "O_NOFOLLOW") or os.open not in os.supports_dir_fd,
+    reason="descriptor-relative no-follow race requires native directory FDs",
+)
 @pytest.mark.parametrize("swap_at", ["leaf", "parent"])
 def test_export_with_data_does_not_follow_symlink_installed_after_scan(
     tmp_path, monkeypatch, swap_at
@@ -261,6 +268,108 @@ def test_export_with_data_does_not_follow_symlink_installed_after_scan(
         transfer.os.supports_dir_fd | {replace_with_symlink},
     )
     ok, archive_path = export_to_zip(Profile(name="safe"), str(data), str(tmp_path), True)
+
+    assert ok and swapped
+    with zipfile.ZipFile(archive_path) as archive:
+        assert not any(name.endswith("/Cookies") for name in archive.namelist())
+        assert all(b"outside profile data" not in archive.read(name) for name in archive.namelist())
+
+
+@pytest.mark.parametrize("include_data", [False, True])
+def test_portable_export_reads_file_identity_when_directory_entry_has_none(
+    tmp_path, monkeypatch, include_data
+):
+    from src.models.profile import Profile
+    from src.services.profile import transfer
+
+    data = tmp_path / "data"
+    (data / "Default").mkdir(parents=True)
+    (data / "fingerprint.json").write_bytes(b"identity")
+    (data / "Default" / "Cookies").write_bytes(b"cookies")
+    outside = tmp_path / "outside"
+    outside.write_bytes(b"outside")
+    (data / "chrome_persona.json").symlink_to(outside)
+    original_scandir = os.scandir
+
+    class ZeroedDirectoryEntries:
+        def __init__(self, path):
+            self.records = []
+            with original_scandir(path) as entries:
+                for entry in entries:
+                    values = list(entry.stat(follow_symlinks=False))
+                    values[1:4] = [0, 0, 0]
+                    info = os.stat_result(values)
+                    self.records.append(
+                        SimpleNamespace(
+                            name=entry.name,
+                            path=entry.path,
+                            stat=lambda *, follow_symlinks=False, info=info: info,
+                        )
+                    )
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            pass
+
+        def __iter__(self):
+            return iter(self.records)
+
+    portable_os = SimpleNamespace(
+        **{key: value for key, value in os.__dict__.items() if key != "O_NOFOLLOW"}
+    )
+    portable_os.scandir = ZeroedDirectoryEntries
+    monkeypatch.setattr(transfer, "os", portable_os)
+
+    ok, archive_path = transfer.export_to_zip(
+        Profile(name="safe"), str(data), str(tmp_path), include_data
+    )
+
+    assert ok
+    with zipfile.ZipFile(archive_path) as archive:
+        assert archive.read("data/fingerprint.json") == b"identity"
+        assert "data/chrome_persona.json" not in archive.namelist()
+        if include_data:
+            assert archive.read("data/Default/Cookies") == b"cookies"
+        else:
+            assert "data/Default/Cookies" not in archive.namelist()
+
+
+@pytest.mark.parametrize("swap_at", ["leaf", "parent"])
+def test_portable_export_rejects_symlink_installed_between_scan_and_open(
+    tmp_path, monkeypatch, swap_at
+):
+    from src.models.profile import Profile
+    from src.services.profile import transfer
+
+    data = tmp_path / "data"
+    nested = data / "Default"
+    nested.mkdir(parents=True)
+    target = nested / "Cookies"
+    target.write_bytes(b"own profile data")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    canary = outside / "Cookies"
+    canary.write_bytes(b"outside profile data")
+    monkeypatch.delattr(transfer.os, "O_NOFOLLOW", raising=False)
+    original_open = Path.open
+    swapped = False
+
+    def replace_before_open(path, *args, **kwargs):
+        nonlocal swapped
+        if path == target and not swapped:
+            if swap_at == "leaf":
+                target.unlink()
+                target.symlink_to(canary)
+            else:
+                nested.rename(data / "Default-original")
+                nested.symlink_to(outside, target_is_directory=True)
+            swapped = True
+        return original_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", replace_before_open)
+    ok, archive_path = transfer.export_to_zip(Profile(name="safe"), str(data), str(tmp_path), True)
 
     assert ok and swapped
     with zipfile.ZipFile(archive_path) as archive:

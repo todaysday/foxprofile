@@ -13,6 +13,7 @@ import sys
 import threading
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import aiohttp
 import anyio
@@ -104,18 +105,20 @@ def _agent(tmp_path, *, runtime=None, session=None, watchdog=None):
     state_dir.mkdir(mode=0o700, exist_ok=True)
     database = WorkerExecutionDatabase(state_dir / "runtime.sqlite3")
     manifest = VerifiedManifest(_DIGEST, ("camoufox",), {"binaries": {}, "native": {}})
-    agent = WorkerAgent(
-        worker_id="worker-a",
-        credential="a-private-worker-credential",
-        master_url="wss://master.example.test",
-        state_dir=state_dir,
-        database=database,
-        manifest=manifest,
-        runtime=runtime or SimpleNamespace(),
-        watchdog=watchdog or _Watchdog(),
-        boot_id="11111111-1111-4111-8111-111111111111",
-        session=session,
-    )
+    # Protocol tests supply a prepared directory without requiring POSIX ownership.
+    with patch("foxprofile_ext.workers.agent.secure_worker_directory", return_value=state_dir):
+        agent = WorkerAgent(
+            worker_id="worker-a",
+            credential="a-private-worker-credential",
+            master_url="wss://master.example.test",
+            state_dir=state_dir,
+            database=database,
+            manifest=manifest,
+            runtime=runtime or SimpleNamespace(),
+            watchdog=watchdog or _Watchdog(),
+            boot_id="11111111-1111-4111-8111-111111111111",
+            session=session,
+        )
     return agent
 
 

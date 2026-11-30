@@ -46,7 +46,7 @@ security-angle review or live deployment is included.
   the client-owned input contract. Native Downloads and Myuri composition were
   exercised together with real Python adapters and controlled driver doubles.
 
-## Combined offline verification
+## Initial combined offline verification
 
 Locked combined runtime source: **`fdc0aba4c0315778521e7bde571e5d33abc8f3b2`**, tree
 `73ac9a90ebc240343ce550696066fecea370af6e`. The following evidence commit changes metadata only.
@@ -79,6 +79,33 @@ Other dependencies are observed test inputs; no native browser acceptance is imp
 Final locked metadata/package/UI selection: **44 passed, 3 warnings in 47.37s**. All 50 relative
 documentation links resolve. Only receipt fields and documentation changed after
 this selection; runtime/test source is unchanged.
+
+## PR CI corrections
+
+The first [PR CI run](https://github.com/todaysday/foxprofile/actions/runs/46352695810)
+exercised additional Chromium/native and Windows/macOS cases. Its findings produced
+the following corrections after the initial runtime checkpoint above:
+
+- Native cleanup excludes an unreadable namespace symlink only after valid,
+  single-entry `NSpid` rows prove that the candidate and service share the current
+  namespace, already excluded as the target. Ambiguous, nested or unavailable
+  evidence retains uncertain occupancy. Stop rechecks the exact durable CLOSED
+  state when its probe races with completed cleanup.
+- Windows portable export uses fresh path metadata to retain regular profile
+  files. Catalog locking no longer touches another owner's locked byte before
+  acquisition. Restore publishes into a rechecked empty destination without
+  replacing concurrently created contents.
+- Tests use explicit simulated Worker/platform inputs where native filesystem
+  behavior is unrelated to their contract. Actual directory-FD and namespace
+  cases retain their native prerequisites. UI timestamp setup runs before login;
+  noVNC integrity uses portable manifest paths and exact vendored checkout bytes.
+
+The runtime regression passed **136 cases**, plus the exact confined-container
+case. The archive/catalog/maintenance regression passed **194 cases**. Independent
+correctness and Code Simplifier reviews cover the production corrections. These
+focused checks do not relabel the initial full-suite or artifact receipts. The
+following evidence checkpoint records the corrected source and distributions;
+the PR must pass its complete CI matrix before merge. Live acceptance stays open.
 
 ## Remaining deployment acceptance
 

@@ -81,11 +81,8 @@ def catalog_lock(path: str | Path, *, timeout: float | None = None) -> Iterator[
             if os.name == "nt":
                 import msvcrt
 
-                lock_file.seek(0)
-                if not lock_file.read(1):
-                    lock_file.seek(0)
-                    lock_file.write(b"0")
-                    lock_file.flush()
+                # Windows byte-range locks may extend past EOF. Reading or writing
+                # this byte before acquisition fails while another process owns it.
                 lock_file.seek(0)
                 while True:
                     try:

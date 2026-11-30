@@ -1,6 +1,7 @@
 """Exercise real Master WebSocket frames, correlation and admin boundaries."""
 
 import asyncio
+import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
@@ -13,8 +14,9 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from foxprofile_ext.application import ProtectedApplication
-from foxprofile_ext.dto import BrowserRunRefDTO, PrincipalDTO, PrincipalKind, Role
+from foxprofile_ext.dto import BrowserRunRefDTO, PrincipalDTO, PrincipalKind, ProcessIdentity, Role
 from foxprofile_ext.errors import DomainError, ErrorCode
+from foxprofile_ext.files import transfers
 from foxprofile_ext.files.contracts import FilesError, FilesOwner
 from foxprofile_ext.files.transfers import TransferManager
 from foxprofile_ext.storage.capacity import RunStatus
@@ -415,15 +417,34 @@ def _wait_events(predicate):
 
 @pytest.mark.parametrize("source", ["stopped", "heartbeat"])
 def test_stop_proof_drain_receives_files_cancel_ack_on_same_connection(
-    channel_api, tmp_path, source
+    channel_api, tmp_path, source, monkeypatch
 ):
     api = channel_api
+    # Keep real durable reservations and drain/cancel, without native staging I/O.
+    directory_fd = tmp_path / "directory-fd-fixture"
+    directory_fd.write_bytes(b"")
+    monkeypatch.setattr(
+        transfers,
+        "os",
+        SimpleNamespace(
+            O_RDONLY=0,
+            O_DIRECTORY=0,
+            O_NOFOLLOW=0,
+            open=lambda *_args: os.open(directory_fd, os.O_RDONLY),
+            fchmod=lambda *_args: None,
+            getpid=lambda: 123,
+            fstatvfs=lambda _fd: SimpleNamespace(f_bavail=1024, f_frsize=4096),
+            close=os.close,
+        ),
+    )
+    monkeypatch.setattr(transfers, "process_identity", lambda pid: ProcessIdentity(pid, 456))
+    monkeypatch.setattr(transfers, "current_host_id", lambda: "fixture-host:fixture-boot")
     manager = TransferManager(api.registry.database, tmp_path / "files")
     accepted, outcomes = Event(), []
     with connect(api) as socket, ThreadPoolExecutor() as pool:
         run = ready(socket)
         owner = FilesOwner.from_run(run)
-        operation = manager.begin(owner, "download", 3, lambda: None)
+        operation = manager.begin(owner, "download", 3, lambda: None, staged=False)
         coordinator = SimpleNamespace(
             files=SimpleNamespace(
                 remote=True,

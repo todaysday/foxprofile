@@ -9,6 +9,8 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import contextmanager
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -461,6 +463,57 @@ def test_failed_restore_preserves_empty_destination(installation, tmp_path, monk
     assert not list(tmp_path.glob(".foxprofile-restore-*"))
 
 
+@pytest.mark.parametrize("outcome", ["success", "failed-rename", "concurrent-destination"])
+def test_windows_restore_publishes_without_replacing_existing_directory(
+    installation, tmp_path, monkeypatch, outcome
+):
+    import foxprofile_ext.maintenance as maintenance
+
+    snapshot = tmp_path / "snapshot"
+    backup(installation, snapshot)
+    destination = tmp_path / "copy"
+    destination.mkdir()
+    monkeypatch.setattr(maintenance, "os", SimpleNamespace(**(os.__dict__ | {"name": "nt"})))
+    original_rename, original_replace = Path.rename, Path.replace
+
+    def windows_replace(path, target):
+        if Path(target).is_dir():
+            raise PermissionError("Windows cannot replace an existing directory")
+        return original_replace(path, target)
+
+    def windows_rename(path, target):
+        target = Path(target)
+        if path.name.startswith(".foxprofile-restore-"):
+            if outcome == "failed-rename":
+                raise OSError("controlled publication failure")
+            if outcome == "concurrent-destination":
+                target.mkdir()
+                (target / "concurrent").write_bytes(b"preserve me")
+            if target.exists():
+                raise FileExistsError("destination already exists")
+        return original_rename(path, target)
+
+    monkeypatch.setattr(Path, "replace", windows_replace)
+    monkeypatch.setattr(Path, "rename", windows_rename)
+    if outcome == "success":
+        restore(snapshot, destination)
+        assert (
+            destination / "profiles/Sample/cookies.sqlite"
+        ).read_bytes() == b"synthetic-cookie-fixture"
+        assert (destination / "installation.json").is_file()
+    else:
+        with pytest.raises(
+            OSError, match="controlled publication failure|destination already exists"
+        ):
+            restore(snapshot, destination)
+        assert destination.is_dir()
+        if outcome == "failed-rename":
+            assert list(destination.iterdir()) == []
+        else:
+            assert (destination / "concurrent").read_bytes() == b"preserve me"
+    assert not list(tmp_path.glob(".foxprofile-restore-*"))
+
+
 def test_future_schema_blocks_maintenance_without_modification(installation, tmp_path):
     migrate(installation)
     future_version = _SCHEMA_VERSION + 1
@@ -552,6 +605,40 @@ def test_catalog_lock_windows_waits_indefinitely_after_contention(tmp_path, monk
 
     assert attempts == [msvcrt.LK_NBLCK] * 3
     assert sleeps == [0.05, 0.05]
+
+
+@pytest.mark.parametrize("initial_data", [b"", b"existing lock byte"])
+def test_windows_catalog_lock_does_not_read_a_contended_byte_before_locking(
+    tmp_path, monkeypatch, initial_data
+):
+    path = tmp_path / "profiles.lock"
+    path.write_bytes(initial_data)
+    real_open = locking._open_lock_file
+    calls = []
+
+    def blocked_io(*_args):
+        raise PermissionError("another process holds this byte")
+
+    @contextmanager
+    def contended_file(path):
+        with real_open(path) as stream:
+            yield SimpleNamespace(
+                seek=stream.seek, fileno=stream.fileno, read=blocked_io, write=blocked_io
+            )
+
+    monkeypatch.setattr(locking, "_open_lock_file", contended_file)
+    monkeypatch.setattr(locking, "os", SimpleNamespace(**(os.__dict__ | {"name": "nt"})))
+    monkeypatch.setitem(
+        sys.modules,
+        "msvcrt",
+        SimpleNamespace(
+            LK_NBLCK=1, LK_UNLCK=2, locking=lambda fd, mode, length: calls.append((mode, length))
+        ),
+    )
+    with catalog_lock(path):
+        assert calls == [(1, 1)]
+    assert calls == [(1, 1), (2, 1)]
+    assert path.read_bytes() == initial_data
 
 
 def test_catalog_lock_windows_timeout_and_unrelated_errors(tmp_path, monkeypatch):

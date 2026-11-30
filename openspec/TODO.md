@@ -194,3 +194,5 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 - [x] Lock merged runtime source `fdc0aba4c0315778521e7bde571e5d33abc8f3b2` and its 260-file wheel/sdist/isolated-install receipt; full combined offline result: 2168 passed, 67 skipped, 24 deselected, 11 warnings in 361.66s (0:06:01). Parent receipts remain historical.
 
 - [x] Verify final integration metadata, compatibility, package/rebuild/isolated installation and Files UI: 44 passed, 3 warnings in 47.37s. Native acceptance remains open.
+
+- [x] Correct PR CI findings in bounded batches: exact namespace-equality proof and concurrent CLOSED Stop state, Windows portable export/catalog locking/restore, and isolated platform-specific fixtures. Native runtime regression: 136 passed plus the exact confined-container case; archive/catalog/maintenance regression: 194 passed. Preserve uncertain occupancy, archive identity checks and unsupported-host rejection. New exact-source artifacts and the PR's complete CI matrix supersede the initial integration checkpoint only when separately recorded.

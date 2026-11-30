@@ -1,6 +1,21 @@
-"""Opt-in doubles for tests that compose services without exercising Files I/O."""
+"""Opt-in doubles for service composition without native filesystem initialization."""
+
+from pathlib import Path
 
 import pytest
+
+
+@pytest.fixture
+def isolated_worker_directory(monkeypatch):
+    from foxprofile_ext.workers import agent
+
+    def prepared_directory(path):
+        directory = Path(path).resolve()
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        directory.chmod(0o700)
+        return directory
+
+    monkeypatch.setattr(agent, "secure_worker_directory", prepared_directory)
 
 
 @pytest.fixture

@@ -979,9 +979,9 @@ def test_admin_worker_status_and_memory_are_localized(panel_page, language, labe
 def test_profile_status_keeps_two_readable_lines(panel_page, language, placeholder, warnings):
     page, state = panel_page
     state.profiles[0]["execution_location"] = "remote"
+    page.clock.set_fixed_time("2026-02-01T12:34:00")
     login(page)
     page.locator(f"[data-lang={language}]").click()
-    page.evaluate("liveSince.set('profile-a', new Date(2026, 1, 1, 12, 34)); render()")
     page.evaluate("document.fonts.ready.then(() => true)")
     live, idle = page.locator(".row.body .c-stamp").all()
     assert live.locator(":scope > span").count() == 2

@@ -419,9 +419,12 @@ class CapacityLedger:
             return True
 
     def recover(
-        self, probe: Callable[[str, ProcessIdentity], ProcessLiveness | str]
+        self,
+        probe: Callable[[str, ProcessIdentity], ProcessLiveness | str],
+        *,
+        local_only: bool = False,
     ) -> RecoveryReport:
-        """Probe local processes only; remote uncertainty stays owned per profile."""
+        """Reconcile local ownership; a local-only follow-up preserves Worker state."""
         with self.database.transaction() as connection:
             connection.execute("UPDATE capacity_recovery SET blocked = 1 WHERE singleton = 1")
             rows = tuple(
@@ -435,7 +438,8 @@ class CapacityLedger:
         for row in rows:
             record = self._record(row)
             if record.worker_id is not None or _is_remote_host(record.host_id):
-                decisions.append((row, ProcessLiveness.UNKNOWN))
+                if not local_only:
+                    decisions.append((row, ProcessLiveness.UNKNOWN))
             elif row["pid"] is None:
                 decisions.append((row, ProcessLiveness.DEAD))
             else:

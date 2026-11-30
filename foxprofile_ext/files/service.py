@@ -11,7 +11,7 @@ from src.utils.validation import validate_profile_name
 
 from ..errors import DomainError, ErrorCode
 from ..policy import require_personal
-from ..storage.capacity import RunStatus
+from ..storage.capacity import ProcessLiveness, RunStatus
 from .contracts import (
     MAX_DOWNLOAD_BYTES,
     MAX_METADATA_BYTES,
@@ -37,7 +37,7 @@ class ProfileFiles:
     def __init__(self, application, coordinator, data_dir, database):
         self.application = application
         self.coordinator = coordinator
-        self.data_dir = Path(data_dir).absolute()
+        self.data_dir = Path(data_dir).resolve()
         self.transfers = TransferManager(
             database, database.path.with_name(f".{database.path.name}.files")
         )
@@ -66,6 +66,16 @@ class ProfileFiles:
                 raise FilesError(409, "stale_run") from None
             root = None
         else:
+            runtime = self.coordinator.runtime
+            record = runtime.registry.get(run.ref)
+            if (
+                run.host_id != runtime.host_id
+                or run.process is None
+                or record is None
+                or record.descriptor.supervisor != run.process
+                or runtime._probe_run(run.host_id, run.process) is not ProcessLiveness.LIVE
+            ):
+                raise FilesError(409, "stale_run" if scope is not None else "profile_not_running")
             if not validate_profile_name(profile.name)[0]:
                 raise FilesError(409, "file_unavailable")
             root = self.data_dir / profile.name

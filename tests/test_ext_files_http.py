@@ -21,6 +21,7 @@ from foxprofile_ext.files.contracts import FilesError, FilesOwner
 from foxprofile_ext.files.service import ProfileFiles
 from foxprofile_ext.policy import require_profile_access
 from foxprofile_ext.runtime.coordinator import RuntimeCoordinator
+from foxprofile_ext.runtime.registry import RuntimeRegistry
 from foxprofile_ext.storage import (
     AssignmentDAO,
     CapacityLedger,
@@ -78,7 +79,12 @@ def env(tmp_path, monkeypatch, request):
         require_profile_access(actor, ref, assignments.is_assigned)
         return actor
 
-    runtime = SimpleNamespace(host_id="host", data_dir=data)
+    runtime = SimpleNamespace(
+        host_id="host",
+        data_dir=data,
+        registry=RuntimeRegistry(database, ledger),
+        _probe_run=lambda *_: ProcessLiveness.LIVE,
+    )
     coordinator = RuntimeCoordinator(
         CapacityService(ledger, assignments),
         ledger,
@@ -94,7 +100,7 @@ def env(tmp_path, monkeypatch, request):
     runs = {}
     for profile in (alpha, beta):
         run = ledger.reserve((profile.profile_id,), "host").runs[0]
-        assert ledger.claim(run.ref, "host", identity)
+        assert runtime.registry.register_supervisor(run.ref, "host", identity)
         assert ledger.mark_running(run.ref)
         runs[profile.profile_id] = ledger.get(run.ref)
     app = FastAPI()
@@ -200,6 +206,83 @@ def test_shared_staging_survives_deleting_a_preexisting_profile_name(env):
     assert {item["name"] for item in listing(env)["items"]} == {"before.bin", "after.bin"}
 
 
+@pytest.mark.parametrize(
+    "state", ["foreign_host", "unknown", "missing_descriptor", "changed_supervisor"]
+)
+def test_unverified_local_run_cannot_open_files(env, state):
+    item = upload(env).json()
+    scope = listing(env)["run_scope"]
+    runtime = env.files.coordinator.runtime
+    run = env.runs[env.alpha.profile_id]
+    if state == "foreign_host":
+        runtime.host_id = "another-host-boot"
+    elif state == "unknown":
+        runtime._probe_run = lambda *_: ProcessLiveness.UNKNOWN
+    else:
+        with env.database.transaction() as db:
+            if state == "missing_descriptor":
+                db.execute("DELETE FROM runtime_descriptors WHERE run_id = ?", (run.ref.run_id,))
+            else:
+                db.execute(
+                    "UPDATE runtime_descriptors SET supervisor_start_ticks = supervisor_start_ticks + 1 WHERE run_id = ?",
+                    (run.ref.run_id,),
+                )
+    with env.database.transaction() as db:
+        db.execute("UPDATE capacity_recovery SET blocked = 1")
+    responses = [
+        env.client.get(env.base),
+        env.client.get(env.base, params={"run_scope": scope}),
+        upload(env, "new.bin", scope=scope),
+        env.client.get(
+            env.base + "/sample.bin",
+            params={"run_scope": scope, "entry_version": item["entry_version"]},
+        ),
+        env.client.delete(
+            env.base + "/sample.bin",
+            headers={
+                **env.headers,
+                "X-Foxprofile-Run-Scope": scope,
+                "If-Match": item["entry_version"],
+            },
+        ),
+    ]
+    assert [response.status_code for response in responses] == [409] * 5
+    directory = env.data / env.alpha.name / "Downloads"
+    assert (directory / "sample.bin").exists()
+    assert not (directory / "new.bin").exists()
+    assert not env.files.transfers._operations
+
+
+def test_verified_local_files_do_not_depend_on_global_recovery_bit(env):
+    with env.database.transaction() as db:
+        db.execute("UPDATE capacity_recovery SET blocked = 1")
+    assert upload(env).status_code == 201
+    assert len(listing(env)["items"]) == 1
+
+
+def test_files_canonicalizes_configured_data_root_before_appending_profile(env, monkeypatch):
+    files = ProfileFiles(
+        env.files.application,
+        env.files.coordinator,
+        env.data / ".." / env.data.name,
+        env.database,
+    )
+    monkeypatch.setattr(env.client.app.state.container, "files", files)
+    try:
+        content = b"configured-root roundtrip"
+        item = upload(env, content=content).json()
+        result = listing(env)
+        assert files.data_dir == env.data.resolve()
+        response = env.client.get(
+            env.base + "/sample.bin",
+            params={"run_scope": result["run_scope"], "entry_version": item["entry_version"]},
+        )
+        assert response.status_code == 200
+        assert response.content == content
+    finally:
+        files.shutdown()
+
+
 def test_mutations_require_csrf_exact_origin_and_run_precondition(env):
     scope = listing(env)["run_scope"]
     headers = {"Content-Type": "application/octet-stream", "X-Foxprofile-Run-Scope": scope}
@@ -246,7 +329,9 @@ def test_restart_invalidates_old_list_and_download_even_same_stat(env):
     run = env.runs[env.alpha.profile_id]
     assert env.ledger.release_after_exit(run.ref, env.identity, lambda *_: ProcessLiveness.DEAD)
     replacement = env.ledger.reserve((env.alpha.profile_id,), "host").runs[0]
-    assert env.ledger.claim(replacement.ref, "host", env.identity)
+    assert env.files.coordinator.runtime.registry.register_supervisor(
+        replacement.ref, "host", env.identity
+    )
     assert env.ledger.mark_running(replacement.ref)
     stale = env.client.get(env.base, params={"run_scope": scope})
     assert stale.status_code == 409

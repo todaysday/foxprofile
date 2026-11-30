@@ -51,7 +51,10 @@ def _retained_stage(database, run, identity):
         )
 
 
-def test_reclaimed_master_stage_releases_exact_dead_local_run(tmp_path, monkeypatch):
+@pytest.mark.parametrize("initial_liveness", [ProcessLiveness.DEAD, ProcessLiveness.UNKNOWN])
+def test_reclaimed_master_stage_releases_exact_dead_local_run(
+    tmp_path, monkeypatch, initial_liveness
+):
     observed = SimpleNamespace()
 
     def build(database, catalog, auth, assignments, ledger):
@@ -60,7 +63,7 @@ def test_reclaimed_master_stage_releases_exact_dead_local_run(tmp_path, monkeypa
         observed.ledger = ledger
         observed.run = _running(ledger, "profile", host, ProcessIdentity(2**30 - 1, 1))
         _retained_stage(database, observed.run, ProcessIdentity(2**30, 1))
-        observed.initial = ledger.recover(lambda *_: ProcessLiveness.DEAD)
+        observed.initial = ledger.recover(lambda *_: initial_liveness)
         assert ledger.get(observed.run.ref).status is RunStatus.RUNNING
         observed.forgotten = []
         runtime = SimpleNamespace(
@@ -139,6 +142,8 @@ def test_post_files_recovery_preserves_live_held_unknown_and_remote_runs(tmp_pat
         assert remote.status is RunStatus.RUNNING and remote.connection_generation == 7
         assert not files_quiescent(observed.ledger.database, observed.runs["held"].ref)
         assert observed.forgotten == []
+        with observed.ledger.database.read() as db:
+            assert db.execute("SELECT blocked FROM capacity_recovery").fetchone()[0] == 1
     finally:
         container.shutdown()
 

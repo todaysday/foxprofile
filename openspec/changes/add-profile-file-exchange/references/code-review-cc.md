@@ -53,3 +53,18 @@ Independent batch v03 confirmed CC09, CC10, CC14 and CC15.
 Validation: Files review/HTTP/Worker plus Worker agent/review selection — **103 passed, 3 warnings** (log SHA-256 `807efba2ef292c4aac40451b43d6908f6dff98cac001451e4059ff643a63a8b7`). Final new-regression selection — **12 passed, 3 warnings** (log SHA-256 `4550a4735f9e2bcab712005462237908f755c66981413db016638546890fb53f`). The same corrected test harness against the immutable pre-review runtime yields **9 failed, 3 passed**, as expected. An earlier diagnostic harness mishandled empty h11 wire fragments and was interrupted; it is not acceptance evidence.
 
 Code Simplifier reused one owned-I/O helper for both public and Worker transport, kept lifecycle shielding in the existing join helper, and folded final attachment validation into the streaming loop instead of introducing a second buffer or whole-file copy. Ruff, formatting, whitespace and compatibility checks pass (90 routes, 105 hooks, 42 launch callsites).
+
+### Local runtime readiness and maintenance
+
+Independent batch v04 confirmed CC16, CC17, CC18 and CC19. CC19 is a pre-existing defect in the touched maintenance function, rather than a newly introduced regression.
+
+| ID | Corrected behavior | Regression evidence |
+|---|---|---|
+| CC16 | Local Files requires the current runtime host, matching retained supervisor descriptor and verified run liveness. Operation revalidation repeats the same check. | Initial list, scoped refresh, upload, download and delete reject foreign-host, UNKNOWN, missing-descriptor and mismatched-supervisor runs. A separately verified healthy run still works while the global recovery bit is set. |
+| CC17 | After Files reclaims dead ownership, startup reuses local-only ledger recovery to recompute admission readiness; current remote placements/generations are preserved. | UNKNOWN-to-DEAD startup closes the last run and admits a replacement. Another unresolved local owner preserves the block, and a current remote RUNNING generation remains unchanged. |
+| CC18 | The configured data root is canonicalized before appending the validated profile name, consistently with RuntimeSupervisor. | Equivalent parent-component spelling supports list/upload/download and returns the exact bytes. Profile/Downloads rooted opens retain their existing behavior. |
+| CC19 | Maintenance accepts a historical descriptor only when run/profile/host/supervisor PID/start identity exactly match a closed run. Descriptor history is retained. | Real register/RUNNING/DEAD-close sequence passes; changed profile, host or supervisor identity and the existing orphan/active-state cases still fail. |
+
+Validation: `python -m pytest -q tests/test_ext_files_http.py tests/test_ext_files_startup.py tests/test_ext_maintenance.py tests/test_ext_capacity.py tests/test_ext_access.py` — **134 passed, 1 skipped, 3 warnings**. Log SHA-256: `669ffec04f7b8ec612d8c14084a11c54b4682ea3c01c02d6f3f7d7559b198696`. The new targeted tests first produced 7 failures and 5 passing controls. The existing restart fixture now registers the replacement supervisor through the real registry before asserting the new run's availability; stale-scope and stale-entry assertions remain. Ruff lint/format, whitespace and compatibility checks pass.
+
+Code Simplifier reused RuntimeRegistry/process probing and CapacityLedger recovery instead of adding a parallel readiness state. Maintenance uses an exact NOT EXISTS predicate so orphan descriptors cannot disappear through an inner join.

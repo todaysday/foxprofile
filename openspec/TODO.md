@@ -115,3 +115,5 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 - [x] Complete independently verified Files cancellation/cleanup fixes (CC04/11/12/13): cancellable mutation locks and scans, last-moment publication check and joined-owner cleanup retry via drain/shutdown. Focused Files selection: 147 passed; final whole-candidate verification remains pending.
 
 - [x] Complete independently verified transport fixes (CC09/10/14/15): control executor progress, repeated-cancel cleanup ownership, AnyIO cancellation join and final-byte HTTP validation. Focused agent/Files selection: 103 passed; all 12 new regressions pass.
+
+- [x] Complete verified local readiness/recovery/maintenance fixes (CC16/17/18/19): exact local owner checks, normalized configured root, post-Files recovery readiness and matching closed descriptor history. Focused selection: 134 passed, 1 prerequisite skip.

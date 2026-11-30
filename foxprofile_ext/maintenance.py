@@ -150,7 +150,13 @@ def _assert_closed(database: Path) -> None:
         if version >= 4:
             checks.append("SELECT 1 FROM manual_leases WHERE state != 'closed' LIMIT 1")
         if version >= 5:
-            checks.append("SELECT 1 FROM runtime_descriptors LIMIT 1")
+            checks.append(
+                "SELECT 1 FROM runtime_descriptors d WHERE NOT EXISTS "
+                "(SELECT 1 FROM browser_runs r WHERE r.run_id = d.run_id "
+                "AND r.profile_id = d.profile_id AND r.host_id = d.host_id "
+                "AND r.status = 'closed' AND r.pid = d.supervisor_pid "
+                "AND r.start_ticks = d.supervisor_start_ticks) LIMIT 1"
+            )
         if version >= 7:
             checks.append("SELECT 1 FROM profile_file_transfers LIMIT 1")
         if any(connection.execute(query).fetchone() is not None for query in checks):

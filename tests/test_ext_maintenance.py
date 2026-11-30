@@ -14,9 +14,18 @@ from types import SimpleNamespace
 import pytest
 
 import foxprofile_ext.locking as locking
+from foxprofile_ext.dto import ProcessIdentity
 from foxprofile_ext.locking import catalog_lock
-from foxprofile_ext.maintenance import Installation, MaintenanceError, backup, restore
+from foxprofile_ext.maintenance import (
+    Installation,
+    MaintenanceError,
+    _assert_closed,
+    backup,
+    restore,
+)
+from foxprofile_ext.runtime.registry import RuntimeRegistry
 from foxprofile_ext.storage import AssignmentDAO, ExtensionDatabase, SettingsDAO, UserDAO
+from foxprofile_ext.storage.capacity import CapacityLedger, ProcessLiveness
 from foxprofile_ext.storage.database import _SCHEMA_VERSION
 
 
@@ -66,6 +75,28 @@ def migrate(installation):
     result = cli("migrate", "--installation", descriptor(installation), "--stopped-and-closed")
     assert result.returncode == 0, result.stderr
     return json.loads(installation.profiles_file.read_text())["Sample"]["profile_id"]
+
+
+@pytest.mark.parametrize("mismatch", [None, "profile_id", "host_id", "supervisor_start_ticks"])
+def test_historical_descriptor_requires_an_exact_closed_run(tmp_path, mismatch):
+    database = ExtensionDatabase(tmp_path / "state.db")
+    ledger = CapacityLedger(database)
+    registry = RuntimeRegistry(database, ledger)
+    run = ledger.reserve(("profile",), "host").runs[0]
+    identity = ProcessIdentity(12345, 77)
+    assert registry.register_supervisor(run.ref, "host", identity)
+    assert ledger.mark_running(run.ref)
+    assert ledger.release_after_exit(run.ref, identity, lambda *_: ProcessLiveness.DEAD)
+    if mismatch:
+        replacement = 78 if mismatch == "supervisor_start_ticks" else "other"
+        with database.transaction() as db:
+            db.execute(f"UPDATE runtime_descriptors SET {mismatch} = ?", (replacement,))
+        with pytest.raises(MaintenanceError, match="active or uncertain"):
+            _assert_closed(database.path)
+    else:
+        _assert_closed(database.path)
+    with database.read() as db:
+        assert db.execute("SELECT COUNT(*) FROM runtime_descriptors").fetchone()[0] == 1
 
 
 def test_matched_backup_restore_preserves_private_state_and_valid_capacity(installation, tmp_path):

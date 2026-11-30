@@ -345,17 +345,23 @@ class Container:
             protected_application, self.__run_coordinator, manager.data_dir, database
         )
         if built_runtime:
-            # Initial runtime recovery retained runs with old Files owners. Stage
-            # recovery has now proved those owners dead; reconcile only local
-            # trees so a current Worker connection is never reset by this pass.
+            # Reclaim local runs after Files owners close and recompute the recovery
+            # block, without resetting a current Worker connection or generation.
+            from foxprofile_ext.storage.capacity import RunStatus
+
             runtime = self.__run_coordinator.runtime
-            for run in ledger.active_runs():
-                if (
-                    run.worker_id is None
-                    and run.host_id == runtime.host_id
-                    and run.process is not None
-                    and ledger.release_after_exit(run.ref, run.process, runtime._probe_run)
-                ):
+            local_runs = tuple(
+                run
+                for run in ledger.active_runs()
+                if run.worker_id is None and run.host_id == runtime.host_id
+            )
+            ledger.recover(runtime._probe_run, local_only=True)
+            for run in local_runs:
+                current = ledger.get(run.ref)
+                if current is not None and current.status in {
+                    RunStatus.CLOSED,
+                    RunStatus.CANCELLED,
+                }:
                     runtime._forget_terminal_run(run.ref)
         return _ExtensionServices(
             auth_service, protected_application, manual_gateway_factory, files

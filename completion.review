@@ -515,3 +515,10 @@ Code Simplifier applied: split inexpensive cancellation/deadline checks from ful
 Independent v03 confirmed CC09/10/14/15. Separate Files work from the default control executor through AnyIO, preserve an idempotent prepared-upload cleanup task, shield cancellation-time joins, and validate final attachment bytes before successful HTTP completion. Empty-file headers are delayed as well; h11 client checks cover zero/one/multiple chunks.
 
 Code Simplifier applied: public and Worker routes share the existing owned-I/O helper, cancellation ownership stays in one join implementation, and a single streaming loop replaces the separate post-send finalization tail. No full download buffer or new executor lifecycle is introduced. Selection: 103 passed, 3 warnings (`807efba2ef292c4aac40451b43d6908f6dff98cac001451e4059ff643a63a8b7`); final 12 new regressions passed (`4550a4735f9e2bcab712005462237908f755c66981413db016638546890fb53f`). On immutable original runtime the same harness produced 9 expected failures and 3 unchanged controls. Ruff/format/compatibility pass; whole-candidate/live gates remain separate.
+
+
+## Profile file exchange — local readiness/recovery review (2026-11-30)
+
+Independent v04 confirmed CC16/17/18/19. Check local run host/descriptor/process before opening Files, canonicalize only the configured root, recompute local recovery after reclaiming Files ownership while preserving current Workers, and allow exact closed descriptor history through maintenance. CC19 predates the change but is in its touched function. Real registry fixtures now model both first launch and replacement runs; old scope/version assertions remain.
+
+Code Simplifier applied: reuse existing registry/probe and ledger recovery through a local-only option; preserve the selected per-run readiness gate rather than a global block; distinguish exact historical descriptors with NOT EXISTS. Files/startup/maintenance/capacity/access selection: 134 passed, 1 skipped, 3 warnings; log SHA-256 `669ffec04f7b8ec612d8c14084a11c54b4682ea3c01c02d6f3f7d7559b198696`. Ruff/format/compatibility pass. Full-source/native/deployment verification remains separately tracked.

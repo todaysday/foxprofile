@@ -76,3 +76,12 @@ Independent batch v05 confirmed CC03. Master and Worker preflight now distinguis
 Code Simplifier shares one `pending_stage_bytes` calculation between Master and Worker and reads only positive reservations (bounded by transfer admission). It uses allocated blocks rather than apparent file length and adds no progress schema, background job or per-chunk database writes.
 
 Validation: `python -m pytest -q tests/test_ext_files_transfers.py tests/test_ext_files_review.py tests/test_ext_files_worker.py` — **68 passed, 3 warnings**; log SHA-256 `e10f4c2083c2e74fbd22c951a6678ed1223e8a86940dc61733c0436c2409cba6`. Real staged files with modeled current free space cover written/unwritten Master and Worker stages, unchanged retained logical totals, and conservative opaque-manager accounting. The new cases first produced 2 failures and 3 passing controls. Existing zero-space and full logical-budget denials remain covered. Actual low-disk deployment behavior remains assigned to the deployment agent. Ruff/format/whitespace checks pass.
+
+
+### Worker protocol errors
+
+Independent batch v05 confirmed CC20/21/22. Worker response parsing now accumulates fragmented JSON to EOF within the existing 4 KiB cap, applying the cap before either success or error handling. The outbound source generator retains its actual Files/storage exception when aiohttp wraps a body-writer failure, so a changed source reaches the Master as `stale_entry`/412. Async wait handlers use `asyncio.TimeoutError`, including Python versions where it differs from the built-in exception. Cancellation and remote connection failures retain their existing semantics.
+
+Validation: Files protocol/Worker/transport-review selection — **55 passed, 3 warnings**; log SHA-256 `80411d1ca37a08fd9b86f45615bd29c5f8aa052d7399f748d9cdd30504664443`. The final regression harness against the immutable original runtime produces **6 failed, 4 passed**, including real loopback aiohttp source truncation, fragmented error responses and a distinct asyncio-timeout-class model. The model is not a claim of an executed Python 3.10 interpreter. Intermediate stream-fixture failures were corrected by providing a connected protocol; they are not acceptance results. The existing HTTPX response adapter now models consuming reads and EOF.
+
+Code Simplifier keeps bounded parsing in one response helper and preserves the locally captured source exception without depending on aiohttp exception-chain internals. Ruff lint/format and whitespace checks pass.

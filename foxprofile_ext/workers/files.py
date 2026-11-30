@@ -252,7 +252,7 @@ class WorkerFiles:
             )
         try:
             await asyncio.wait_for(asyncio.gather(*(op.done.wait() for op in operations)), timeout)
-        except TimeoutError:
+        except asyncio.TimeoutError:
             return False
         return self.quiescent(ref)
 
@@ -287,7 +287,7 @@ class WorkerFiles:
                 if operation.owner != owner or operation.actor_id != actor:
                     raise FilesError(409, "stale_run")
                 self._cancel(operation)
-                with contextlib.suppress(TimeoutError):
+                with contextlib.suppress(asyncio.TimeoutError):
                     await asyncio.wait_for(operation.done.wait(), STOP_DRAIN_SECONDS)
             return {
                 "run_scope": owner.run_scope,
@@ -416,7 +416,14 @@ class WorkerFiles:
 
     @staticmethod
     async def _response(response):
-        body = await response.content.read(4097)
+        body = bytearray()
+        while len(body) <= 4096:
+            chunk = await response.content.read(4097 - len(body))
+            if not chunk:
+                break
+            body.extend(chunk)
+        if len(body) > 4096:
+            raise FilesError(409, "file_unavailable")
         if response.status >= 400:
             try:
                 code = json.loads(body).get("detail")
@@ -425,7 +432,7 @@ class WorkerFiles:
             if isinstance(code, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,63}", code):
                 raise FilesError(response.status, code)
             raise FilesError(409, "file_unavailable")
-        if response.status != 200 or len(body) > 4096:
+        if response.status != 200:
             raise FilesError(409, "file_unavailable")
 
     async def _upload(self, operation, payload):
@@ -454,7 +461,7 @@ class WorkerFiles:
             await _file_io(operation.stream.flush)
             await _file_io(os.fsync, operation.stream.fileno())
             await _file_io(operation.stream.seek, 0)
-        except TimeoutError:
+        except asyncio.TimeoutError:
             raise FilesError(504, "transfer_timeout") from None
 
     async def _commit(self, ref, payload, generation):
@@ -540,23 +547,37 @@ class WorkerFiles:
                 }
             )
 
-            async def chunks():
-                count = 0
-                while count < operation.size_bytes:
-                    await _file_io(self._check, operation)
-                    chunk = await _file_io(
-                        operation.stream.read, min(CHUNK_BYTES, operation.size_bytes - count)
-                    )
-                    if not chunk:
-                        raise FilesError(412, "stale_entry")
-                    count += len(chunk)
-                    yield chunk
-                    operation.last_progress = time.monotonic()
+            source_error = None
 
-            async with self.agent.session.post(
-                url, data=chunks(), headers=headers, timeout=timeout, allow_redirects=False
-            ) as response:
-                await self._response(response)
+            async def chunks():
+                nonlocal source_error
+                try:
+                    count = 0
+                    while count < operation.size_bytes:
+                        await _file_io(self._check, operation)
+                        chunk = await _file_io(
+                            operation.stream.read,
+                            min(CHUNK_BYTES, operation.size_bytes - count),
+                        )
+                        if not chunk:
+                            raise FilesError(412, "stale_entry")
+                        count += len(chunk)
+                        yield chunk
+                        operation.last_progress = time.monotonic()
+                except (FilesError, OSError) as error:
+                    # aiohttp wraps body-writer failures as connection errors.
+                    source_error = error
+                    raise
+
+            try:
+                async with self.agent.session.post(
+                    url, data=chunks(), headers=headers, timeout=timeout, allow_redirects=False
+                ) as response:
+                    await self._response(response)
+            except Exception:
+                if source_error is not None:
+                    raise source_error from None
+                raise
             await _file_io(
                 downloads.validate_download,
                 operation.name,
@@ -565,5 +586,5 @@ class WorkerFiles:
             )
             self._check(operation)
             return {"item": item, "digest": operation.digest}
-        except TimeoutError:
+        except asyncio.TimeoutError:
             raise FilesError(504, "transfer_timeout") from None

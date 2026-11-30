@@ -84,7 +84,7 @@ class _WorkerFileResponse(StreamingResponse):
             try:
                 timeout = _remaining(self.capability)
                 await asyncio.wait_for(send(message), timeout)
-            except TimeoutError:
+            except asyncio.TimeoutError:
                 self.capability.operation.cancel.set()
                 raise FilesError(504, "transfer_timeout") from None
 
@@ -173,7 +173,7 @@ async def push_download(transfer_id: str, request: Request):
         await _file_io(remote.check, capability)
         await _file_io(stage.seek, 0)
         return {"size_bytes": count, "digest": digest.hexdigest()}
-    except TimeoutError:
+    except asyncio.TimeoutError:
         error = FilesError(504, "transfer_timeout")
         raise _http_error(error) from None
     except (FilesError, DomainError, OSError) as failure:

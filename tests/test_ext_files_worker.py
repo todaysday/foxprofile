@@ -287,9 +287,13 @@ def _payload(fixture, **values):
 class _Body:
     def __init__(self, response):
         self.response = response
+        self.offset = 0
 
     async def read(self, count):
-        return (await self.response.aread())[:count]
+        body = await self.response.aread()
+        chunk = body[self.offset : self.offset + count]
+        self.offset += len(chunk)
+        return chunk
 
     async def iter_chunked(self, count):
         async for chunk in self.response.aiter_bytes(count):

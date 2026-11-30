@@ -341,7 +341,7 @@ def test_pre_spawn_rejection_returns_exact_no_process_proof_and_frees_worker_slo
     )
     agent = _agent(tmp_path, runtime=runtime)
 
-    def reject_capacity(*_args):
+    def reject_capacity(*_args, **_kwargs):
         raise DomainError(ErrorCode.NO_WORKER_MEMORY)
 
     agent._check_local_capacity = reject_capacity

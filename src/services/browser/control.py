@@ -134,9 +134,9 @@ class PageController:
         page = await self._page()
         field = page.locator(selector).first
         if clear:
-            await field.fill(text, timeout=timeout)
-        else:
-            await field.press_sequentially(text, timeout=timeout)
+            await field.fill("", timeout=timeout)
+        # Camoufox's Myuri wrapper owns the per-key timing; do not override delay.
+        await field.press_sequentially(text, timeout=timeout)
         if submit:
             await field.press("Enter")
         return await self._describe(page)

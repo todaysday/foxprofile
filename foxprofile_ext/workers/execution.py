@@ -83,6 +83,12 @@ class WorkerExecutionDatabase:
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS browser_runs_status ON browser_runs(status)"
             )
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(browser_runs)")}
+            if "automation_mode" not in columns:
+                connection.execute(
+                    "ALTER TABLE browser_runs ADD COLUMN automation_mode INTEGER NOT NULL "
+                    "DEFAULT 0 CHECK (automation_mode IN (0, 1))"
+                )
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS capacity_recovery ("
                 "singleton INTEGER PRIMARY KEY CHECK (singleton = 1), "
@@ -139,6 +145,12 @@ class WorkerExecutionDatabase:
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS runtime_descriptors_profile ON runtime_descriptors(profile_id)"
             )
+            columns = {
+                row[1] for row in connection.execute("PRAGMA table_info(runtime_descriptors)")
+            }
+            for name in ("automation_endpoint", "automation_runtime"):
+                if name not in columns:
+                    connection.execute(f"ALTER TABLE runtime_descriptors ADD COLUMN {name} TEXT")
             connection.execute("DROP VIEW IF EXISTS browser_run_placements")
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS profile_file_transfers (operation_id TEXT PRIMARY KEY, "
@@ -163,7 +175,7 @@ class WorkerExecutionDatabase:
                 "NULL AS connection_generation, 0 AS reserved_memory_bytes, "
                 "NULL AS base_revision, NULL AS storage_outcome FROM browser_runs"
             )
-            connection.execute("PRAGMA user_version = 1")
+            connection.execute("PRAGMA user_version = 2")
             connection.commit()
         except BaseException:
             if connection.in_transaction:

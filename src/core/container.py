@@ -15,6 +15,8 @@ from .logging import setup_logging
 if TYPE_CHECKING:
     from foxprofile_ext.application import ProtectedApplication
     from foxprofile_ext.auth import AuthService
+    from foxprofile_ext.automation.gateway import AutomationGateway
+    from foxprofile_ext.automation.service import AutomationService
     from foxprofile_ext.manual.factory import ManualGateway
     from foxprofile_ext.run_contracts import RunCoordinator
 
@@ -25,6 +27,7 @@ class _ExtensionServices:
     protected_application: ProtectedApplication
     manual_gateway_factory: Callable[[], ManualGateway]
     files: object
+    automation_service_factory: Callable[[], AutomationService]
 
 
 class _PrincipalScopedAdapter:
@@ -203,6 +206,26 @@ class Container:
         return self._extension_services.files
 
     @property
+    def automation_service(self) -> AutomationService:
+        """One durable automation lifecycle, composed only in protected mode."""
+        return self._get("automation", self._extension_services.automation_service_factory)
+
+    @property
+    def automation_gateway(self) -> AutomationGateway:
+        """Internal transport composition; each connection authenticates separately."""
+        return self._get("automation_gateway", self._build_automation_gateway)
+
+    def _build_automation_gateway(self):
+        from foxprofile_ext.automation.gateway import AutomationGateway
+        from foxprofile_ext.workers.automation import WorkerAutomationRelay
+
+        service = self.automation_service
+        relay = None
+        if hasattr(self.__run_coordinator, "hub"):
+            relay = WorkerAutomationRelay(service, self.__run_coordinator)
+        return AutomationGateway(service, relay)
+
+    @property
     def worker_coordinator(self):
         """Private infrastructure seam; HTTP callers authorize before using it."""
         _ = self._extension_services
@@ -249,17 +272,35 @@ class Container:
     def shutdown(self, *, timeout: float = 30.0) -> None:
         """Stop owned browser children through their configured lifecycle owner."""
         if self.__extension_enabled:
-            manual = self.__instances.get("manual")
-            if manual is not None:
-                manual.shutdown()
+            failure = None
+            automation = self.__instances.get("automation")
+            for component in (self.__instances.get("manual"), automation):
+                if component is not None:
+                    try:
+                        component.shutdown()
+                    except Exception as error:
+                        failure = failure or error
             shutdown = getattr(self.__run_coordinator, "shutdown", None)
             if callable(shutdown):
-                shutdown(timeout=timeout)
+                try:
+                    shutdown(timeout=timeout)
+                except Exception as error:
+                    failure = failure or error
             else:
                 logging.getLogger(__name__).warning(
                     "Protected browser shutdown unavailable; run coordinator is not configured."
                 )
-            self.files.shutdown()
+            try:
+                self.files.shutdown()
+            except Exception as error:
+                failure = failure or error
+            if automation is not None:
+                try:
+                    automation.reconcile_shutdown()
+                except Exception as error:
+                    failure = failure or error
+            if failure is not None:
+                raise failure
             return
         launcher = self.__instances.get("bl")
         if launcher is not None:
@@ -363,6 +404,25 @@ class Container:
                     RunStatus.CANCELLED,
                 }:
                     runtime._forget_terminal_run(run.ref)
+
+        def automation_service_factory() -> AutomationService:
+            from foxprofile_ext.automation.service import AutomationService
+
+            return AutomationService(
+                database, catalog, protected_application, self.__run_coordinator
+            )
+
+        from foxprofile_ext.storage.automation import AutomationSessionDAO
+
+        # Existing sessions must be fenced at startup, even if no service client
+        # returns. Empty installations need no idle automation thread.
+        if AutomationSessionDAO(database).active():
+            self.__instances["automation"] = automation_service_factory()
+
         return _ExtensionServices(
-            auth_service, protected_application, manual_gateway_factory, files
+            auth_service,
+            protected_application,
+            manual_gateway_factory,
+            files,
+            automation_service_factory,
         )

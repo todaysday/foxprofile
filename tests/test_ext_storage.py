@@ -33,7 +33,7 @@ def test_migration_is_restart_safe_and_database_file_is_private(tmp_path):
     with database.read() as connection:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
         setting_count = connection.execute("SELECT COUNT(*) FROM settings").fetchone()[0]
-    assert version == 8
+    assert version == 9
     assert setting_count == 1
 
     reopened = ExtensionDatabase(database_path)
@@ -62,8 +62,40 @@ def test_v1_database_upgrades_catalog_metadata_and_transfer_handles_atomically(t
         version = connection.execute("PRAGMA user_version").fetchone()[0]
     assert {"actor_user_id", "target_profile_id"} <= columns
     assert transfer_table is not None
-    assert version == 8
+    assert version == 9
     ExtensionDatabase(path)
+
+
+def test_v7_upgrade_fences_unclaimed_launches_without_inventing_clean_proof(tmp_path):
+    from foxprofile_ext.dto import ProcessIdentity
+    from foxprofile_ext.storage.capacity import CapacityLedger
+
+    database = _database(tmp_path)
+    ledger = CapacityLedger(database)
+    pending = ledger.reserve(["pending"], "local").newly_reserved[0]
+    live = ledger.reserve(["live"], "local").newly_reserved[0]
+    assert ledger.claim(live, "local", ProcessIdentity(111, 222))
+    with database.transaction() as connection:
+        connection.execute("DROP TABLE browser_run_launch_authority")
+        connection.execute("DROP TABLE local_browser_clean_exits")
+        connection.execute("DROP INDEX automation_terminal_expiry")
+        connection.execute("PRAGMA user_version=7")
+    upgraded = ExtensionDatabase(database.path)
+    ExtensionDatabase(database.path)
+    with upgraded.read() as connection:
+        states = dict(connection.execute("SELECT run_id,status FROM browser_runs"))
+        assert states == {pending.run_id: "cancelled", live.run_id: "starting"}
+        assert (
+            connection.execute("SELECT COUNT(*) FROM local_browser_clean_exits").fetchone()[0] == 0
+        )
+        assert (
+            connection.execute("SELECT COUNT(*) FROM browser_run_launch_authority").fetchone()[0]
+            == 0
+        )
+        index = connection.execute(
+            "SELECT sql FROM sqlite_master WHERE name='automation_terminal_expiry'"
+        ).fetchone()[0]
+        assert "terminal_at" in index and "WHERE state IN ('closed', 'failed')" in index
 
 
 def test_bootstrap_is_single_use_under_concurrent_process_style_writes(tmp_path):

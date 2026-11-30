@@ -156,6 +156,8 @@ class RuntimeDescriptor:
     control_token: str | None = field(default=None, repr=False)
     # Host-visible confinement boundary; browser identifies the actual engine.
     boundary: ProcessIdentity | None = field(default=None, repr=False)
+    automation_endpoint: str | None = field(default=None, repr=False)
+    automation_runtime: dict[str, str] | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         _text(self.host_id)
@@ -176,6 +178,18 @@ class RuntimeDescriptor:
             if type(self.control_port) is not int or not 1 <= self.control_port <= 65535:
                 raise DomainError(ErrorCode.VALIDATION_ERROR)
             _text(self.control_token)
+        if self.automation_endpoint is None:
+            if self.automation_runtime is not None:
+                raise DomainError(ErrorCode.VALIDATION_ERROR)
+        else:
+            from .automation.owner import validate_endpoint
+            from .automation.runtime import RuntimeUnavailable, validate_public_runtime
+
+            try:
+                validate_endpoint(self.automation_endpoint)
+                validate_public_runtime(self.automation_runtime)
+            except RuntimeUnavailable:
+                raise DomainError(ErrorCode.VALIDATION_ERROR) from None
 
 
 @dataclass(frozen=True, slots=True)

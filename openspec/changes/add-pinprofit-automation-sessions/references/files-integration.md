@@ -1,0 +1,77 @@
+# Files and automation integration
+
+## Source and scope
+
+This integration combines the reviewed Files branch at
+`cde85e700c78fa9521d1820fac578d2753923c1b` with all ten commits from
+`codex/add-pinprofit-automation-sessions` through
+`01f96f94618e1e21a19edddde117a0fd82cc79b5`, including sequential Myuri typing.
+The target is `codex/openspec-multi-user-manual-browser-workflow`; the user
+requested a PR merge with conflicts resolved. Both original histories are retained.
+
+The pre-integration Files and automation test/artifact receipts stay attached to
+their exact original source commits. They do not certify this combined source.
+Current verification is recorded below and in the compatibility register. No new
+security-angle review or live deployment is included.
+
+## Integration decisions
+
+- Master schema **9** reconciles the independent Files and automation schemas 7/8.
+  Transactional migration recognizes the existing feature family, adds the missing
+  schema and preserves run identities, Files reservations/barriers, automation
+  leases/grants and launch authority. Original snapshots remain available as
+  `deploy/extension/schema-v8.json` (Files) and
+  `deploy/extension/schema-automation-v8.json`; the current fresh schema is
+  `deploy/extension/schema-v9.json`.
+- New automation admission atomically stamps the exact session ID into the Files
+  ownership marker. Historical automation rows are backfilled only through their
+  matching run/profile/host identity. Authorized Files list/download remain
+  available; competing upload/delete are blocked throughout the lease.
+- Worker execution schema **2** preserves both additive feature sets, including
+  retained Files ownership and revision-aware context invalidation. Deploy matched
+  Master/Worker revisions; the old source checkpoints are not interchangeable.
+- API composition retains both route families. The reviewed compatibility union
+  contains **96 route/method entries, 111 hooks and 42 launch callsites**.
+- Shutdown attempts manual/automation shutdown, exact runtime cleanup, Files
+  cleanup and automation reconciliation even if a component fails. The local
+  watcher waits for Files quiescence, then retains automation save-retry ownership
+  until its existing proof allows release. Files retains its ten-second drain cap
+  within the caller deadline.
+- The Files adapter fixture implements the current Worker registry interface.
+  `requirements-dev.txt` explicitly includes pytest-asyncio, required by four
+  existing asynchronous Files HTTP tests and clean CI installations.
+- Requirements retain Python >=3.11 (initial runtime 3.12), Playwright 1.62.0,
+  Camoufox 0.5.10b2 and the pinned Myuri/Cursory inputs. Ordinary text entry keeps
+  sequential Myuri typing; automation owner humanization remains disabled for
+  the client-owned input contract. Native Downloads and Myuri composition were
+  exercised together with real Python adapters and controlled driver doubles.
+
+## Combined offline verification
+
+PENDING: final combined-source commands and receipts are filled before PR merge.
+
+The dedicated test environment uses Python 3.12.14, Camoufox 0.5.10b2,
+Playwright 1.62.0, Myuri 5.1.0 and Cursory 2.1.0. The Camoufox and Myuri wheels
+were verified against `deploy/automation/package-pins.json` before installation.
+Other dependencies are observed test inputs; no native browser acceptance is implied.
+
+## Remaining deployment acceptance
+
+Files task 5.4/slice 9, automation tasks 9.1/9.2, the attachment-target CC26
+observation and installed-nginx checks remain with `DEPLOYMENT_AGENT`. The exact
+Camoufox package pin is now implemented and checked offline; CC37 still requires
+actual owner/client deployment identities, architecture-specific browser hashes
+and native behavior. Both OpenSpec changes remain unarchived.
+
+Before live acceptance, select one combined source revision, rebuild its wheel
+and sdist, record their hashes, and install matched Master/Worker packages.
+Retain application, environment, catalog/profile and schema-9 backups from the
+same recovery point. Rollback restores the matched snapshot; an older application
+must not open the upgraded schema. Never discard uncertain ownership to permit
+an upgrade or rollback.
+
+Use [automation acceptance](../../../../docs/AUTOMATION_ACCEPTANCE.md) and the
+[Files native matrix](../../add-profile-file-exchange/references/implementation-handoff.md).
+The shared contract is byte-identical in both parent commits and the combined
+source: SHA-256 `5139d0f498340c581be0dd3d4b69fd82ef4f0bed80efd52aee84b490b40facf6`.
+The existing original-ZIP contract identity remains valid.

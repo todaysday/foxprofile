@@ -1,5 +1,7 @@
 # Bàn giao triển khai protected extension
 
+Tích hợp Files/automation dùng Master schema **9**, migrate cả schema Files và automation 7/8 trước đó mà vẫn giữ owner. Rollback cần application/data backup phù hợp. Xem [integration record](../openspec/changes/add-pinprofit-automation-sessions/references/files-integration.md) cho phạm vi source và kiểm thử chung; hash artifact cũ chỉ áp dụng cho commit gốc.
+
 Đây là bàn giao offline slice 8.3. **Slice 09 vẫn chưa hoàn tất.**
 Đã chọn target; preflight private và staging dùng một lần trên x86-64 đã bắt đầu.
 Theo yêu cầu, ARM64 chỉ thực hiện sau giai đoạn x86-64. Test synthetic và fixture
@@ -10,7 +12,9 @@ upstream. [English](EXTENSION_DEPLOY.md).
 
 ## Release, dependency và topology
 
-Khóa đúng fork commit, distribution và dependency artifact tương ứng. Đối chiếu
+Khóa đúng fork commit, distribution và dependency artifact tương ứng, dùng Python
+3.12 (tối thiểu 3.11). Automation thêm [runtime gate](AUTOMATION_RUNTIME.vi.md)
+riêng; dependency report cũ không bật automation. Đối chiếu
 `foxprofile_ext/compatibility.json`; manifest không thay thế acceptance trên host.
 Cài distribution và `requirements-extension.txt` trong environment riêng. Lưu
 riêng kết quả `python -m pip freeze --all` vào `dependencies.txt`, giữ wheel,
@@ -32,7 +36,7 @@ resource policy trước khi dùng.
 
 ## Model fingerprint cho dependency chỉ đọc
 
-Environment Camoufox 0.5.9 đã khóa cần model trong
+Environment Camoufox 0.5.10b2 đã pin cần model trong
 `camoufox/fpgen-model.json` trước khi mount dependency chỉ đọc. `camoufox fetch`
 chuẩn bị cả browser và model đã khóa. Nếu đã có browser được xác minh, chỉ chuẩn
 bị model bằng environment đã khóa:

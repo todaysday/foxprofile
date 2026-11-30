@@ -8,6 +8,7 @@ import math
 import os
 import shutil
 import signal
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -86,12 +87,18 @@ class RuntimeSupervisor:
         self._handles: dict[str, subprocess.Popen[str]] = {}
         self._owned_runs: dict[str, BrowserRunRefDTO] = {}
         self._prepared_runs: set[BrowserRunRefDTO] = set()
+        self._prepared_automation: dict[BrowserRunRefDTO, dict[str, str]] = {}
+        self._save_retries: set[BrowserRunRefDTO] = set()
         self._lock = threading.RLock()
         self._closed = False
 
     def spawn_browser(self, profile: Profile, profile_id: str, run_id: str) -> object:
         """Return a Popen-compatible supervisor handle for BrowserLauncher."""
-        return self._spawn(profile, profile_id, run_id, runner_command(profile))
+        run = self.ledger.get(BrowserRunRefDTO(profile_id, run_id))
+        automation = run is not None and run.automation_mode
+        return self._spawn(
+            profile, profile_id, run_id, runner_command(profile, automation=automation)
+        )
 
     def prepare_browser(self, profile: Profile, profile_id: str, run_id: str) -> None:
         """Prepare one admitted browser launch before the catalog lock is reacquired."""
@@ -106,11 +113,27 @@ class RuntimeSupervisor:
         try:
             if self.prepare_launch is not None:
                 self.prepare_launch(profile)
+            automation_runtime = None
+            run = self.ledger.get(ref)
+            if run is not None and run.automation_mode:
+                from ..automation.runtime import load_runtime_manifest
+
+                if profile.engine != "camoufox":
+                    raise DomainError(ErrorCode.VALIDATION_ERROR)
+                automation_runtime = load_runtime_manifest(
+                    browser_executable=self.settings.get("FOXPROFILE_CAMOUFOX_EXECUTABLE")
+                )
+                if not self.worker_execution:
+                    from ..workers.profile_store import initialize_profile_sync_database
+
+                    initialize_profile_sync_database(self.database)
             self._require_reserved(ref)
             with self._lock:
                 if self._closed:
                     raise RuntimeError("Runtime lifecycle manager has shut down")
                 self._prepared_runs.add(ref)
+                if automation_runtime is not None:
+                    self._prepared_automation[ref] = automation_runtime
         except BaseException:
             self.ledger.cancel_unclaimed(ref)
             self._forget_terminal_run(ref)
@@ -119,6 +142,7 @@ class RuntimeSupervisor:
     def discard_prepared(self, ref: BrowserRunRefDTO) -> None:
         with self._lock:
             self._prepared_runs.discard(ref)
+            self._prepared_automation.pop(ref, None)
         self._forget_terminal_run(ref)
 
     def _spawn(
@@ -157,8 +181,16 @@ class RuntimeSupervisor:
             self._owned_runs[run_id] = ref
             prepared = helper_stdin is None and ref in self._prepared_runs
             self._prepared_runs.discard(ref)
+            automation_runtime = self._prepared_automation.pop(ref, None)
         process = None
         try:
+            if current.automation_mode and (
+                not prepared
+                or helper_stdin is not None
+                or profile.engine != "camoufox"
+                or automation_runtime is None
+            ):
+                raise RuntimeError("Automation runtime must be verified before launch")
             if helper_stdin is None and self.prepare_launch is not None and not prepared:
                 self.prepare_launch(profile)
             self._require_open_and_reserved(ref)
@@ -172,6 +204,15 @@ class RuntimeSupervisor:
                 raise RuntimeError("private runtime directory is unavailable")
             private_tmp.mkdir(mode=0o700, exist_ok=True)
             private_tmp.chmod(0o700)
+            if current.automation_mode:
+                # bwrap would otherwise create this parent with its default
+                # mode while mounting the existing read-only GeoIP leaf.
+                cache = private_tmp / ".cache"
+                if cache.is_symlink():
+                    raise RuntimeError("Automation runtime cache is unavailable")
+                cache.mkdir(mode=0o700, exist_ok=True)
+                if cache.stat().st_uid != os.getuid() or cache.stat().st_mode & 0o777 != 0o700:
+                    raise RuntimeError("Automation runtime cache is not private")
             settings = {
                 **self.settings,
                 "FOXPROFILE_HEADLESS": "virtual",
@@ -191,7 +232,10 @@ class RuntimeSupervisor:
                 "helper_stdin": helper_stdin,
                 "engine": profile.engine,
                 "worker_execution": self.worker_execution,
-                "track_local_browser_data": self.track_local_browser_data,
+                "track_local_browser_data": self.track_local_browser_data
+                or (current.automation_mode and not self.worker_execution),
+                "automation_mode": current.automation_mode,
+                "automation_runtime": automation_runtime,
             }
             with self._lock:
                 if self._closed:
@@ -291,6 +335,7 @@ class RuntimeSupervisor:
                 pass
         deadline = time.monotonic() + min(float(timeout), 30.0)
         interval = 0.05
+        save_retry_requested = False
         while time.monotonic() < deadline:
             current = self.ledger.get(ref)
             if current is not None and current.status is RunStatus.CLOSED:
@@ -303,7 +348,17 @@ class RuntimeSupervisor:
                 stopped = released or (current is not None and current.status is RunStatus.CLOSED)
                 if stopped:
                     self._forget_terminal_run(ref)
-                return stopped
+                    return True
+                if not save_retry_requested:
+                    save_retry_requested = self._schedule_local_save_retry(ref, supervisor)
+                with self._lock:
+                    retrying = ref in self._save_retries
+                if not save_retry_requested or not retrying:
+                    current = self.ledger.get(ref)
+                    stopped = current is not None and current.status is RunStatus.CLOSED
+                    if stopped:
+                        self._forget_terminal_run(ref)
+                    return stopped
             if liveness is ProcessLiveness.UNKNOWN:
                 return False
             time.sleep(min(interval, max(0.0, deadline - time.monotonic())))
@@ -322,6 +377,8 @@ class RuntimeSupervisor:
             if self._owned_runs.get(ref.run_id) == ref:
                 self._owned_runs.pop(ref.run_id, None)
             self._prepared_runs.discard(ref)
+            self._prepared_automation.pop(ref, None)
+        self.registry.clear_automation(ref)
         root = self.data_dir / ".foxprofile-runtime"
         private_tmp = root / ref.run_id
         try:
@@ -335,6 +392,79 @@ class RuntimeSupervisor:
         except OSError:
             pass
 
+    def _schedule_local_save_retry(
+        self, ref: BrowserRunRefDTO, supervisor: ProcessIdentity
+    ) -> bool:
+        """Keep slow file work outside Stop's deadline and deduplicate exact-run retries."""
+        if not isinstance(self.database, ExtensionDatabase):
+            return False
+        from ..workers.profile_store import local_clean_exit
+
+        try:
+            proof = local_clean_exit(self.database, ref)
+        except sqlite3.Error:
+            return False
+        if proof is None or (
+            proof["host_id"],
+            proof["supervisor_pid"],
+            proof["supervisor_start_ticks"],
+        ) != (self.host_id, supervisor.pid, supervisor.start_ticks):
+            return False
+        with self._lock:
+            if ref in self._save_retries:
+                return True
+            if self._closed:
+                return False
+            self._save_retries.add(ref)
+        thread = threading.Thread(
+            target=self._retry_local_save, args=(ref, supervisor, proof), daemon=True
+        )
+        try:
+            thread.start()
+        except RuntimeError:
+            with self._lock:
+                self._save_retries.discard(ref)
+            return False
+        return True
+
+    def _retry_local_save(self, ref, supervisor, proof) -> None:
+        from ..workers.profile_store import record_local_session
+
+        try:
+            run = self.ledger.get(ref)
+            if (
+                run is None
+                or not run.automation_mode
+                or run.host_id != self.host_id
+                or run.process != supervisor
+                or run.status not in {RunStatus.RUNNING, RunStatus.STOPPING}
+                or self._probe_run(self.host_id, supervisor) is not ProcessLiveness.DEAD
+                or self.profile_by_name is None
+                or self.lock_path is None
+            ):
+                return
+            with catalog_lock(self.lock_path):
+                profile = self.profile_by_name(proof["profile_name"])
+                if (profile.profile_id, profile.name, profile.engine) != (
+                    ref.profile_id,
+                    proof["profile_name"],
+                    proof["engine"],
+                ):
+                    return
+                directory = self.data_dir / profile.name
+                engine = profile.engine
+            if directory.is_symlink() or directory.resolve().parent != self.data_dir:
+                return
+            record_local_session(self.database, ref, directory, engine, supervisor=supervisor)
+            if self.ledger.release_after_exit(ref, supervisor, self._probe_run):
+                self._forget_terminal_run(ref)
+        except (DomainError, OSError, sqlite3.Error, ValueError):
+            # Durable proof and unsaved ownership survive for the next maintenance pass.
+            pass
+        finally:
+            with self._lock:
+                self._save_retries.discard(ref)
+
     def control(
         self,
         profile_id: str,
@@ -344,6 +474,9 @@ class RuntimeSupervisor:
         timeout: float = 60,
     ) -> object:
         ref = BrowserRunRefDTO(profile_id, run_id)
+        run = self.ledger.get(ref)
+        if run is not None and run.automation_mode:
+            raise DomainError(ErrorCode.PROFILE_BUSY)
         record = self.registry.get(ref)
         if record is None:
             raise RuntimeError("Browser is not running")
@@ -492,7 +625,10 @@ class RuntimeSupervisor:
             is not ProcessLiveness.LIVE
         ):
             return None
-        if _runtime_liveness(descriptor.browser, descriptor.namespace) is not ProcessLiveness.LIVE:
+        if (
+            _verified_browser_liveness(descriptor.host_id, descriptor.browser, descriptor.namespace)
+            is not ProcessLiveness.LIVE
+        ):
             return None
         expected_tmp = self.data_dir / ".foxprofile-runtime" / ref.run_id
         tmp = Path(descriptor.tmp_path)
@@ -515,15 +651,37 @@ class RuntimeSupervisor:
     def recover(self):
         """Reconcile exact supervisor and browser process groups before admission."""
         report = self.ledger.recover(self._probe_run)
-        with self._lock:
-            for run in self.ledger.active_runs():
-                if (
-                    run.host_id == self.host_id
-                    and run.process is not None
-                    and self._probe_run(run.host_id, run.process) is ProcessLiveness.LIVE
-                ):
-                    self._owned_runs[run.ref.run_id] = run.ref
+        for run in self.ledger.active_runs():
+            if run.host_id == self.host_id and run.process is not None:
+                liveness = self._probe_run(run.host_id, run.process)
+                if liveness is ProcessLiveness.LIVE:
+                    with self._lock:
+                        self._owned_runs[run.ref.run_id] = run.ref
+                elif liveness is ProcessLiveness.DEAD:
+                    self._schedule_local_save_retry(run.ref, run.process)
         return report
+
+    def verified_automation_descriptor(self, ref: BrowserRunRefDTO) -> RuntimeDescriptor | None:
+        """Return an exact live run binding only after full browser readiness."""
+        from ..automation.owner import verify_owner_endpoint
+        from ..automation.runtime import RuntimeUnavailable
+
+        run = self.ledger.get(ref)
+        if run is None or not run.automation_mode or run.status is not RunStatus.RUNNING:
+            return None
+        descriptor = self.verified_descriptor(ref)
+        if (
+            descriptor is None
+            or descriptor.automation_endpoint is None
+            or descriptor.automation_runtime is None
+        ):
+            return None
+        try:
+            verify_owner_endpoint(descriptor.tmp_path, descriptor.automation_endpoint)
+        except RuntimeUnavailable:
+            return None
+        current = self.ledger.get(ref)
+        return descriptor if current == run else None
 
     def _probe_run(self, host_id: str, supervisor: ProcessIdentity) -> ProcessLiveness:
         supervisor_state = probe_process(host_id, supervisor)
@@ -582,8 +740,29 @@ class RuntimeSupervisor:
             with self._lock:
                 if self._closed:
                     return
-            self.ledger.release_after_exit(ref, identity, self._probe_run)
+            if not self.ledger.release_after_exit(ref, identity, self._probe_run):
+                self._schedule_local_save_retry(ref, identity)
             self._forget_terminal_run(ref)
+
+
+def _verified_browser_liveness(
+    host_id: str, identity: ProcessIdentity, namespace: str
+) -> ProcessLiveness:
+    """Prove a live exact browser directly; retain descendant scans after leader death."""
+    state = probe_process(host_id, identity)
+    if state is not ProcessLiveness.LIVE:
+        return _runtime_liveness(identity, namespace) if state is ProcessLiveness.DEAD else state
+    try:
+        process = Path(f"/proc/{identity.pid}")
+        if (
+            process.stat().st_uid != os.getuid()
+            or namespace == os.readlink("/proc/self/ns/pid")
+            or os.readlink(process / "ns/pid") != namespace
+        ):
+            return ProcessLiveness.UNKNOWN
+    except OSError:
+        return ProcessLiveness.UNKNOWN
+    return probe_process(host_id, identity)
 
 
 def _signal_group(identity: ProcessIdentity, signum: int) -> bool:

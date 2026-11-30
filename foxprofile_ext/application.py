@@ -11,7 +11,7 @@ import uuid
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import BinaryIO, TypeVar
 
@@ -186,6 +186,7 @@ class ProtectedApplication:
         with catalog_lock(self._catalog.lock_path):
             actor = require_service(self.current_principal(principal))
             profile = self._resolve_profile_locked(actor, identifier)
+            self._capacity.require_available(profile.profile_id)
             with (
                 _service_transfer_path(export_dir, directory=True) as (directory_fd, directory),
                 tempfile.TemporaryDirectory(prefix="foxprofile-service-export-") as staging,
@@ -298,6 +299,7 @@ class ProtectedApplication:
         with catalog_lock(self._catalog.lock_path):
             actor = require_personal(self.current_principal(principal))
             self._ref_by_id_locked(actor, profile_id)
+            self._capacity.require_available(profile_id)
             if self._transfers is None:
                 raise DomainError(ErrorCode.RUNTIME_RECOVERING)
             return self._transfers.stage_export(actor, profile_id, include_data=include_data)
@@ -369,6 +371,12 @@ class ProtectedApplication:
             profile = self._resolve_profile_locked(actor, name_or_id)
             return ProfileRefDTO(profile.profile_id, profile.name)
 
+    def profile_snapshot(self, principal: PrincipalDTO | None, identifier: str) -> Profile:
+        """Return detached profile metadata without admitting a profile effect."""
+        with catalog_lock(self._catalog.lock_path):
+            actor = self.current_principal(principal)
+            return replace(self._resolve_profile_locked(actor, identifier))
+
     def perform_profile(
         self,
         principal: PrincipalDTO | None,
@@ -381,6 +389,7 @@ class ProtectedApplication:
         with catalog_lock(self._catalog.lock_path):
             actor = self.current_principal(principal)
             profile = self._resolve_profile_locked(actor, identifier)
+            self._capacity.require_available(profile.profile_id)
             with principal_scope(actor):
                 return effect(profile)
 
@@ -433,6 +442,7 @@ class ProtectedApplication:
         with catalog_lock(self._catalog.lock_path):
             actor = self.current_principal(principal)
             profile = self._resolve_profile_locked(actor, identifier)
+            self._capacity.require_available(profile.profile_id)
             values: dict[str, object] = {
                 "name": profile.name,
                 "proxy": profile.proxy or "",
@@ -481,6 +491,8 @@ class ProtectedApplication:
         with catalog_lock(self._catalog.lock_path):
             actor = self.current_principal(principal)
             refs = self._resolve_profiles_locked(actor, identifiers)
+            for ref in refs:
+                self._capacity.require_available(ref.profile_id)
             occupied = {run.ref.profile_id for run in self._capacity.active_runs()}
             if any(ref.profile_id in occupied for ref in refs):
                 raise DomainError(ErrorCode.PROFILE_BUSY)
@@ -659,6 +671,8 @@ class ProtectedApplication:
         with catalog_lock(self._catalog.lock_path):
             actor = self.current_principal(principal)
             refs = self._resolve_profiles_locked(actor, identifiers)
+            for ref in refs:
+                self._capacity.require_available(ref.profile_id)
         coordinator = self._run_coordinator
         reserve_and_start = getattr(coordinator, "reserve_and_start", None)
         if not callable(reserve_and_start):
@@ -757,6 +771,8 @@ class ProtectedApplication:
             actor = self.current_principal(principal)
             profile = self._resolve_profile_locked(actor, identifier)
             ref = ProfileRefDTO(profile.profile_id, profile.name)
+            if operation == "control":
+                self._capacity.require_available(ref.profile_id)
         coordinator = self._run_coordinator
         call = getattr(coordinator, operation, None)
         if not callable(call):
@@ -817,6 +833,7 @@ class ProtectedApplication:
         return require_profile_access(principal, ref, self._assignments.is_assigned)
 
     def _require_stopped(self, profile_id: str) -> None:
+        self._capacity.require_available(profile_id)
         if any(run.ref.profile_id == profile_id for run in self._capacity.active_runs()):
             raise DomainError(ErrorCode.PROFILE_BUSY)
 

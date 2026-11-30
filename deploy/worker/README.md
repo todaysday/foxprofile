@@ -6,7 +6,7 @@ The files here are templates. They do not prove a host is compatible or accepted
 
 ## Install one Worker
 
-Install the locked FoxProfile distribution, Python dependencies, Camoufox/Chrome builds, fonts, fontconfig, bubblewrap, Xvfb and xauth before enabling the service. Install each selected native package from the approved Ubuntu repository or the deployment's pinned artifact set. Do not use browser-time package downloads. Install optional x11vnc only when its exact binary digest has been independently pinned.
+Install the locked FoxProfile distribution with Python 3.12 (minimum 3.11), Python dependencies, Camoufox/Chrome builds, fonts, fontconfig, bubblewrap, Xvfb and xauth before enabling the service. Install each selected native package from the approved Ubuntu repository or the deployment's pinned artifact set. Do not use browser-time package downloads. Install optional x11vnc only when its exact binary digest has been independently pinned. Automation additionally requires its [accepted runtime manifest](../../docs/AUTOMATION_RUNTIME.md) and [package pins](../automation/package-pins.json); the existing Worker manifest remains required.
 
 Create a dedicated `foxprofile` service account. Install the locked application at `/opt/foxprofile`, the virtual environment at `/opt/foxprofile/.venv`, and the service template at `/etc/systemd/system/foxprofile-worker.service`. Resolve executable paths and ownership for the actual host. Keep the application and browser runtimes read-only; `/var/lib/foxprofile-worker` is the private writable state directory.
 

@@ -81,25 +81,28 @@ class MasterWorkerHub:
         )
         self._closed = False
 
-    def connection_for(self, run) -> WorkerConnection:
+    def connection_for(self, run, *, database_connection=None) -> WorkerConnection:
         return self._connection_for_owner(
-            run.worker_id, run.worker_boot_id, run.connection_generation
+            run.worker_id,
+            run.worker_boot_id,
+            run.connection_generation,
+            database_connection=database_connection,
         )
 
-    def _connection_for_owner(self, worker_id, boot_id, generation) -> WorkerConnection:
+    def _connection_for_owner(
+        self, worker_id, boot_id, generation, *, database_connection=None
+    ) -> WorkerConnection:
+        self.registry.require_current_connection(
+            worker_id, boot_id, generation, connection=database_connection
+        )
         with self._lock:
             connection = self._connections.get(worker_id)
-        if (
-            connection is None
-            or connection.dropped
-            or (
-                connection.boot_id,
-                connection.generation,
-            )
-            != (boot_id, generation)
-        ):
-            raise DomainError(ErrorCode.WORKER_UNAVAILABLE)
-        with self.registry.connection_guard(worker_id, boot_id, generation):
+            if (
+                connection is None
+                or connection.dropped
+                or (connection.boot_id, connection.generation) != (boot_id, generation)
+            ):
+                raise DomainError(ErrorCode.WORKER_UNAVAILABLE)
             return connection
 
     def command(

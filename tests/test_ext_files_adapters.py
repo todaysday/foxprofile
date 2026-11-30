@@ -36,7 +36,12 @@ def test_remote_metadata_wait_observes_stop_or_client_cancellation(tmp_path, act
             async def send_json(self, _message):
                 entered.set()
 
-        hub = MasterWorkerHub(SimpleNamespace(connection_guard=lambda *_: contextlib.nullcontext()))
+        hub = MasterWorkerHub(
+            SimpleNamespace(
+                connection_guard=lambda *_: contextlib.nullcontext(),
+                require_current_connection=lambda *_args, **_kwargs: None,
+            )
+        )
         remote, run, owner = _remote(hub=hub)
         connection = WorkerConnection(
             owner.worker_id,

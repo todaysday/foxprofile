@@ -41,7 +41,7 @@ from ..manual.contracts import BackendSession
 from ..runtime.confinement import ConfinementPurpose, ConfinementSpec
 from ..runtime.processes import RuntimeSupervisor
 from ..runtime.registry import current_host_id
-from ..storage.capacity import ProcessLiveness, RunStatus
+from ..storage.capacity import CapacityLedger, ProcessLiveness, RunStatus
 from .channel import HEARTBEAT_INTERVAL_SECONDS, LOSS_TIMEOUT_SECONDS
 from .execution import WorkerExecutionDatabase, pre_spawn_stop_proof
 from .manifest import VerifiedManifest, load_manifest
@@ -76,6 +76,8 @@ _OPERATIONS = frozenset(
         "files_download",
         "files_commit",
         "files_cancel",
+        "automation_describe",
+        "automation_open",
     }
 )
 
@@ -451,6 +453,9 @@ class WorkerAgent:
         self._manual: dict[str, _ManualGate] = {}
         self._manual_lock = threading.RLock()
         self._manual_backend = manual_backend
+        from .automation import WorkerPipeRelays
+
+        self._automation = WorkerPipeRelays(self)
         self._shutdown = asyncio.Event()
         self._archive_limit = MAX_ARCHIVE_BYTES
         self._http_timeout = 120.0
@@ -512,6 +517,7 @@ class WorkerAgent:
             try:
                 if owns_session:
                     await self.session.close()
+                await self._automation.close_all()
                 await self._close_all_manual_sessions()
             finally:
                 try:
@@ -595,6 +601,7 @@ class WorkerAgent:
             await self._serve_connection(websocket, generation)
 
     async def _retire_previous_runs(self) -> None:
+        await self._automation.close_all()
         # No assignment predates its own transport. Leave the old watchdog
         # deadline armed until every prior tree has verified death.
         self.files.cancel_all()
@@ -687,6 +694,7 @@ class WorkerAgent:
         finally:
             self.files.cancel_all()
             self.connection_generation = None
+            await self._automation.close_all()
             heartbeat.cancel()
             event_sender.cancel()
             await asyncio.gather(heartbeat, event_sender, return_exceptions=True)
@@ -782,6 +790,10 @@ class WorkerAgent:
             return self._describe_command(ref)
         if operation == "sync":
             return await self._sync_command(ref, payload)
+        if operation == "automation_describe":
+            return await asyncio.to_thread(self._automation.describe, ref)
+        if operation == "automation_open":
+            return await self._automation.open(ref, payload)
         if operation == "manual_open":
             return await self._manual_open_command(ref, payload)
         if operation == "manual_activate":
@@ -815,6 +827,10 @@ class WorkerAgent:
             "connection_generation": generation,
             "manual_sessions": {},
         }
+        automation_mode = payload.get("automation_mode", False)
+        if type(automation_mode) is not bool:
+            raise DomainError(ErrorCode.VALIDATION_ERROR)
+        context["automation_mode"] = automation_mode
         host_id = self.runtime.supervisor.host_id
         try:
             reserved = self.database.reserve_exact(ref, host_id, context=context)
@@ -834,13 +850,22 @@ class WorkerAgent:
         staged_path = self.runtime.profile_directory(ref.run_id)
         archive = self.state_dir / "transfers" / f"{ref.run_id}.zip"
         try:
+            if automation_mode:
+                with self.database.transaction() as connection:
+                    connection.execute(
+                        "UPDATE browser_runs SET automation_mode = 1 "
+                        "WHERE run_id = ? AND profile_id = ? AND status = 'reserved' AND pid IS NULL",
+                        (ref.run_id, ref.profile_id),
+                    )
             profile = _profile_from_payload(payload.get("profile"), ref.profile_id, ref.run_id)
             if profile.engine not in self.manifest.ready_engines:
+                raise DomainError(ErrorCode.RUNTIME_INCOMPATIBLE)
+            if automation_mode and profile.engine != "camoufox":
                 raise DomainError(ErrorCode.RUNTIME_INCOMPATIBLE)
             budget = payload.get("memory_budget_bytes")
             if type(budget) is not int or not 0 < budget <= (1 << 60):
                 raise DomainError(ErrorCode.VALIDATION_ERROR)
-            self._check_local_capacity(profile.engine, budget)
+            self._check_local_capacity(profile.engine, budget, automation=automation_mode)
             snapshot = _strict_object(payload.get("snapshot"), "snapshot")
             expected_size = snapshot.get("size_bytes")
             base_revision = snapshot.get("base_revision")
@@ -862,6 +887,7 @@ class WorkerAgent:
             context.update(
                 {
                     "engine": profile.engine,
+                    "identity_os": profile.os_type,
                     "identity_digest": identity_digest,
                     "base_revision": base_revision,
                     "memory_budget_bytes": budget,
@@ -898,7 +924,9 @@ class WorkerAgent:
                 ref,
                 on_ready=lambda: self._browser_ready(ref),
                 on_exit=lambda clean: self._browser_exited(ref, generation, clean),
-                check_capacity=lambda: self._check_local_capacity(profile.engine, budget),
+                check_capacity=lambda: self._check_local_capacity(
+                    profile.engine, budget, automation=automation_mode
+                ),
                 timeout=self.startup_timeout,
             )
             return {"state": state}
@@ -919,13 +947,17 @@ class WorkerAgent:
             # unknown. Master keeps the run blocked for recovery or host fencing.
             return
 
-    def _check_local_capacity(self, engine: str, memory_budget: int) -> None:
+    def _check_local_capacity(
+        self, engine: str, memory_budget: int, *, automation: bool = False
+    ) -> None:
         if engine not in self.manifest.ready_engines:
             raise DomainError(ErrorCode.RUNTIME_INCOMPATIBLE)
         try:
             metrics = self._metrics()
         except (OSError, ValueError):
             raise DomainError(ErrorCode.NO_WORKER_MEMORY) from None
+        if automation and not metrics.automation_ready:
+            raise DomainError(ErrorCode.AUTOMATION_RUNTIME_UNAVAILABLE)
         if metrics.usable_memory_bytes < memory_budget:
             raise DomainError(ErrorCode.NO_WORKER_MEMORY)
         if metrics.staging_free_bytes - self.staging_reserve_bytes <= 0:
@@ -936,6 +968,7 @@ class WorkerAgent:
             self.state_dir,
             self.manifest.ready_engines,
             memory_reserve_bytes=self.memory_reserve_bytes,
+            automation_executable=self.manifest.runtime["binaries"].get("camoufox", {}).get("path"),
         )
 
     async def _download_snapshot(
@@ -1015,6 +1048,7 @@ class WorkerAgent:
         context = self.database.run_context(ref.run_id)
         if context is None or context.get("profile_id") != ref.profile_id:
             raise DomainError(ErrorCode.STALE_RUN)
+        await self._automation.close_run(ref)
         proof = self._proof_for_run(ref.run_id)
         if proof is None:
             clean = context.get("clean_stopped") is True
@@ -1350,6 +1384,8 @@ class WorkerAgent:
         run = self.runtime.ledger.get(ref)
         if run is None or run.status is not RunStatus.RUNNING:
             raise DomainError(ErrorCode.STALE_RUN)
+        if getattr(run, "automation_mode", False):
+            raise DomainError(ErrorCode.PROFILE_BUSY)
         result = await asyncio.to_thread(self.runtime.control, ref, action, params, float(timeout))
         if (
             len(json.dumps(result, separators=(",", ":"), ensure_ascii=False).encode())
@@ -1359,6 +1395,9 @@ class WorkerAgent:
         return result
 
     def _describe_command(self, ref: BrowserRunRefDTO) -> dict[str, Any]:
+        run = CapacityLedger(self.database).get(ref)
+        if run is not None and getattr(run, "automation_mode", False):
+            raise DomainError(ErrorCode.PROFILE_BUSY)
         descriptor = self.runtime.descriptor(ref)
         if descriptor is None:
             raise DomainError(ErrorCode.STALE_BROWSER_RUN)
@@ -1671,6 +1710,9 @@ class WorkerAgent:
         return success
 
     async def _manual_open_command(self, ref: BrowserRunRefDTO, payload: dict[str, Any]):
+        run = CapacityLedger(self.database).get(ref)
+        if run is not None and getattr(run, "automation_mode", False):
+            raise DomainError(ErrorCode.PROFILE_BUSY)
         if self._manual_backend is None:
             raise DomainError(ErrorCode.MANUAL_UNSUPPORTED_RUNTIME)
         session_id = payload.get("session_id")

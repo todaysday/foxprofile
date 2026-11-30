@@ -1,6 +1,7 @@
 -r requirements.txt
 -r requirements-extension.txt
 pytest>=9.2.0
+pytest-asyncio>=1.5.0
 ruff>=0.17.4
 httpx>=0.28.1
 tzdata>=2026.6

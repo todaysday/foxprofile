@@ -23,6 +23,7 @@ class NodeMetrics:
     staging_free_bytes: int
     ready_engines: tuple[str, ...]
     memory_reserve_bytes: int = 0
+    automation_ready: bool = False
 
     def __post_init__(self) -> None:
         _resource_bytes(self.mem_available_bytes, "mem_available_bytes")
@@ -38,6 +39,10 @@ class NodeMetrics:
             raise ValueError("ready_engines contains an unsupported engine")
         if len(set(self.ready_engines)) != len(self.ready_engines):
             raise ValueError("ready_engines cannot contain duplicates")
+        if type(self.automation_ready) is not bool:
+            raise ValueError("automation_ready must be bool")
+        if self.automation_ready and "camoufox" not in self.ready_engines:
+            raise ValueError("automation_ready requires Camoufox readiness")
 
     @classmethod
     def from_report(cls, *, ready_engines, memory_reserve_bytes, **measurements) -> "NodeMetrics":
@@ -63,14 +68,30 @@ def read_local_metrics(
     *,
     proc_root: str | Path = "/proc",
     memory_reserve_bytes: int = 0,
+    automation_executable: str | Path | None = None,
 ) -> NodeMetrics:
-    """Read MemAvailable, effective cgroup headroom, and staging free space."""
+    """Read resources and the separate accepted automation runtime capability."""
+    from ..automation.runtime import RuntimeUnavailable, load_runtime_manifest
+
     proc_path = Path(proc_root)
     mem_available = _read_mem_available(proc_path / "meminfo")
     cgroup_headroom = _read_cgroup_headroom(proc_path)
     staging_free = shutil.disk_usage(staging_path).free
+    automation_ready = False
+    if "camoufox" in ready_engines:
+        try:
+            load_runtime_manifest(browser_executable=automation_executable)
+        except RuntimeUnavailable:
+            pass
+        else:
+            automation_ready = True
     return NodeMetrics(
-        mem_available, cgroup_headroom, staging_free, ready_engines, memory_reserve_bytes
+        mem_available,
+        cgroup_headroom,
+        staging_free,
+        ready_engines,
+        memory_reserve_bytes,
+        automation_ready,
     )
 
 

@@ -1,4 +1,6 @@
 import asyncio
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, call
 
 import pytest
 
@@ -122,3 +124,73 @@ def test_percent_encoded_blocked_schemes(url):
 def test_malformed_url_is_a_control_error(url):
     with pytest.raises(ControlError):
         _check_url(url)
+
+
+@pytest.fixture
+def typing_control():
+    context = FakeContext()
+    page = context.pages[0]
+    field = Mock(fill=AsyncMock(), press_sequentially=AsyncMock(), press=AsyncMock())
+    page.locator = Mock(return_value=SimpleNamespace(first=field))
+    page.keyboard = Mock(type=AsyncMock(), insert_text=AsyncMock(), press=AsyncMock())
+    return PageController(context), page, field
+
+
+@pytest.mark.parametrize(
+    ("clear", "submit", "text"),
+    [
+        (True, False, "Hello, мир 👋"),
+        (False, False, " appended text "),
+        (True, True, "replacement"),
+        (False, True, "append and submit"),
+        (True, False, ""),
+        (True, True, ""),
+    ],
+)
+def test_type_clears_only_then_types_without_overriding_delays(typing_control, clear, submit, text):
+    controller, page, field = typing_control
+    result = run(
+        controller.dispatch(
+            "type",
+            {
+                "selector": "#message",
+                "text": text,
+                "clear": clear,
+                "submit": submit,
+                "timeout": 2345,
+            },
+        )
+    )
+
+    expected = [call.fill("", timeout=2345)] if clear else []
+    expected.append(call.press_sequentially(text, timeout=2345))
+    if submit:
+        expected.append(call.press("Enter"))
+    assert field.mock_calls == expected
+    page.locator.assert_called_once_with("#message")
+    assert page.keyboard.mock_calls == []
+    assert result == {"url": page.url, "title": "T"}
+
+
+@pytest.mark.parametrize("failed_method", ["fill", "press_sequentially"])
+def test_type_does_not_submit_after_input_failure(typing_control, failed_method):
+    controller, _, field = typing_control
+    getattr(field, failed_method).side_effect = RuntimeError("input failed")
+
+    with pytest.raises(RuntimeError, match="input failed"):
+        run(controller.dispatch("type", {"selector": "#message", "text": "hello", "submit": True}))
+
+    field.press.assert_not_awaited()
+    if failed_method == "fill":
+        field.press_sequentially.assert_not_awaited()
+
+
+@pytest.mark.parametrize("text", ["", "  Hello, мир 👋\nnext line  "])
+def test_keyboard_type_uses_focused_keyboard_without_overriding_delays(typing_control, text):
+    controller, page, field = typing_control
+    result = run(controller.dispatch("keyboard_type", {"text": text}))
+
+    assert page.keyboard.mock_calls == [call.type(text)]
+    page.locator.assert_not_called()
+    assert field.mock_calls == []
+    assert result == {"url": page.url, "title": "T"}

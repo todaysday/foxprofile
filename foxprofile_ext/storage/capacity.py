@@ -8,7 +8,7 @@ from fnmatch import fnmatchcase
 from time import time
 from uuid import uuid4
 
-from ..dto import BrowserRunRefDTO, CapacitySettings, ProcessIdentity
+from ..dto import BrowserRunRefDTO, CapacitySettings, PrincipalKind, ProcessIdentity, Role
 from ..errors import DomainError, ErrorCode
 from ..policy import require_capacity
 from .database import ExtensionDatabase
@@ -36,6 +36,14 @@ _ACTIVE_SQL = (
     "'reserved', 'transferring', 'starting', 'running', 'stopping', 'syncing', 'uncertain'"
 )
 _REMOTE_HOST_GLOB = "worker:?*:?*"
+_VALID_LAUNCH_AUTHORITY = (
+    "SELECT 1 FROM sessions s JOIN users u ON u.user_id=s.user_id "
+    "WHERE s.session_id=a.session_id AND s.user_id=a.user_id "
+    "AND s.auth_version=a.auth_version AND u.auth_version=a.auth_version "
+    "AND u.active=1 AND s.expires_at>? AND ((a.requires_assignment=0 AND u.role='admin') "
+    "OR (a.requires_assignment=1 AND u.role='user' AND EXISTS "
+    "(SELECT 1 FROM profile_grants g WHERE g.user_id=a.user_id AND g.profile_id=r.profile_id)))"
+)
 _REMOTE_TRANSITIONS = {
     RunStatus.RESERVED: {RunStatus.TRANSFERRING, RunStatus.UNCERTAIN},
     RunStatus.TRANSFERRING: {RunStatus.STARTING, RunStatus.UNCERTAIN},
@@ -59,6 +67,7 @@ class RunRecord:
     connection_generation: int | None = None
     reserved_memory_bytes: int = 0
     base_revision: int | None = None
+    automation_mode: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,11 +86,82 @@ class AdmissionResult:
     newly_reserved: tuple[BrowserRunRefDTO, ...]
 
 
+def bind_personal_launch(connection, run: RunRecord, principal) -> None:
+    """Bind a newly admitted local run to its still-current personal authority."""
+    if principal.kind is not PrincipalKind.PERSONAL or run.worker_id is not None:
+        return
+    session = connection.execute(
+        "SELECT s.auth_version FROM sessions s JOIN users u ON u.user_id=s.user_id "
+        "WHERE s.session_id=? AND s.user_id=? AND s.expires_at>? AND u.active=1 "
+        "AND s.auth_version=u.auth_version AND u.role=?",
+        (principal.session_id, principal.subject_id, time(), principal.role.value),
+    ).fetchone()
+    if session is None:
+        raise DomainError(ErrorCode.AUTH_REQUIRED)
+    requires_assignment = principal.role is Role.USER
+    if (
+        requires_assignment
+        and connection.execute(
+            "SELECT 1 FROM profile_grants WHERE user_id=? AND profile_id=?",
+            (principal.subject_id, run.ref.profile_id),
+        ).fetchone()
+        is None
+    ):
+        raise DomainError(ErrorCode.FORBIDDEN_OR_NOT_FOUND)
+    connection.execute(
+        "INSERT INTO browser_run_launch_authority "
+        "(run_id,user_id,session_id,auth_version,requires_assignment) VALUES (?,?,?,?,?)",
+        (
+            run.ref.run_id,
+            principal.subject_id,
+            principal.session_id,
+            session["auth_version"],
+            int(requires_assignment),
+        ),
+    )
+
+
+def cancel_invalid_personal_launches(
+    connection, *, user_id=None, session_id=None, profile_id=None, run_id=None
+) -> None:
+    """Serialize revocation with the child claim in the caller's transaction."""
+    filters, values = [], []
+    for column, value in (
+        ("a.user_id", user_id),
+        ("a.session_id", session_id),
+        ("r.profile_id", profile_id),
+        ("r.run_id", run_id),
+    ):
+        if value is not None:
+            filters.append(f" AND {column}=?")
+            values.append(value)
+    connection.execute(
+        "UPDATE browser_runs SET status='cancelled' WHERE run_id IN "
+        "(SELECT r.run_id FROM browser_runs r JOIN browser_run_launch_authority a "
+        "ON a.run_id=r.run_id WHERE r.status='reserved' AND r.pid IS NULL "
+        f"AND r.host_id NOT GLOB '{_REMOTE_HOST_GLOB}' "
+        "AND NOT EXISTS (SELECT 1 FROM browser_run_placements p "
+        "WHERE p.run_id=r.run_id AND p.worker_id IS NOT NULL)"
+        + "".join(filters)
+        + " AND NOT EXISTS ("
+        + _VALID_LAUNCH_AUTHORITY
+        + "))",
+        (*values, time()),
+    )
+
+
 class CapacityLedger:
     def __init__(self, database: ExtensionDatabase):
         self.database = database
 
-    def reserve(self, profile_ids: Iterable[str], host_id: str) -> AdmissionResult:
+    def reserve(
+        self,
+        profile_ids: Iterable[str],
+        host_id: str,
+        *,
+        automation: bool = False,
+        on_reserved: Callable[[sqlite3.Connection, RunRecord], object] | None = None,
+    ) -> AdmissionResult:
         ids = tuple(dict.fromkeys(profile_ids))
         if not ids or any(not isinstance(item, str) or not item.strip() for item in ids):
             raise ValueError("profile IDs must be non-empty strings")
@@ -89,6 +169,7 @@ class CapacityLedger:
             raise ValueError("host ID must be a non-empty string")
         if _is_remote_host(host_id):
             raise DomainError(ErrorCode.WORKER_UNAVAILABLE)
+        self._validate_automation_reservation(automation, on_reserved, len(ids))
         now = time()
         with self.database.transaction() as connection:
             blocked = connection.execute(
@@ -98,6 +179,9 @@ class CapacityLedger:
                 raise DomainError(ErrorCode.RUNTIME_RECOVERING)
             existing: dict[str, sqlite3.Row] = {}
             for profile_id in ids:
+                self.require_available(profile_id, connection=connection)
+                if automation:
+                    self._require_no_profile_use(connection, profile_id)
                 row = connection.execute(
                     self._run_select()
                     + " WHERE browser_runs.profile_id = ? AND browser_runs.status IN ("
@@ -107,6 +191,8 @@ class CapacityLedger:
                 ).fetchone()
                 if row is not None:
                     record = self._record(row)
+                    if automation or record.automation_mode:
+                        raise DomainError(ErrorCode.PROFILE_BUSY)
                     if (
                         record.worker_id is not None or _is_remote_host(record.host_id)
                     ) and record.host_id != host_id:
@@ -125,19 +211,62 @@ class CapacityLedger:
             for profile_id in new_ids:
                 run_id = uuid4().hex
                 connection.execute(
-                    "INSERT INTO browser_runs (run_id, profile_id, host_id, status, created_at) "
-                    "VALUES (?, ?, ?, 'reserved', ?)",
-                    (run_id, profile_id, host_id, now),
+                    "INSERT INTO browser_runs "
+                    "(run_id, profile_id, host_id, status, created_at, automation_mode) "
+                    "VALUES (?, ?, ?, 'reserved', ?, ?)",
+                    (run_id, profile_id, host_id, now, int(automation)),
                 )
                 record = connection.execute(
                     self._run_select() + " WHERE browser_runs.run_id = ?", (run_id,)
                 ).fetchone()
                 existing[profile_id] = record
                 newly_reserved.append(BrowserRunRefDTO(profile_id, run_id))
+                if on_reserved is not None:
+                    on_reserved(connection, self._record(record))
             return AdmissionResult(
                 tuple(self._record(existing[profile_id]) for profile_id in ids),
                 tuple(newly_reserved),
             )
+
+    def require_available(self, profile_id: str, *, connection=None) -> None:
+        """Use the same durable lease check for all external profile effects."""
+        from .automation import AutomationSessionDAO
+
+        AutomationSessionDAO(self.database).require_available(profile_id, connection=connection)
+
+    def require_run_owner(self, run: RunRecord) -> None:
+        """Allow internal cleanup only for its still-current complete owner tuple."""
+        from .automation import AutomationSessionDAO
+
+        AutomationSessionDAO(self.database).require_run_owner(run)
+
+    def revoke_automation(self, ref: BrowserRunRefDTO) -> None:
+        from .automation import AutomationSessionDAO
+
+        AutomationSessionDAO(self.database).revoke_run(ref)
+
+    @staticmethod
+    def _validate_automation_reservation(automation, on_reserved, count) -> None:
+        if (
+            type(automation) is not bool
+            or (on_reserved is not None and not callable(on_reserved))
+            or (automation and (count != 1 or on_reserved is None))
+        ):
+            raise DomainError(ErrorCode.VALIDATION_ERROR)
+
+    @staticmethod
+    def _require_no_profile_use(connection, profile_id) -> None:
+        if (
+            connection.execute(
+                "SELECT 1 FROM manual_leases WHERE profile_id = ? AND state != 'closed'",
+                (profile_id,),
+            ).fetchone()
+            or connection.execute(
+                "SELECT 1 FROM catalog_operations WHERE profile_id = ? AND status = 'pending'",
+                (profile_id,),
+            ).fetchone()
+        ):
+            raise DomainError(ErrorCode.PROFILE_BUSY)
 
     def get(self, ref: BrowserRunRefDTO) -> RunRecord | None:
         with self.database.read() as connection:
@@ -192,19 +321,25 @@ class CapacityLedger:
             for profile_id, (state, _location) in self.lifecycle_snapshot().items()
         }
 
-    def claim(self, ref: BrowserRunRefDTO, host_id: str, process: ProcessIdentity) -> bool:
-        with self.database.transaction() as connection:
-            cursor = connection.execute(
-                "UPDATE browser_runs SET status = 'starting', pid = ?, start_ticks = ? "
-                "WHERE run_id = ? AND profile_id = ? AND host_id = ? AND status = 'reserved' "
-                "AND pid IS NULL AND NOT EXISTS (SELECT 1 FROM browser_run_placements "
-                "WHERE browser_run_placements.run_id = browser_runs.run_id "
-                "AND browser_run_placements.worker_id IS NOT NULL) "
-                f"AND host_id NOT GLOB '{_REMOTE_HOST_GLOB}' "
-                "AND EXISTS (SELECT 1 FROM capacity_recovery WHERE singleton = 1 AND blocked = 0)",
-                (process.pid, process.start_ticks, ref.run_id, ref.profile_id, host_id),
-            )
-            return cursor.rowcount == 1
+    def claim(
+        self, ref: BrowserRunRefDTO, host_id: str, process: ProcessIdentity, *, connection=None
+    ) -> bool:
+        if connection is None:
+            with self.database.transaction() as connection:
+                return self.claim(ref, host_id, process, connection=connection)
+        if isinstance(self.database, ExtensionDatabase):
+            cancel_invalid_personal_launches(connection, run_id=ref.run_id)
+        cursor = connection.execute(
+            "UPDATE browser_runs SET status = 'starting', pid = ?, start_ticks = ? "
+            "WHERE run_id = ? AND profile_id = ? AND host_id = ? AND status = 'reserved' "
+            "AND pid IS NULL AND NOT EXISTS (SELECT 1 FROM browser_run_placements "
+            "WHERE browser_run_placements.run_id = browser_runs.run_id "
+            "AND browser_run_placements.worker_id IS NOT NULL) "
+            f"AND host_id NOT GLOB '{_REMOTE_HOST_GLOB}' "
+            "AND EXISTS (SELECT 1 FROM capacity_recovery WHERE singleton = 1 AND blocked = 0)",
+            (process.pid, process.start_ticks, ref.run_id, ref.profile_id, host_id),
+        )
+        return cursor.rowcount == 1
 
     def mark_running(self, ref: BrowserRunRefDTO, *, track_local_data: bool = False) -> bool:
         with self.database.transaction() as connection:
@@ -268,6 +403,13 @@ class CapacityLedger:
         except Exception:
             return False
         with self.database.transaction() as connection:
+            if self._local_automation_save_pending(connection, ref.run_id):
+                connection.execute(
+                    "UPDATE browser_runs SET status = 'stopping' WHERE run_id = ? AND profile_id = ? "
+                    "AND pid = ? AND start_ticks = ? AND status IN ('starting', 'running')",
+                    (ref.run_id, ref.profile_id, process.pid, process.start_ticks),
+                )
+                return False
             cursor = connection.execute(
                 "UPDATE browser_runs SET status = 'closed' WHERE run_id = ? AND profile_id = ? "
                 "AND host_id = ? AND pid = ? AND start_ticks = ? "
@@ -279,6 +421,26 @@ class CapacityLedger:
                 (ref.run_id, ref.profile_id, current.host_id, process.pid, process.start_ticks),
             )
             return cursor.rowcount == 1
+
+    def _local_automation_save_pending(self, connection, run_id: str) -> bool:
+        # Worker execution records release after process proof; the Master
+        # remote ledger retains capacity through their subsequent save.
+        if not isinstance(self.database, ExtensionDatabase):
+            return False
+        row = connection.execute(
+            "SELECT r.automation_mode, p.storage_outcome FROM browser_runs r "
+            "LEFT JOIN browser_run_placements p ON p.run_id = r.run_id WHERE r.run_id = ?",
+            (run_id,),
+        ).fetchone()
+        return (
+            row is not None
+            and bool(row["automation_mode"])
+            and row["storage_outcome"]
+            not in {
+                "saved",
+                "not_started",
+            }
+        )
 
     def transition_remote(
         self,
@@ -372,6 +534,21 @@ class CapacityLedger:
                 "SELECT 1 FROM profile_file_transfers WHERE run_id = ? LIMIT 1", (ref.run_id,)
             ).fetchone():
                 return False
+            if quarantined and not no_process_created:
+                owned = connection.execute(
+                    "SELECT r.automation_mode FROM browser_runs r "
+                    "JOIN browser_run_placements p ON p.run_id = r.run_id "
+                    "WHERE r.run_id = ? AND r.profile_id = ? AND p.worker_id = ? "
+                    "AND p.worker_boot_id = ? AND p.connection_generation = ? "
+                    "AND r.status IN ('syncing', 'uncertain')",
+                    (ref.run_id, ref.profile_id, worker_id, worker_boot_id, connection_generation),
+                ).fetchone()
+                if owned is not None and owned["automation_mode"]:
+                    connection.execute(
+                        "UPDATE browser_runs SET status = 'uncertain' WHERE run_id = ?",
+                        (ref.run_id,),
+                    )
+                    return False
             if commit_receipt_id is not None:
                 if not sync_verified or quarantined or no_process_created:
                     return False
@@ -484,6 +661,14 @@ class CapacityLedger:
                     )
                     cancelled += cursor.rowcount
                 elif liveness is ProcessLiveness.DEAD:
+                    if self._local_automation_save_pending(connection, row["run_id"]):
+                        connection.execute(
+                            "UPDATE browser_runs SET status = 'stopping' WHERE run_id = ? "
+                            "AND pid = ? AND start_ticks = ? AND status IN ('starting', 'running')",
+                            (row["run_id"], row["pid"], row["start_ticks"]),
+                        )
+                        uncertain += 1
+                        continue
                     cursor = connection.execute(
                         "UPDATE browser_runs SET status = 'closed' WHERE run_id = ? "
                         "AND pid = ? AND start_ticks = ? AND status IN ('starting', 'running', 'stopping') "
@@ -528,6 +713,7 @@ class CapacityLedger:
             if "reserved_memory_bytes" in keys
             else 0,
             base_revision=row["base_revision"] if "base_revision" in keys else None,
+            automation_mode=bool(row["automation_mode"]),
         )
 
 

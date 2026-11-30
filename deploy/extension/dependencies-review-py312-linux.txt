@@ -1,4 +1,5 @@
 # Observed review environment: Linux x86_64, Python 3.12.14
+# Historical observation before automation; use deploy/automation/package-pins.json for its pins.
 # Development/test environment including inherited tools; not a production artifact lock.
 # Direct-source locators are represented by installed package versions, without local paths or URLs.
 aiohappyeyeballs==2.7.1

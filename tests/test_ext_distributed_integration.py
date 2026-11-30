@@ -165,7 +165,7 @@ def cluster(tmp_path):
         "worker-a",
         "boot-a",
         worker.connection_generation,
-        NodeMetrics(8 * GIB, None, 8 * GIB, ("camoufox",)),
+        NodeMetrics(8 * GIB, None, 8 * GIB, ("camoufox",), automation_ready=True),
     )
     profile = Profile("alpha", os_type="linux", proxy="http://user:pass@192.0.2.10:8080")
     data = tmp_path / "canonical"

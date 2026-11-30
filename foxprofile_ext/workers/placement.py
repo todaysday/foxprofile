@@ -57,6 +57,8 @@ class PlacementScheduler:
         local_host_id: str,
         *,
         allow_remote: bool = True,
+        automation: bool = False,
+        on_reserved=None,
     ) -> AdmissionResult:
         """Reserve an authorized batch atomically, preferring local capacity."""
         profile_batch = _profiles(profiles)
@@ -66,6 +68,9 @@ class PlacementScheduler:
             raise ValueError("local_host_id cannot use a Worker identity")
         if type(allow_remote) is not bool:
             raise ValueError("allow_remote must be bool")
+        self.ledger._validate_automation_reservation(automation, on_reserved, len(profile_batch))
+        if automation and profile_batch[0].engine != "camoufox":
+            raise DomainError(ErrorCode.RUNTIME_INCOMPATIBLE)
         with self.database.read() as connection:
             local_running_before_sample = frozenset(
                 row["run_id"]
@@ -91,6 +96,9 @@ class PlacementScheduler:
 
             existing = {}
             for profile in profile_batch:
+                self.ledger.require_available(profile.profile_id, connection=connection)
+                if automation:
+                    self.ledger._require_no_profile_use(connection, profile.profile_id)
                 row = connection.execute(
                     self.ledger._run_select()
                     + f" WHERE browser_runs.profile_id = ? AND browser_runs.status IN ({_ACTIVE_SQL})",
@@ -98,6 +106,8 @@ class PlacementScheduler:
                 ).fetchone()
                 if row is not None:
                     record = self.ledger._record(row)
+                    if automation or record.automation_mode:
+                        raise DomainError(ErrorCode.PROFILE_BUSY)
                     if record.status is RunStatus.UNCERTAIN:
                         raise DomainError(ErrorCode.RUN_UNCERTAIN)
                     existing[profile.profile_id] = row
@@ -135,6 +145,7 @@ class PlacementScheduler:
                 if (
                     local is not None
                     and profile.engine in local.ready_engines
+                    and (not automation or local.automation_ready)
                     and local_can_stage
                     and local_remaining >= self.browser_memory_bytes
                 ):
@@ -143,9 +154,11 @@ class PlacementScheduler:
                     continue
                 if not allow_remote:
                     raise DomainError(ErrorCode.NO_WORKER_MEMORY)
-                worker = self._choose_worker(profile.engine, workers, worker_headroom)
+                worker = self._choose_worker(
+                    profile.engine, workers, worker_headroom, automation=automation
+                )
                 if worker is None:
-                    self._raise_no_placement(profile.engine, workers, worker_headroom)
+                    self._raise_no_placement(profile.engine, workers, automation=automation)
                 host_id = f"worker:{worker.worker_id}:{worker.boot_id}"
                 placements.append((profile, host_id, worker))
                 worker_headroom[worker.worker_id] -= self.browser_memory_bytes
@@ -154,9 +167,10 @@ class PlacementScheduler:
             for profile, host_id, worker in placements:
                 run_id = uuid4().hex
                 connection.execute(
-                    "INSERT INTO browser_runs (run_id, profile_id, host_id, status, created_at) "
-                    "VALUES (?, ?, ?, 'reserved', ?)",
-                    (run_id, profile.profile_id, host_id, now),
+                    "INSERT INTO browser_runs "
+                    "(run_id, profile_id, host_id, status, created_at, automation_mode) "
+                    "VALUES (?, ?, ?, 'reserved', ?, ?)",
+                    (run_id, profile.profile_id, host_id, now, int(automation)),
                 )
                 revision = getattr(profile, "base_revision", None)
                 if revision is not None and (type(revision) is not int or revision < 0):
@@ -178,6 +192,8 @@ class PlacementScheduler:
                     self.ledger._run_select() + " WHERE browser_runs.run_id = ?", (run_id,)
                 ).fetchone()
                 newly_reserved.append(BrowserRunRefDTO(profile.profile_id, run_id))
+                if on_reserved is not None:
+                    on_reserved(connection, self.ledger._record(existing[profile.profile_id]))
             return AdmissionResult(
                 tuple(
                     self.ledger._record(existing[profile.profile_id]) for profile in profile_batch
@@ -190,6 +206,8 @@ class PlacementScheduler:
         engine: str,
         workers: tuple[WorkerRecord, ...],
         headroom: dict[str, int],
+        *,
+        automation: bool,
     ) -> WorkerRecord | None:
         eligible = [
             worker
@@ -198,6 +216,7 @@ class PlacementScheduler:
             and worker.metrics is not None
             and worker.boot_id is not None
             and engine in worker.metrics.ready_engines
+            and (not automation or worker.metrics.automation_ready)
             and self._has_staging_space(worker.metrics)
             and headroom[worker.worker_id] >= self.browser_memory_bytes
         ]
@@ -209,7 +228,8 @@ class PlacementScheduler:
         self,
         engine: str,
         workers: tuple[WorkerRecord, ...],
-        headroom: dict[str, int],
+        *,
+        automation: bool,
     ) -> None:
         fresh = [
             worker for worker in workers if worker.state == "ready" and worker.metrics is not None
@@ -220,6 +240,10 @@ class PlacementScheduler:
             raise DomainError(ErrorCode.WORKER_UNAVAILABLE)
         if not any(engine in worker.metrics.ready_engines for worker in fresh if worker.metrics):
             raise DomainError(ErrorCode.RUNTIME_INCOMPATIBLE)
+        if automation and not any(
+            worker.metrics.automation_ready for worker in fresh if worker.metrics
+        ):
+            raise DomainError(ErrorCode.AUTOMATION_RUNTIME_UNAVAILABLE)
         raise DomainError(ErrorCode.NO_WORKER_MEMORY)
 
     def _worker_headroom(self, worker: WorkerRecord, reserved: dict[str, int]) -> int:

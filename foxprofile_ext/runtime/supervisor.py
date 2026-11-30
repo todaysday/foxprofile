@@ -10,9 +10,13 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 from typing import TextIO
 
+from ..automation.owner import AUTOMATION_STARTUP_TIMEOUT_SECONDS
+from ..automation.runtime import RuntimeUnavailable, validate_public_runtime
 from ..dto import BrowserRunRefDTO, ProcessIdentity
 from ..storage.capacity import CapacityLedger, ProcessLiveness, RunStatus
 from ..storage.database import ExtensionDatabase
@@ -81,6 +85,34 @@ def _runtime_details(
     return display, namespace, str(expected_tmp), xauthority_path
 
 
+def _record_stopping_readiness(
+    ledger: CapacityLedger,
+    ref: BrowserRunRefDTO,
+    host_id: str,
+    supervisor: ProcessIdentity,
+    *,
+    track_local_data: bool,
+) -> bool:
+    """Keep an exact stopping owner eligible for its eventual clean save proof."""
+    with ledger.database.transaction() as connection:
+        owned = connection.execute(
+            "SELECT 1 FROM browser_runs WHERE run_id=? AND profile_id=? AND host_id=? "
+            "AND pid=? AND start_ticks=? AND status='stopping' "
+            "AND NOT EXISTS (SELECT 1 FROM browser_run_placements "
+            "WHERE browser_run_placements.run_id=browser_runs.run_id AND worker_id IS NOT NULL)",
+            (ref.run_id, ref.profile_id, host_id, supervisor.pid, supervisor.start_ticks),
+        ).fetchone()
+        if owned is None:
+            return False
+        if track_local_data:
+            connection.execute(
+                "INSERT INTO browser_run_placements (run_id, storage_outcome) VALUES (?, 'unsaved') "
+                "ON CONFLICT(run_id) DO UPDATE SET storage_outcome='unsaved'",
+                (ref.run_id,),
+            )
+        return True
+
+
 def supervise(config_stream: TextIO, output: TextIO) -> int:
     """Claim run before side effects, then run confined browser and proxy protocol."""
     child: subprocess.Popen[str] | None = None
@@ -94,6 +126,11 @@ def supervise(config_stream: TextIO, output: TextIO) -> int:
     clean_session = False
     track_local_data = False
     browser_ready = False
+    automation_published = False
+    startup_timer = None
+    startup_expired = False
+    startup_finished = False
+    startup_guard = threading.Lock()
     try:
         config = _read_config(config_stream)
         ref = BrowserRunRefDTO(str(config["profile_id"]), str(config["run_id"]))
@@ -117,6 +154,19 @@ def supervise(config_stream: TextIO, output: TextIO) -> int:
             database = ExtensionDatabase(str(config["database_path"]))
         ledger = CapacityLedger(database)
         registry = RuntimeRegistry(database, ledger)
+        run = ledger.get(ref)
+        automation_mode = config.get("automation_mode", False)
+        if (
+            type(automation_mode) is not bool
+            or run is None
+            or run.automation_mode != automation_mode
+        ):
+            raise ValueError("runtime launch mode does not match the reserved run")
+        automation_runtime = None
+        if automation_mode:
+            if config.get("helper_stdin") is not None or config.get("engine") != "camoufox":
+                raise ValueError("automation mode requires a Camoufox browser")
+            automation_runtime = validate_public_runtime(config.get("automation_runtime"))
         if not registry.register_supervisor(ref, host_id, identity):
             return 3
 
@@ -160,6 +210,7 @@ def supervise(config_stream: TextIO, output: TextIO) -> int:
             env=environment,
             cwd=code_root,
             start_new_session=True,
+            umask=0o077,
         )
         boundary = process_identity(child.pid)
         if boundary is None or not registry.publish_boundary(ref, identity, boundary):
@@ -184,6 +235,23 @@ def supervise(config_stream: TextIO, output: TextIO) -> int:
                 force_killed = True
                 _signal_group(boundary, signal.SIGKILL)
                 child.wait(timeout=2)
+
+        def expire_startup() -> None:
+            nonlocal startup_expired
+            with startup_guard:
+                if startup_finished:
+                    return
+                startup_expired = True
+            # Unprovable termination keeps ownership; a background traceback
+            # must not expose a subprocess command or private launch arguments.
+            with contextlib.suppress(OSError, subprocess.SubprocessError):
+                terminate_child()
+
+        if automation_mode:
+            startup_deadline = time.monotonic() + AUTOMATION_STARTUP_TIMEOUT_SECONDS
+            startup_timer = threading.Timer(AUTOMATION_STARTUP_TIMEOUT_SECONDS, expire_startup)
+            startup_timer.daemon = True
+            startup_timer.start()
 
         signal.signal(signal.SIGTERM, terminate_child)
         signal.signal(signal.SIGINT, terminate_child)
@@ -265,15 +333,63 @@ def supervise(config_stream: TextIO, output: TextIO) -> int:
                     terminate_child()
                     break
                 continue
+            if line.startswith("AUTOMATION:"):
+                try:
+                    from ..automation.owner import verify_owner_endpoint
+
+                    details = json.loads(line.removeprefix("AUTOMATION:"))
+                    record = registry.get(ref)
+                    if (
+                        not automation_mode
+                        or automation_published
+                        or not runtime_published
+                        or record is None
+                        or record.descriptor.browser is None
+                        or not isinstance(details, dict)
+                        or set(details) != {"endpoint"}
+                    ):
+                        raise ValueError("unexpected automation binding")
+                    verify_owner_endpoint(tmp_path, details["endpoint"])
+                    if not registry.publish_automation(
+                        ref, identity, details["endpoint"], automation_runtime
+                    ):
+                        raise ValueError("automation binding does not belong to this run")
+                    automation_published = True
+                except (TypeError, ValueError, RuntimeUnavailable):
+                    terminate_child()
+                    break
+                # Never forward private endpoint or registry metadata to the
+                # launcher/log stream; only the exact-run private registry sees it.
+                continue
             if line == "BROWSER_CLOSED":
                 close_seen = True
             if line == "BROWSER_STARTED":
-                if not runtime_published or registry.get(ref).descriptor.control_port is None:
+                record = registry.get(ref)
+                if (
+                    not runtime_published
+                    or record is None
+                    or record.descriptor.control_port is None
+                    or (automation_mode and not automation_published)
+                ):
                     terminate_child()
                     break
-                if helper_stdin is None:
-                    browser_ready = (
-                        ledger.mark_running(ref, track_local_data=track_local_data) or browser_ready
+                if automation_mode:
+                    with startup_guard:
+                        if time.monotonic() >= startup_deadline:
+                            startup_expired = True
+                        startup_finished = not startup_expired
+                    if startup_expired:
+                        terminate_child()
+                        break
+                    startup_timer.cancel()
+                if helper_stdin is None and not browser_ready:
+                    # Stop may win the starting -> running CAS after the browser
+                    # has started. Readiness still requires a save; never revive
+                    # the stopping run or release it on process death alone.
+                    browser_ready = ledger.mark_running(
+                        ref, track_local_data=track_local_data
+                    ) or _record_stopping_readiness(
+                        ledger, ref, host_id, identity, track_local_data=track_local_data
                     )
             if line.startswith("CONTROL:"):
                 try:
@@ -297,12 +413,24 @@ def supervise(config_stream: TextIO, output: TextIO) -> int:
         else:
             # Only a fully consumed, validated runner protocol can attest completion.
             clean_session = (
-                helper_stdin is None and (close_seen or stop_requested) and not force_killed
+                helper_stdin is None
+                and (close_seen or stop_requested)
+                and not force_killed
+                and not startup_expired
             )
         return child.wait()
-    except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError):
+    except (
+        KeyError,
+        TypeError,
+        ValueError,
+        OSError,
+        RuntimeUnavailable,
+        subprocess.SubprocessError,
+    ):
         return 5
     finally:
+        if startup_timer is not None:
+            startup_timer.cancel()
         clean = child is None
         if child is not None and boundary is not None:
             try:
@@ -352,11 +480,36 @@ def supervise(config_stream: TextIO, output: TextIO) -> int:
             # The trusted supervisor has completed its final cleanup, will
             # create no further children, and verified the browser boundary.
             clean_session = clean_session and child.returncode == 0
+            if automation_mode and not worker_execution and not browser_effects_allowed:
+                with database.transaction() as connection:
+                    connection.execute(
+                        "INSERT INTO browser_run_placements (run_id, storage_outcome) "
+                        "SELECT run_id, 'not_started' FROM browser_runs WHERE run_id = ? "
+                        "AND profile_id = ? AND pid = ? AND start_ticks = ? "
+                        "AND status IN ('starting', 'stopping') "
+                        "ON CONFLICT(run_id) DO UPDATE SET storage_outcome = 'not_started'",
+                        (ref.run_id, ref.profile_id, identity.pid, identity.start_ticks),
+                    )
             if clean_session and browser_ready and track_local_data:
-                from ..workers.profile_store import ProfileStoreError, record_local_session
+                from ..workers.profile_store import (
+                    ProfileStoreError,
+                    attest_local_clean_exit,
+                    record_local_session,
+                )
 
                 # An invalid source retains its exact unsaved outcome. The run still owns the data.
                 with contextlib.suppress(ProfileStoreError):
+                    if automation_mode:
+                        attest_local_clean_exit(
+                            database,
+                            ref,
+                            profile_path,
+                            str(config.get("engine", "camoufox")),
+                            host_id=host_id,
+                            supervisor=identity,
+                            boundary=boundary,
+                            namespace=namespace,
+                        )
                     record_local_session(
                         database,
                         ref,
@@ -365,6 +518,7 @@ def supervise(config_stream: TextIO, output: TextIO) -> int:
                         supervisor=identity,
                     )
             ledger.release_after_exit(ref, identity, lambda _host, _pid: ProcessLiveness.DEAD)
+            registry.clear_automation(ref)
             if clean_session and worker_execution and output_open:
                 try:
                     output.write("RUNTIME:CLEAN_EXIT\n")

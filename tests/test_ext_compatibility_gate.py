@@ -110,7 +110,7 @@ def test_register_records_real_baseline_and_finite_covering_contracts():
     register = load_register()
     assert register["upstream"]["commit"] == "530b993ff3a7d211aaa0904fba0817b77c75d4c9"
     assert register["candidate"]["status"] in {"uncommitted-draft", "locked"}
-    assert register["schema"]["version"] == 8
+    assert register["schema"]["version"] == 9
     assert register["hooks"] and register["launch_calls"] and register["service_methods"]
     for hook in register["hooks"]:
         assert hook["purpose"] and hook["contract"] and hook["signature"]
@@ -214,8 +214,8 @@ def test_missing_launch_admission_call_fails(candidate):
     replace_source(
         candidate,
         "foxprofile_ext/runtime/coordinator.py",
-        "self.capacity.reserve(current_actor, refs, self.host_id)",
-        "self.capacity.unreviewed_reserve(current_actor, refs, self.host_id)",
+        "self.capacity.reserve(\n                current_actor,",
+        "self.capacity.unreviewed_reserve(\n                current_actor,",
     )
     assert (
         "missing required call: foxprofile_ext/runtime/coordinator.py:RuntimeCoordinator.reserve_and_start -> self.capacity.reserve"
@@ -305,8 +305,8 @@ def test_protected_startup_rejects_missing_hook_before_services(candidate):
     replace_source(
         candidate,
         "foxprofile_ext/runtime/coordinator.py",
-        "self.capacity.reserve(current_actor, refs, self.host_id)",
-        "self.capacity.unreviewed_reserve(current_actor, refs, self.host_id)",
+        "self.capacity.reserve(\n                current_actor,",
+        "self.capacity.unreviewed_reserve(\n                current_actor,",
     )
     code = """
 from pathlib import Path

@@ -158,7 +158,18 @@ def _assert_closed(database: Path) -> None:
                 "AND r.start_ticks = d.supervisor_start_ticks) LIMIT 1"
             )
         if version >= 7:
-            checks.append("SELECT 1 FROM profile_file_transfers LIMIT 1")
+            tables = {
+                row[0]
+                for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+            }
+            # Files and automation used separate v7/v8 schemas before their
+            # integration. Inspect whichever ownership ledgers are present.
+            if "profile_file_transfers" in tables:
+                checks.append("SELECT 1 FROM profile_file_transfers LIMIT 1")
+            if "automation_sessions" in tables:
+                checks.append(
+                    "SELECT 1 FROM automation_sessions WHERE state NOT IN ('closed', 'failed') LIMIT 1"
+                )
         if any(connection.execute(query).fetchone() is not None for query in checks):
             raise MaintenanceError(
                 "active or uncertain runtime state; reconcile with the owning manager first"

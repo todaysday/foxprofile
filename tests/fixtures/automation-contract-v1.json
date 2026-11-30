@@ -1,0 +1,77 @@
+{
+  "synthetic_test_data": true,
+  "contract_version": 1,
+  "request": {
+    "profile_id": "profile-a",
+    "request_id": "attempt-a",
+    "client_tag": "pinprofit/publisher"
+  },
+  "runtime": {
+    "python_version": "3.12.14",
+    "playwright_version": "1.62.0",
+    "driver_version": "1.62.0",
+    "camoufox_version": "0.5.10b2",
+    "browser_version": "v159.0-beta.43",
+    "browser_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "myuri_version": "5.1.0",
+    "myuri_source_commit": "43da392c62de81227647b545b9278da716f72cc4",
+    "cursory_version": "2.1.0"
+  },
+  "required_fields": [
+    "contract_version", "session_id", "profile_id", "run_id", "state", "engine", "input_mode"
+  ],
+  "states": ["starting", "ready", "attached", "stopping", "recovering", "closed", "failed"],
+  "attach_timeout_seconds": 60,
+  "renew_interval_seconds": 10,
+  "lease_ttl_seconds": 30,
+  "terminal_retention_seconds": 86400,
+  "http": [
+    ["POST", "/api/v1/ext/automation-sessions"],
+    ["GET", "/api/v1/ext/automation-sessions/{session_id}"],
+    ["POST", "/api/v1/ext/automation-sessions/{session_id}/renew"],
+    ["DELETE", "/api/v1/ext/automation-sessions/{session_id}"]
+  ],
+  "websocket": "/api/v1/ext/automation-sessions/{session_id}/ws",
+  "ready_descriptor": {
+    "contract_version": 1,
+    "session_id": "session-synthetic-a",
+    "profile_id": "profile-a",
+    "run_id": "run-synthetic-a",
+    "state": "ready",
+    "engine": "camoufox",
+    "input_mode": "client_myuri",
+    "identity_os": "windows",
+    "ws_url": "wss://master.example.test/api/v1/ext/automation-sessions/session-synthetic-a/ws",
+    "expires_at": "2026-11-30T00:01:00+00:00",
+    "runtime": {
+      "python_version": "3.12.14",
+      "playwright_version": "1.62.0",
+      "driver_version": "1.62.0",
+      "camoufox_version": "0.5.10b2",
+      "browser_version": "v159.0-beta.43",
+      "browser_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "myuri_version": "5.1.0",
+      "myuri_source_commit": "43da392c62de81227647b545b9278da716f72cc4",
+      "cursory_version": "2.1.0"
+    }
+  },
+  "error_statuses": {
+    "VALIDATION_ERROR": 400,
+    "AUTH_REQUIRED": 401,
+    "FORBIDDEN_OR_NOT_FOUND": 404,
+    "PROFILE_BUSY": 409,
+    "STALE_RUN": 409,
+    "AUTOMATION_REQUEST_CONFLICT": 409,
+    "AUTOMATION_SESSION_CLOSED": 409,
+    "AUTOMATION_UNSUPPORTED_ENGINE": 422,
+    "AUTOMATION_UNSUPPORTED_IDENTITY": 422,
+    "RUNTIME_INCOMPATIBLE": 422,
+    "AUTOMATION_RUNTIME_UNAVAILABLE": 503,
+    "WORKER_UNAVAILABLE": 503
+  },
+  "insecure_transport_error": {"status": 403, "code": "AUTH_REQUIRED"},
+  "supported_hosts": {
+    "os": "linux",
+    "architectures": ["x86_64", "aarch64"]
+  }
+}

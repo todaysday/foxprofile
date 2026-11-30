@@ -350,3 +350,24 @@ async def manual_relay(websocket: WebSocket, relay_id: str):
         await relay.serve(websocket, relay_id, token)
     except (HTTPException, DomainError, AttributeError):
         await websocket.close(code=1008)
+
+
+@router.websocket("/automation/{session_id}")
+async def automation_relay(websocket: WebSocket, session_id: str):
+    try:
+        token = _credential(websocket)
+        generation = int(websocket.headers.get("x-connection-generation", ""))
+        relay = websocket.app.state.container.automation_gateway.worker_relay
+        if relay is None or generation < 1:
+            raise DomainError(ErrorCode.WORKER_UNAVAILABLE)
+        await relay.serve(
+            websocket,
+            session_id,
+            token,
+            websocket.headers.get("x-worker-id"),
+            websocket.headers.get("x-worker-boot-id"),
+            generation,
+        )
+    except (HTTPException, DomainError, AttributeError, ValueError):
+        with contextlib.suppress(Exception):
+            await websocket.close(code=1008)

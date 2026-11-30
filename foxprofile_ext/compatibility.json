@@ -6,9 +6,9 @@
     "scope": "Stable source-audited hook baseline. merged_upstream identifies the incorporated upstream release."
   },
   "candidate": {
-    "commit": null,
-    "status": "uncommitted-draft",
-    "note": "Profile Files implementation under offline verification. Historical upstream evidence below is not current feature acceptance; source checkpoint is recorded in add-profile-file-exchange handoff."
+    "commit": "11b7d695314d2cda5b10b4bbcf5bf733c26be3b3",
+    "status": "locked",
+    "note": "Files runtime-source checkpoint with definitive offline regression. The following evidence/UI-test commit updates the packaged register; its build is a distinct artifact input. Native/deployed acceptance remains assigned to DEPLOYMENT_AGENT."
   },
   "schema": {
     "version": 8,
@@ -17,10 +17,40 @@
     "sql_sha256": "cbe6f26513b4f88dbb03413aa842c561d77653ad9ea18618cbf3e772748df3a9"
   },
   "offline_evidence": {
-    "status": "Files source integration in progress; focused offline tests pass; full candidate verification pending",
+    "status": "PASS on Linux x86_64 / Python 3.12.14; Files native/deployed acceptance remains open",
     "record": "openspec/changes/add-profile-file-exchange/references/implementation-handoff.md",
-    "checks": [],
-    "limits": "No Files native browser or deployed two-host acceptance has run."
+    "checks": [
+      {
+        "command": "python -m pytest -q -rs -m 'not browser' --maxfail=10",
+        "result": "1510 passed, 64 skipped, 24 deselected, 11 warnings in 293.81s (0:04:53)",
+        "log_sha256": "2d0ecefa28795f6d2ce724c37af8efcbc7d8e39c24e3279b6004a89bbf267558"
+      },
+      {
+        "command": "ruff check src tests chrome_engine foxprofile_ext; ruff format --check src tests chrome_engine foxprofile_ext",
+        "result": "PASS; 272 files already formatted",
+        "log_sha256": "12f4c66ee1144bfd461369b6252e3f04ea8033aa219ea73a2987a10fb91ffa3a"
+      },
+      {
+        "command": "node --check foxprofile_ext/assets/panel-files.js; node --check foxprofile_ext/assets/panel.js; node --check foxprofile_ext/assets/panel-manual.js",
+        "result": "PASS"
+      },
+      {
+        "command": "OPENSPEC_TELEMETRY=0 openspec validate add-profile-file-exchange --type change --strict --no-interactive --json",
+        "result": "PASS with OpenSpec 1.16.0; valid=true, issues=[]; three relative links resolve",
+        "log_sha256": "ddf38787f974d16435fb70e2ba4afe437ef8bc7e03b492a563dc92cfcd4defc7"
+      },
+      {
+        "command": "python tools/check_extension_compatibility.py; python tools/check_extension_compatibility.py --rehearse",
+        "result": "PASS: 90 route/method entries, 105 hooks, 42 launch callsites; all four unsafe drift cases rejected; restored source passes",
+        "log_sha256": "f2c4bc598c53380b4c60b5d69c311b1d9ddb10f3d7ab10f4517cafbbb15b3595"
+      },
+      {
+        "command": "python -m pytest -q tests/test_ext_compatibility.py tests/test_ext_compatibility_gate.py tests/test_ext_packaging.py tests/test_ext_files_ui.py",
+        "result": "44 passed, 3 warnings in 43.37s; locked metadata, runtime payload allowlists, sdist rebuild, isolated installation and expanded drop-event behavior",
+        "log_sha256": "343cc58b64eb34fc486e927fe6a56aa1bddec529ce0e934b88f955bc0af8b328"
+      }
+    ],
+    "limits": "44 browser DOM/module and 20 native/confinement prerequisite skips; 24 actual Chromium-engine cases deselected. Local TLS, filesystem, SQLite, process and Node fixtures do not establish deployed two-host or native browser acceptance. Overlapping focused counts are not summed."
   },
   "live_evidence": {
     "status": "NOT RUN for add-profile-file-exchange; assigned to a separate deployment agent",
@@ -6163,9 +6193,9 @@
       "aiohttp": "3.14.5",
       "flet": "1.1.3"
     },
-    "camoufox_browser": "NOT RUN for this review: real browser binaries and native display/helper prerequisites are unavailable. Historical target versions are recorded in historical_evidence.",
+    "camoufox_browser": "NOT RUN for Files implementation: actual deployed Camoufox/Chromium executable versions and hashes must be recorded on each target; package/driver identities are in the Files handoff.",
     "novnc": "63107bd06d9e1f6136ff21aeda8cd62cbf0d433e",
-    "vnc_adapter": "Native x11vnc tests unavailable in this review environment; no new installed-host claim.",
+    "vnc_adapter": "Native x11vnc prerequisites unavailable in this Files environment; historical receipts are separate.",
     "confinement": "Exact supervisor/watchdog/descriptor logic tested with owned process fixtures and offline checks. Native browser/helper confinement remains a deployed-host acceptance gate."
   },
   "deployment": {
@@ -6173,12 +6203,26 @@
     "engines": "Camoufox and Chrome management/capacity; manual access only for supported Camoufox confinement.",
     "offline_host": "Linux/x86_64",
     "live_hosts": {
-      "linux_arm64": "NOT RUN for distributed Worker review; historical single-host evidence remains separate.",
-      "linux_x86_64": "NOT RUN for distributed Worker review; historical single-host evidence remains separate."
+      "linux_arm64": "NOT RUN for add-profile-file-exchange; assigned to DEPLOYMENT_AGENT; historical observations remain separate.",
+      "linux_x86_64": "NOT RUN for add-profile-file-exchange; assigned to DEPLOYMENT_AGENT; historical observations remain separate."
     }
   },
   "release_inputs": {
-    "status": "Pending exact Files source checkpoint and matching artifacts; historical receipts are retained separately"
+    "status": "Verified Files artifacts from the exact runtime-source checkpoint; final evidence metadata is separate",
+    "runtime_source_revision": "11b7d695314d2cda5b10b4bbcf5bf733c26be3b3",
+    "runtime_source_tree": "9cba9c51ffbc05c31ef44c85c7edefafc2600917",
+    "wheel_filename": "foxprofile-2.4.1-py3-none-any.whl",
+    "wheel_sha256": "77d84ad94bd59322c72373b4683b0581a6ff1e8abcdab016ae5d4f95a3b8fa8e",
+    "sdist_filename": "foxprofile-2.4.1.tar.gz",
+    "sdist_sha256": "e03c557555e945818c38da163c7eefe35c71a834be338c0a2e3b2a4c47069894",
+    "source_date_epoch": 1795997332,
+    "runtime_payload_files": 250,
+    "dependency_report": "deploy/extension/dependencies-files-py312-linux.txt",
+    "dependency_report_sha256": "d6577f5b2e1e0a944091f9276f0925b29f1f2aec3a57a1ac979037ac68f98e79",
+    "dependency_report_scope": "Observed Linux x86_64 Python 3.12.14 environment, including installed build/test tools; package versions without source locations or credentials. Actual native browser executable identities remain a deployment obligation.",
+    "artifact_verification": "PASS: exact source bytes match wheel, sdist and isolated installed runtime",
+    "note": "These hashes identify the exact source-checkpoint artifacts. The subsequent evidence/UI-test commit changes packaged compatibility.json and is a distinct artifact input. Prior artifact receipts remain bound to their original revisions.",
+    "post_lock_verification": "44 passed, 3 warnings in 43.37s; final evidence register and expanded Node drop-event harness verified. The metadata-build artifacts remain distinct from the source-checkpoint hashes above."
   },
   "historical_evidence": [
     {

@@ -44,11 +44,67 @@ Snapshot limits remain 512 MiB compressed, 2 GiB expanded and 100,000 members. N
 
 ## Offline verification record
 
-The foundation commit is `183e2dd66911905904477f0854aef6fe1226fb77`; the personal API/Worker backend commit is `99754929a727b8a36d85eee2dff28546bad8b788`. Native launch is `6c766c3ad05f703a873c428400f86c53dff7f62b`; maintenance integration is `c3ed821fe7c6b19c2a49b0742905306d4f9c8027`.
+The runtime/source checkpoint is **`11b7d695314d2cda5b10b4bbcf5bf733c26be3b3`**, tree **`9cba9c51ffbc05c31ef44c85c7edefafc2600917`**. The foundation commit is `183e2dd66911905904477f0854aef6fe1226fb77`; the personal API/Worker backend is `99754929a727b8a36d85eee2dff28546bad8b788`; native launch is `6c766c3ad05f703a873c428400f86c53dff7f62b`; maintenance is `c3ed821fe7c6b19c2a49b0742905306d4f9c8027`; shared UI is `7f760fd9cb5fab38790022b5fc2ede7871c49ba8`. The checkpoint also aligns existing migration, native-runner and Worker-proof regression fixtures with the implemented contracts.
 
-Observed environment: Linux x86-64, Python 3.12.14, Playwright Python/driver 1.62.0 and Camoufox Python 0.5.9. `references/dependency-identities.json` records package/driver source hashes, the input archive hash and unchanged v1 shared-contract hash. `deploy/extension/dependencies-files-py312-linux.txt` records resolved installed versions, without source locations or credentials. These are offline package identities, not live browser executable receipts.
+Observed environment: Linux x86-64, Python 3.12.14, Playwright Python/driver 1.62.0 and Camoufox Python 0.5.9. `references/dependency-identities.json` records package/driver source hashes, both input archive hashes and the unchanged v1 shared-contract hash. `foxprofile-pinprofit-v1.md` is byte-identical in `Foxprofile_OpenSpec.zip`, `PinProfit_OpenSpec.zip` and this repository: SHA-256 `5139d0f498340c581be0dd3d4b69fd82ef4f0bed80efd52aee84b490b40facf6`. All three relative links in the change resolve. `deploy/extension/dependencies-files-py312-linux.txt` records resolved installed versions, without source locations or credentials. These are offline package identities, not live browser executable receipts.
 
-The integrated Files/storage/auth/capacity/Worker/runtime selection passed **197 tests, with 1 prerequisite skip**, before the final WSS event-drain correction. This is an intermediate receipt; the definitive whole-candidate commands, source checkpoint, dependency identities and artifact hashes will replace this paragraph after completion.
+Definitive whole-source verification on the checkpoint above:
+
+| Command | Observed result |
+|---|---|
+| `python -m pytest -q -rs -m 'not browser' --maxfail=10` | **1510 passed, 64 skipped, 24 deselected, 11 warnings in 293.81s (0:04:53)** |
+| `ruff check src tests chrome_engine foxprofile_ext` and `ruff format --check src tests chrome_engine foxprofile_ext` | PASS; 272 files formatted |
+| `node --check` for `panel-files.js`, `panel.js`, `panel-manual.js` | PASS |
+| `OPENSPEC_TELEMETRY=0 openspec validate add-profile-file-exchange --type change --strict --no-interactive --json` | OpenSpec **1.16.0**: `valid: true`, `issues: []` |
+| `python tools/check_extension_compatibility.py` and `--rehearse` | PASS: **90 routes, 105 hooks, 42 launch callsites**; all four deliberate unsafe changes rejected; restored source passes |
+
+Full-suite log SHA-256: `2d0ecefa28795f6d2ce724c37af8efcbc7d8e39c24e3279b6004a89bbf267558`. Compatibility/rehearsal log SHA-256: `f2c4bc598c53380b4c60b5d69c311b1d9ddb10f3d7ab10f4517cafbbb15b3595`. Strict OpenSpec log SHA-256: `ddf38787f974d16435fb70e2ba4afe437ef8bc7e03b492a563dc92cfcd4defc7`. The compatibility register retains the other command receipts.
+
+The 64 skips comprise **44 browser DOM/module** cases without isolated Chromium and **20 native/confinement** cases without their prerequisites. The 24 deselected cases require the actual Chromium engine. Files UI behavior uses the Node DOM harness; actual browser/desktop behavior remains a live obligation. Focused runs overlap this suite and are not summed. Earlier failing diagnostic runs are superseded by the corrected whole-source result; their causes and fixes are retained in `completion.review`.
+
+After locking the register and expanding the existing UI harness to dispatch actual drop events, the final selection passed **44 passed, 3 warnings in 43.37s**:
+
+```bash
+python -m pytest -q tests/test_ext_compatibility.py tests/test_ext_compatibility_gate.py tests/test_ext_packaging.py tests/test_ext_files_ui.py
+```
+
+Log SHA-256: `343cc58b64eb34fc486e927fe6a56aa1bddec529ce0e934b88f955bc0af8b328`. This separately verifies the final metadata, distribution allowlists, sdist rebuild, isolated installed payload and drop handling while active, busy or stale. Drops cannot bubble to the surrounding page or upload into a newly selected profile. The component required no runtime correction. Final OpenSpec validation still passes. Only receipt fields were filled after this run; executable source and hook contracts did not change.
+
+
+## Distribution identity
+
+Fresh distributions were built from `git archive 11b7d695314d2cda5b10b4bbcf5bf733c26be3b3` with `SOURCE_DATE_EPOCH=1795997332`, using installed build tools without downloading dependencies. All **250 runtime payload files** match that exact source archive in the wheel, sdist and an isolated `pip install --no-index --no-deps --no-compile` target.
+
+| Artifact | SHA-256 |
+|---|---|
+| `foxprofile-2.4.1-py3-none-any.whl` | `77d84ad94bd59322c72373b4683b0581a6ff1e8abcdab016ae5d4f95a3b8fa8e` |
+| `foxprofile-2.4.1.tar.gz` | `e03c557555e945818c38da163c7eefe35c71a834be338c0a2e3b2a4c47069894` |
+
+These hashes identify the source-checkpoint artifacts. The following evidence commit updates the packaged compatibility register, documentation and an offline UI test; its build is a distinct artifact input. The deployment agent should use the exact source/artifact pair above, or rebuild its chosen later revision and record new hashes. Earlier 2.4.1 artifacts remain historical receipts for their own revisions.
+
+## Requirement coverage
+
+The table maps C1–C17 to implemented offline checks. Native/deployed observations remain in the separate matrix below; passing a source fixture does not close them.
+
+| Check | Offline evidence | Remaining native/deployed observation |
+|---|---|---|
+| C1 root/mount identity | `test_ext_files_http.py` actual profile-name roundtrip; `test_ext_native_downloads.py` actual mounted basename; `test_ext_worker_profile_store.py` snapshot return | Actual browser picker and Files share the same mounted Downloads folder on Master/Worker |
+| C2 isolation | `test_ext_files_http.py` personal/profile/service denials; `test_ext_files_worker.py` actor/owner/capability bindings | Deployed two-user/two-profile routing |
+| C3 auth/lease | HTTP exact Origin, CSRF, personal principal and automation-owner read/mutation tests | Deployed personal sessions; real automation admission when its separate change is implemented |
+| C4 filesystem safety | `test_ext_files_storage.py` names, symlinks, special files and partials; HTTP/Worker rejection and cleanup tests | Target filesystem behavior is part of the deployment transfer matrix |
+| C5 entry versions | Storage same-FD/changed-entry/cap tests; HTTP stale-version tests | No additional standalone gate; actual native downloads are covered by C10 |
+| C6 publication | HTTP collision, interrupted body and lost-response tests; Worker no-clobber, lost-ACK and cancellation tests | Actual remote transfer interruption/ACK loss |
+| C7 admission/storage | `test_ext_files_transfers.py` permits/reservations; HTTP cap/quota/ENOSPC; Worker disk preflight | Physical disk use and intended concurrent load |
+| C8 capabilities | Worker exact field binding, expiry/replay and stale-generation tests | Deployed Worker replacement/connection generation |
+| C9 lifecycle | Two-engine partial-preserving snapshot/return fixture; blocked-stop and startup recovery tests | Real clean return/reopen and failed return/Worker loss |
+| C10 native downloads | `test_ext_native_downloads.py` preparation, prefs, preserved options and version refusal; runtime readiness ordering | Real binaries, suggested filename, Downloads UI, prompt, picker, hash and persistence |
+| C11 shared UI | `test_ext_files_ui.py` and `ext_files_ui_harness.mjs`: shared panel, refresh, scopes, delete, locale, escaping, generation cancellation, attachment links and dispatched drop events (including busy/stale targets and stopped propagation) | Actual Browser UI/Camoufox noVNC, native chooser, input and Back |
+| C12 metadata bound | HTTP and Worker oversized metadata return explicit errors | No additional standalone gate |
+| C13 stale run | HTTP same-profile restart; Worker old-owner/generation; UI stale response and attachment scope/version tests | Actual owner replacement while a view is open |
+| C14 retained budget | Transfer held-stage/permit/download-cap tests; storage/HTTP quota checks | Measured staging resources and large transfers on target hosts |
+| C15 remote FD | Worker direct-source FD/no-copy, changed-source and digest-validation tests | Real Worker-to-Master byte stream and hashes |
+| C16 deadlines | Capability TTL, Worker/transfer timeout/cancel and sequential-leg permit tests | Actual network interruption, deadline behavior and resource cleanup |
+| C17 drain/UI boundaries | Local/Worker held-handle stop, proof-based recovery, WSS ACK/event teardown, UI stale-generation/escaping tests | Real stop/drain and manual UI behavior during transfers |
 
 ## DEPLOYMENT_AGENT: required live matrix
 

@@ -52,14 +52,14 @@
 
 ## Slice 7 — Интеграционная offline-проверка (`PFE-001`–`PFE-009`, `NPD-001`–`NPD-002`, `PFUI-001`–`PFUI-003`)
 
-- [ ] 7.1 Пройти traceability table в `design.md`; проверить local и Worker path, два пользователя/два профиля, все HTTP error bounds, native prefs seams, UI parity, partial filters, stop/reopen и noVNC non-interference. Сохранить focused regression output и выполнить проектные lint/pytest/check commands, разрешённые базовой инструкцией.
-- [ ] 7.2 Выполнить проектный OpenSpec strict validation командой, соответствующей текущему `OPENSPEC_PACKAGE_README.md`, и проверить ссылки внутри пакета/общий контракт. Не включать в report несделанные browser/live acceptance как pass.
-- [ ] 7.3 Сверить package artifacts с фактическим candidate commit, записать dependency/binary hashes, результаты тестов и ясный список остающихся native/live gates. Ни одна Files capability не объявляется реализованной только по структуре OpenSpec.
+- [x] 7.1 Пройти traceability table в `design.md`; проверить local и Worker path, два пользователя/два профиля, все HTTP error bounds, native prefs seams, UI parity, partial filters, stop/reopen и noVNC non-interference. Сохранить focused regression output и выполнить проектные lint/pytest/check commands, разрешённые базовой инструкцией.
+- [x] 7.2 Выполнить проектный OpenSpec strict validation командой OpenSpec 1.16.0 из `VALIDATION.md` исходного ZIP, и проверить ссылки внутри пакета/общий контракт. Не включать в report несделанные browser/live acceptance как pass.
+- [x] 7.3 Сверить package artifacts с фактическим candidate commit, записать dependency/binary hashes, результаты тестов и ясный список остающихся native/live gates. Ни одна Files capability не объявляется реализованной только по структуре OpenSpec.
 
 ## Slice 8 — Handoff для приёмки
 
-- [ ] 8.1 Подготовить `IMPLEMENTATION_AGENT` handoff с изменёнными source paths, exact commit/dependencies, offline test commands/results, release artifact identity, open snapshot/recovery limitations и отдельной native test matrix.
-- [ ] 8.2 Проверить, что общий контракт и его версия совпадают между ZIP; выделить бинарные/двуххостовые проверки, требующие собственника целевого окружения. Оставить slice 9 unchecked.
+- [x] 8.1 Подготовить `IMPLEMENTATION_AGENT` handoff с изменёнными source paths, exact commit/dependencies, offline test commands/results, release artifact identity, open snapshot/recovery limitations и отдельной native test matrix.
+- [x] 8.2 Проверить, что общий контракт и его версия совпадают между ZIP; выделить бинарные/двуххостовые проверки, требующие собственника целевого окружения. Оставить slice 9 unchecked.
 
 ## Slice 9 — DEPLOYMENT_AGENT: native и live acceptance
 

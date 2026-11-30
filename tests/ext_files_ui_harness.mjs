@@ -62,8 +62,24 @@ class Element {
   addEventListener(name, callback) { this.listeners[name] = callback; }
   click() { if (!this.disabled) this.dispatch("click"); }
   dispatch(name, extra = {}) {
-    const callback = this.listeners[name];
-    if (callback) callback({ target: this, currentTarget: this, preventDefault() {}, stopPropagation() {}, ...extra });
+    const event = {
+      target: this,
+      currentTarget: this,
+      defaultPrevented: false,
+      propagationStopped: false,
+      ...extra,
+      preventDefault() { this.defaultPrevented = true; },
+      stopPropagation() { this.propagationStopped = true; },
+    };
+    const bubbles = extra.bubbles ?? name === "drop";
+    let target = this;
+    do {
+      event.currentTarget = target;
+      target.listeners[name]?.(event);
+      if (!bubbles || event.propagationStopped) break;
+      target = target.parentNode;
+    } while (target);
+    return event;
   }
 
   after(element) {
@@ -105,9 +121,8 @@ const document = {
 globalThis.document = document;
 document.body.markConnected(true);
 const modalRoot = new Element("div");
-modalRoot.markConnected(true);
 const viewerBar = new Element("div");
-viewerBar.markConnected(true);
+document.body.append(viewerBar, modalRoot);
 const newTabButton = new Element("button");
 viewerBar.append(newTabButton);
 const controls = { "modal-root": modalRoot, "v-newtab": newTabButton };
@@ -116,7 +131,10 @@ const requests = [];
 const confirmations = [];
 let staleRefresh = false;
 let pendingList = null;
+let pendingUpload = null;
 let requestErrorCode = null;
+let pageDropCount = 0;
+document.body.addEventListener("drop", () => { pageDropCount++; });
 
 function h(tag, props = {}, ...children) {
   const element = new Element(tag, props);
@@ -166,6 +184,7 @@ const ctx = {
       error.code = requestErrorCode;
       throw error;
     }
+    if (method === "POST" && pendingUpload) return pendingUpload.promise;
     if (method === "GET" && path.endsWith("/files") && !path.includes("?run_scope=") && pendingList) return pendingList.promise;
     if (method === "GET") return {
       run_scope: "scope:run/1",
@@ -214,6 +233,28 @@ assert.equal(upload.path, "/ext/profiles/profile-a/files/raw.bin");
 assert.equal(upload.body, file);
 assert.equal(upload.options.binary, true);
 assert.equal(upload.options.headers["X-Foxprofile-Run-Scope"], "scope:run/1");
+const filesDrop = findAll(modalRoot, (node) => node.classList.contains("files-drop"))[0];
+const dropFile = { name: "dropped.bin", size: 5, bytes: new Uint8Array([5, 4, 3, 2, 1]) };
+let resolveDropUpload;
+pendingUpload = { promise: new Promise((resolve) => { resolveDropUpload = resolve; }) };
+const postsBeforeDrop = requests.filter((request) => request.method === "POST").length;
+const dropped = filesDrop.dispatch("drop", { dataTransfer: { files: [dropFile] } });
+assert.equal(dropped.defaultPrevented, true, "Files drop must prevent browser navigation");
+assert.equal(dropped.propagationStopped, true, "Files drop must stop propagation to page handlers");
+const dropUpload = requests.filter((request) => request.method === "POST").at(-1);
+assert.equal(requests.filter((request) => request.method === "POST").length, postsBeforeDrop + 1);
+assert.equal(dropUpload.path, "/ext/profiles/profile-a/files/dropped.bin");
+assert.equal(dropUpload.body, dropFile, "Files drop uploads the dropped file");
+assert.equal(dropUpload.options.headers["X-Foxprofile-Run-Scope"], "scope:run/1");
+const busyDrop = filesDrop.dispatch("drop", { dataTransfer: { files: [file] } });
+assert.equal(busyDrop.defaultPrevented, true, "Files drop remains handled while busy");
+assert.equal(busyDrop.propagationStopped, true, "busy Files drop still stops page propagation");
+assert.equal(requests.filter((request) => request.method === "POST").length, postsBeforeDrop + 1);
+assert.equal(pageDropCount, 0, "Files drops never reach the page-level drop handler");
+resolveDropUpload({ name: dropFile.name, size_bytes: dropFile.size, modified_at: "2026-11-29T12:00:00Z", entry_version: "entry-drop" });
+pendingUpload = null;
+await settle();
+const staleDropArea = filesDrop;
 fileName = findAll(modalRoot, (node) => node.classList.contains("files-filename") && node.textContent === "<img src=x onerror=alert(1)>.txt")[0];
 const row = fileName.parentNode;
 const deleteButton = findAll(row, (node) => node.tagName === "BUTTON" && node.textContent === "Delete")[0];
@@ -230,7 +271,10 @@ downloadFrame.dispatch("load");
 downloadFrame.contentWindow.location.href = download.href;
 downloadFrame.contentDocument.body.textContent = "file bytes";
 downloadFrame.dispatch("load");
-assert.equal(findAll(modalRoot, (node) => node.classList.contains("files-filename")).length, 1);
+assert.deepEqual(
+  findAll(modalRoot, (node) => node.classList.contains("files-filename")).map((node) => node.textContent).sort(),
+  ["dropped.bin", "raw.bin"],
+);
 downloadFrame.contentDocument.body.textContent = JSON.stringify({ detail: { code: "stale_run", message: "stale_run" } });
 downloadFrame.dispatch("load");
 assert.equal(findAll(modalRoot, (node) => node.classList.contains("files-filename")).length, 0);
@@ -284,9 +328,14 @@ await settle();
 const requestsBeforeLatePicker = requests.length;
 unknownFileInput.files = [file];
 unknownFileInput.dispatch("change");
+const postsBeforeStaleDrop = requests.filter((request) => request.method === "POST").length;
+const staleDrop = staleDropArea.dispatch("drop", { dataTransfer: { files: [dropFile] } });
+assert.equal(staleDrop.defaultPrevented, true);
+assert.equal(staleDrop.propagationStopped, true);
 downloadFrame.dispatch("load");
 await settle();
 assert.equal(requests.length, requestsBeforeLatePicker, "A closed picker must not upload into the next profile");
+assert.equal(requests.filter((request) => request.method === "POST").length, postsBeforeStaleDrop, "A stale Files drop must not upload into the next profile");
 assert.equal(findAll(modalRoot, (node) => node.classList.contains("files-filename")).length, 1);
 panel.close();
 profile.profile_id = "profile-a";

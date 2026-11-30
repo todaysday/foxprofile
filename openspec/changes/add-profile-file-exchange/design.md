@@ -158,7 +158,7 @@ Representative current Foxprofile tests inspected (all **NOT RUN**): `tests/test
 
 ## Requirement traceability
 
-`C1–C17` are focused checks defined in `tasks.md`; all are planned, not run. “Reuse” points to selected entries in `reuse.md`; no copied upstream implementation is proposed.
+`C1–C17` are focused checks defined in `tasks.md`. Their implementation/offline evidence and separate native/live obligations are recorded in `references/implementation-handoff.md`; the source research below remains proposal-stage evidence. “Reuse” points to selected entries in `reuse.md`; no copied upstream implementation is proposed.
 
 | Requirement | Source IDs | Reuse / new boundary | Task | Focused check |
 |---|---|---|---|---|

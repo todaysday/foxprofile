@@ -141,20 +141,25 @@ def test_recovery_reconstructs_exact_pre_spawn_proof(
     proofs = tuple(
         proof for proof in worker.database.stopped_proofs() if proof["run_id"] == ref.run_id
     )
-    assert proofs == (
-        {
-            "profile_id": ref.profile_id,
-            "run_id": ref.run_id,
-            "worker_id": worker.worker_id,
-            "worker_boot_id": boot_id,
-            "connection_generation": 7,
-            "terminated": True,
-            "process_tree_dead": True,
-            "manual_helpers_stopped": True,
-            "reason": "loss",
-            "shutdown_kind": "pre-spawn",
-        },
-    )
+    expected = {
+        "profile_id": ref.profile_id,
+        "run_id": ref.run_id,
+        "worker_id": worker.worker_id,
+        "worker_boot_id": boot_id,
+        "connection_generation": 7,
+        "terminated": True,
+        "process_tree_dead": True,
+        "manual_helpers_stopped": True,
+        "reason": "loss",
+        "shutdown_kind": "pre-spawn",
+    }
+    # Agent finalization drains Files before recording its proof. Watchdog
+    # recovery records process death; the agent adds live Files proof on export.
+    if recover_with == "agent":
+        expected["files_quiescent"] = True
+    assert proofs == (expected,)
+    assert worker.files.quiescent(ref)
+    assert worker._proof_for_run(ref.run_id) == {**expected, "files_quiescent": True}
 
 
 def test_default_launcher_early_exit_callback_reports_not_started(worker, tmp_path, monkeypatch):

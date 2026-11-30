@@ -99,7 +99,11 @@ def test_heartbeat_survives_sample_failure_and_recovers(tmp_path, monkeypatch, f
     assert missing["stopped_runs"] == (
         [] if failure in {"stopped_proofs", "corrupt_proofs"} else good["stopped_runs"]
     )
-    assert recovered["stopped_runs"] == [{"profile_id": "closed-profile", "run_id": "closed-run"}]
+    assert (
+        good["stopped_runs"]
+        == recovered["stopped_runs"]
+        == [{"profile_id": "closed-profile", "run_id": "closed-run", "files_quiescent": True}]
+    )
     for sample in (good, recovered):
         assert sample["metrics"]["mem_available_bytes"] == 3 * GIB
         assert (

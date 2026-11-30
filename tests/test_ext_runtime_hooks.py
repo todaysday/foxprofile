@@ -461,6 +461,7 @@ def test_saved_geometry_controls_framebuffer_without_rewriting_fingerprint(
 def test_runner_private_metadata_precedes_control_and_ready_with_one_display(
     monkeypatch, tmp_path, protected_executables, capsys
 ):
+    from foxprofile_ext.files import native
     from foxprofile_ext.runtime import cache
 
     monkeypatch.setattr(cache, "require_geoip_cache", lambda: None)
@@ -474,7 +475,7 @@ def test_runner_private_metadata_precedes_control_and_ready_with_one_display(
             if event == "close":
                 callback()
 
-    class Camoufox:
+    class FakeNativeCamoufox:
         def __init__(self, **kwargs):
             options.update(kwargs)
 
@@ -490,14 +491,22 @@ def test_runner_private_metadata_precedes_control_and_ready_with_one_display(
 
         return types.SimpleNamespace(cleanup=cleanup), 9001, "private-control-token"
 
-    monkeypatch.setattr(runner, "AsyncCamoufox", Camoufox)
+    monkeypatch.setattr(native, "native_camoufox", FakeNativeCamoufox)
+    monkeypatch.setattr(
+        runner,
+        "AsyncCamoufox",
+        lambda **_kwargs: pytest.fail("protected launch must use the native download seam"),
+    )
     monkeypatch.setattr(runner, "HEADLESS", "virtual")
     monkeypatch.setattr(runner, "RESTORE_TABS", False)
     monkeypatch.setattr(runner, "_shutdown", asyncio.Event())
     monkeypatch.setattr(runner, "DATA_DIR", str(tmp_path))
-    monkeypatch.setattr(
-        runner, "load_or_create", lambda *_: {"screen": {"width": 1366, "height": 768}}
-    )
+
+    def load_profile_fingerprint(profile_dir, *_args):
+        Path(profile_dir).mkdir(parents=True, exist_ok=True)
+        return {"screen": {"width": 1366, "height": 768}}
+
+    monkeypatch.setattr(runner, "load_or_create", load_profile_fingerprint)
     monkeypatch.setattr(runner, "exit_ip", lambda *_: "203.0.113.8")
     monkeypatch.setattr(runner, "pin_geoip_locale", lambda *_: None)
     monkeypatch.setattr(runner.control, "serve", serve)
@@ -518,6 +527,13 @@ def test_runner_private_metadata_precedes_control_and_ready_with_one_display(
     assert options["headless"] is False and options["humanize"] is True
     assert options["os"] == "linux" and options["locale"] == "en-US"
     assert options["config"] == {"timezone": "UTC"}
+    assert options["user_data_dir"] == str(tmp_path / "p")
+    assert options["firefox_user_prefs"] == {
+        "browser.download.dir": "/profile/p/Downloads",
+        "browser.download.folderList": 2,
+        "browser.download.useDownloadDir": True,
+    }
+    assert (tmp_path / "p" / "Downloads").is_dir()
     assert len(displays) == 1 and displays[0].killed == 1
 
 

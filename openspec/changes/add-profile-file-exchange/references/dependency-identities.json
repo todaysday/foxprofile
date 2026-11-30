@@ -6,7 +6,9 @@
   "camoufox_python": "0.5.9",
   "dependency_report_sha256": "d6577f5b2e1e0a944091f9276f0925b29f1f2aec3a57a1ac979037ac68f98e79",
   "source_archive_sha256": "924197eb67f297e6418c071850fec204d4d38e26410c191a91a3f06fdaac603e",
+  "pinprofit_archive_sha256": "edb437b9b95a1a2712d11c54471d8894931215fd437ac64df09b3ce7290eaad4",
   "contract_sha256": "5139d0f498340c581be0dd3d4b69fd82ef4f0bed80efd52aee84b490b40facf6",
+  "contract_comparison": "PASS: foxprofile-pinprofit-v1.md is byte-identical in both supplied OpenSpec ZIPs and this repository",
   "observed_package_files_sha256": {
     "_impl/_browser_type.py": "e298cbc8cdb2f4343d225ef4657dbc7a6aed6053b37522cef31d9b473669dfd7",
     "async_api/_generated.py": "ef23a469d7054e5cbd4b72285ec4e49731cd2ef398535945d192a417cea2c5c2",

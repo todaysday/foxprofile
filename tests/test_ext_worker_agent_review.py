@@ -341,7 +341,13 @@ def test_origin_checked_at_each_worker_command_boundary(tmp_path, operation):
         agent.database.put_run_context(ref.run_id, {"profile_id": ref.profile_id})
         if operation == "upload":
             agent.database.record_stop_proof(
-                ref.run_id, {"run_id": ref.run_id, "reason": "clean", "archive_digest": "a" * 64}
+                ref.run_id,
+                {
+                    "profile_id": ref.profile_id,
+                    "run_id": ref.run_id,
+                    "reason": "clean",
+                    "archive_digest": "a" * 64,
+                },
             )
             expected = agent._sync_command(ref, {"upload": {"url": foreign_url}})
         else:

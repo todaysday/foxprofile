@@ -296,7 +296,7 @@ def test_stop_starts_browser_while_files_drain_without_database_lock(manager):
         started.set()
         return False
 
-    def drain(current):
+    def drain(current, timeout):
         assert started.wait(2)
         with manager.database.transaction() as db:
             db.execute("UPDATE capacity_recovery SET blocked = 0")

@@ -574,3 +574,8 @@ CC43/44/47/48/53/54: reuse final publication and stat/flag primitives, remove un
 ## Profile file exchange — rendering efficiency/conventions review (2026-11-30)
 
 CC52/55: one date formatter for the active locale; numeric limits reuse existing .data typography. Code Simplifier keeps bounded component state and one amount-rendering helper. Five Files UI tests pass; actual 250-row harness counts at most 1/0/1 new formatters on open/refresh/locale change with equivalent output, and checks all six numeric spans. Log SHA-256 `39988be1a86f51972d9d0aef61a984f6d7c1fece3ace5ed10f2a13fd1e1a285c`. Node syntax/whitespace pass; no computed native-font claim.
+
+
+## Profile file exchange — one local stop budget (2026-11-30)
+
+CC56: browser stop, Files drain and final reconciliation share one deadline measured before cancellation. Code Simplifier reuses the same remaining-time stop callable; concurrent initiation, joined executor, lock-free waits and retained unknown occupancy remain. Zero time initiates Stop and only observes terminal state. Focused integration: 21 passed, 1 warning; log SHA-256 `55be2ce1806d6eca0dbcecfe4f540396f663afb39cf2a24c52c739a2fb31d4bd`. Four original regression failures preceded correction. Ruff/format/whitespace pass; no-Files behavior remains unchanged.

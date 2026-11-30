@@ -214,19 +214,24 @@ class RuntimeCoordinator:
                     return True
         if self.files is None:
             return self.runtime.request_stop(run.ref.profile_id, run.ref.run_id, timeout)
+        if type(timeout) not in (int, float) or not math.isfinite(timeout) or timeout < 0:
+            return False
+        deadline = time.monotonic() + timeout
         self.files.cancel_run(run)
+
+        def stop_browser() -> bool:
+            return self.runtime.request_stop(
+                run.ref.profile_id, run.ref.run_id, max(0.0, deadline - time.monotonic())
+            )
+
         # Browser stop starts immediately; file I/O drains without catalog/DB locks.
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
-            stop = executor.submit(
-                self.runtime.request_stop, run.ref.profile_id, run.ref.run_id, timeout
-            )
-            drained = self.files.drain(run)
+            stop = executor.submit(stop_browser)
+            drained = self.files.drain(run, timeout=max(0.0, deadline - time.monotonic()))
             stopped = stop.result()
         if not drained:
             return False
-        if not stopped:
-            return self.runtime.request_stop(run.ref.profile_id, run.ref.run_id, timeout)
-        return True
+        return stopped or stop_browser()
 
     def control(
         self,

@@ -138,3 +138,5 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 - [x] Complete verified storage reuse/performance fixes (CC43/44/47/48/53/54): one final publication path, shared native stat/flags, removal of unused state, constant root traversals and one fast-link quota scan. Focused selection: 115 passed; final affected selection: 24 passed. Preserve historical named-stage recovery (CC46 refuted).
 
 - [x] Complete Files rendering efficiency/design fixes (CC52/55): one formatter per active locale and established numeric data typography for all limits. Five Files UI tests pass with measured 250-row construction counts.
+
+- [x] Correct the local Stop budget (CC56): cancellation, concurrent browser stop/Files drain and final readiness share one deadline without renewing time or releasing uncertain occupancy. Focused integration: 21 passed.

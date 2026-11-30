@@ -13,6 +13,7 @@ import sys
 import threading
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import aiohttp
 import anyio
@@ -104,18 +105,20 @@ def _agent(tmp_path, *, runtime=None, session=None, watchdog=None):
     state_dir.mkdir(mode=0o700, exist_ok=True)
     database = WorkerExecutionDatabase(state_dir / "runtime.sqlite3")
     manifest = VerifiedManifest(_DIGEST, ("camoufox",), {"binaries": {}, "native": {}})
-    agent = WorkerAgent(
-        worker_id="worker-a",
-        credential="a-private-worker-credential",
-        master_url="wss://master.example.test",
-        state_dir=state_dir,
-        database=database,
-        manifest=manifest,
-        runtime=runtime or SimpleNamespace(),
-        watchdog=watchdog or _Watchdog(),
-        boot_id="11111111-1111-4111-8111-111111111111",
-        session=session,
-    )
+    # Protocol tests supply a prepared directory without requiring POSIX ownership.
+    with patch("foxprofile_ext.workers.agent.secure_worker_directory", return_value=state_dir):
+        agent = WorkerAgent(
+            worker_id="worker-a",
+            credential="a-private-worker-credential",
+            master_url="wss://master.example.test",
+            state_dir=state_dir,
+            database=database,
+            manifest=manifest,
+            runtime=runtime or SimpleNamespace(),
+            watchdog=watchdog or _Watchdog(),
+            boot_id="11111111-1111-4111-8111-111111111111",
+            session=session,
+        )
     return agent
 
 
@@ -341,7 +344,7 @@ def test_pre_spawn_rejection_returns_exact_no_process_proof_and_frees_worker_slo
     )
     agent = _agent(tmp_path, runtime=runtime)
 
-    def reject_capacity(*_args):
+    def reject_capacity(*_args, **_kwargs):
         raise DomainError(ErrorCode.NO_WORKER_MEMORY)
 
     agent._check_local_capacity = reject_capacity
@@ -536,7 +539,9 @@ def test_acknowledged_run_retention_is_bounded_without_pruning_live_or_unacked_s
     assert unacked_proof in database.stopped_proofs(include_acknowledged=False)
 
 
-def test_parallel_exit_callback_and_stop_create_one_immutable_clean_archive(tmp_path, monkeypatch):
+def test_parallel_exit_callback_and_stop_create_one_immutable_clean_archive(
+    tmp_path, monkeypatch, isolated_worker_directory
+):
     from foxprofile_ext.workers import profile_store
 
     entered_pack = threading.Event()

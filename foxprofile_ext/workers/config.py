@@ -87,7 +87,11 @@ def build_distributed_coordinator(local, database, catalog, assignments, setting
     scheduler = PlacementScheduler(
         local.ledger,
         registry,
-        local_metrics=lambda: read_local_metrics(staging, manifest.ready_engines),
+        local_metrics=lambda: read_local_metrics(
+            staging,
+            manifest.ready_engines,
+            automation_executable=local.runtime.settings.get("FOXPROFILE_CAMOUFOX_EXECUTABLE"),
+        ),
         browser_memory_bytes=settings.browser_memory_bytes,
         system_reserve_bytes=settings.system_reserve_bytes,
         staging_reserve_bytes=settings.staging_reserve_bytes,

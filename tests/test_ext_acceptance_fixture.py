@@ -263,7 +263,7 @@ def test_controlled_input_page_real_loopback_http_has_no_directory_or_secret_acc
 
 
 @pytest.fixture
-def real_http_app(prepared, monkeypatch):
+def real_http_app(prepared, monkeypatch, isolated_profile_files):
     destination, _, manifest = prepared
     environment = json.loads((destination / "runtime-env.json").read_text())
     for key, value in environment.items():

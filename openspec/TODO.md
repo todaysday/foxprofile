@@ -1,5 +1,12 @@
 # OpenSpec TODO
 
+## Camoufox Beta text input (2026-11-30)
+
+- [x] Use `fill("")` only to clear selector fields, then type text through `press_sequentially` without overriding Myuri timing; preserve focused `keyboard.type`, REST/MCP parameters, submit ordering and Viewer behavior.
+- [x] Verify the pinned Camoufox adapter invokes the real Myuri planner and timed keyboard dispatch for ordinary launches: six integration cases cover both controller actions, three identity OSes and existing/new tabs with real Playwright API objects and a virtual clock. Keep `humanize=False` for client-driven automation sessions. Focused input/route tests: 46 passed; runtime/compatibility tests: 75 passed. Three native/browser prerequisite checks skipped; see `completion.review`.
+- [ ] DEPLOYMENT_AGENT: on an isolated ordinary Camoufox Beta profile, verify Viewer, REST selector/focused input and MCP against a local input/textarea/contenteditable fixture. Record individual input/key events, timing gaps, exact final Unicode text, replacement/append/empty clearing and Enter order. Repeat on local and Worker runs; no external account operations are needed.
+- [ ] Separate follow-up: define long-text cancellation/deadline and overlapping-control behavior. Existing control transports cap requests at 60 seconds; local controls can overlap and move focus during paced typing. Current scope preserves these contracts and documents sequential bounded input; timeout does not prove typing stopped.
+
 ## `add-multi-user-manual-browser-workflow`
 
 - [x] Clarify upstream provenance, fork additions, basic versus protected setup and current support limits in the English and Vietnamese READMEs; verify local navigation and documented shell examples.
@@ -106,7 +113,7 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 - [x] Align existing migration/native-runner/Worker recovery regressions with schema 8, protected native Downloads launch and exact Files quiescence proof; preserve metadata/control readiness ordering and owner identity checks.
 - [x] Complete whole-candidate verification and the exact source/artifact handoff in slices 7–8: source `11b7d695314d2cda5b10b4bbcf5bf733c26be3b3` passed 1510 tests, with 64 prerequisite skips and 24 real-engine cases deselected. All 250 runtime files match wheel/sdist/isolated installation. The shared v1 contract matches both input ZIPs byte-for-byte. Final locked metadata, packaging and expanded UI drop checks passed 44 tests; separate native/live gates remain open.
 - [ ] The separate deployment agent must complete slice 9 on protected Linux Master/Worker x86-64 and ARM64: native Camoufox/Chromium filenames and Downloads UI, ordinary file picker, both UI entry points, cross-host hashes, clean return/reopen, full disk, Worker loss and failed snapshots. Never treat offline fixtures as these live results.
-- [ ] When implementing `add-pinprofit-automation-sessions`, stamp `browser_runs.automation_session_id` at trusted session admission and retain it through cleanup; Files mutation authorization already reads that durable owner marker. The current branch has no automation-session admission endpoint.
+- [x] Integrate `add-pinprofit-automation-sessions`: atomically stamp `browser_runs.automation_session_id` at trusted admission and retain it through cleanup; preserve Files read-only access and reject competing mutations.
 - [x] Implement retained-stage recovery after Master crash using exact host/process proof and additional Worker quiescence proof for remote legs. Reconcile reclaimed local runs without resetting current Worker generations. The deployment failure matrix must still establish actual crash/reboot outcomes; a timeout or service restart alone never frees an unproven Worker write.
 
 - [x] Complete the first independently verified Files xhigh fix batch (CC01/02/05/07/08): filename/partial consistency, disappearing entries, failed-entry FD cleanup and stage/profile namespace separation. Focused offline selection: 87 passed. Evidence: `openspec/changes/add-profile-file-exchange/references/code-review-cc.md`.
@@ -145,7 +152,7 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 
 - [x] Correct nginx Files ingress contracts (CC35/36): stream request bodies to admission and allow metadata plus the full transfer deadline before response headers. Five config/application contract tests pass; bilingual deployment instructions updated.
 - [ ] Deployment agent: run `nginx -t` on the installed template and verify real streaming admission for personal upload and Worker POST, plus a progressing remote download with delayed personal GET headers beyond the old 90-second limit. Observe physical proxy staging and cleanup; offline config checks do not establish this.
-- [ ] Deployment agent: resolve plausible CC37 before selected-runtime activation. Validate Python 3.12 (selected dependency floor 3.11), exact Playwright Python/driver 1.62.0 and Camoufox Python 0.5.10b2 with the shared contract's source/wheel identities, then record architecture-specific browser binary hashes and native results. Generic requirements and the truthful offline Camoufox 0.5.9 snapshot are not selected-matrix acceptance.
+- [ ] Deployment agent: resolve plausible CC37 before selected-runtime activation. Validate Python 3.12 (selected dependency floor 3.11), exact Playwright Python/driver 1.62.0 and Camoufox Python 0.5.10b2 with the shared contract's source/wheel identities, then record architecture-specific browser binary hashes and native results. The historical Camoufox 0.5.9 snapshot is not selected-matrix acceptance. The merged requirements now pin 0.5.10b2; installed host/browser validation remains required.
 
 - [x] Complete the single fresh non-security gap sweep and independent batched verification. Correct both confirmed gaps: CC57 late commit versus prepared Worker cleanup (39 affected tests pass), and CC58 repeated companion discovery with unchanged directory identity (127 affected tests pass). Preserve cancellation, source/partial checks and joined ownership; final whole-source receipt is recorded in the completed review.
 
@@ -154,3 +161,49 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 - [x] Bind final reviewed source, independent verdicts, per-fix commits and distribution hashes; retain all older receipts as historical. Native task 5.4/slice 9, CC26/37 and installed-nginx acceptance stay assigned to the separate deployment agent.
 
 - [x] Verify the final locked metadata, compatibility contracts, distribution payload/rebuild/isolated install and Files UI: 44 passed, 3 warnings in 45.41s. Only receipt fields were filled afterward; runtime/test source and hook contracts are unchanged.
+
+
+## `add-pinprofit-automation-sessions` (2026-11-30)
+
+- [x] Import the supplied change and shared contract v1 from Foxprofile_OpenSpec.zip onto a feature branch based on caccfb674760bc2de1169ca57751c5296f8e8bb8; preserve existing changes and review history.
+- [x] Complete implementation slices 1–8: pinned runtime, durable admission/session DAO, API/lifecycle, shared gate, owner bind, local/Worker relay, offline regressions and deployment handoff.
+- [ ] DEPLOYMENT_AGENT: complete task 9.1 on Linux x86-64 and ARM64; record accepted browser hashes, native bind/attach, private registry/path/UID isolation and exact stop/save evidence. Keep automation fail-closed until its accepted manifest is installed.
+- [ ] DEPLOYMENT_AGENT: complete task 9.2 on isolated Master/Worker hosts, including generation fencing, loss/restart recovery and save acknowledgement. No Pinterest account action is part of this change.
+- [ ] Preserve the separate existing profile-proxy-in-argv follow-up; new automation transport does not close it.
+- [x] Add schema v7, session/idempotency DAO and hashed one-use grants; verify atomic capacity callbacks, duplicate/race handling, save-proof retention and the existing storage/placement contracts (106 passed).
+- [x] Implement the service API/lifecycle, shared gate, owner bind/private registry, local/Worker relay and current-generation fencing; complete the integrated offline regression (1570 passed, 67 prerequisite skips, 24 real-browser cases deselected). Exact source artifacts and final handoff are recorded in deploy/automation/application-artifacts.json and docs/AUTOMATION_ACCEPTANCE.md; native acceptance remains with DEPLOYMENT_AGENT.
+
+- [x] Lock automation source checkpoint `d275ec07c02d82185f5b5b98a4013cccdcd55117`; verify 248 source payload files in wheel/sdist and isolated installation, and hand off the 31-case native/local/Worker matrix with task 9 evidence still pending.
+
+## Automation xhigh review corrections (2026-11-30)
+
+- [x] AP08/AP17: normalize automation authentication/body parsing errors and reuse the target-specific read-only run-status query; focused API coverage passes.
+- [x] AP24: advertise accepted automation readiness in current-generation telemetry, select only eligible local/Worker hosts and recheck the executing Worker before staging and launch; retain uncertain placement without failover.
+- [x] AP22: share a bounded executable digest cache across unchanged admissions/preparations while reopening and rechecking file identity and all acceptance metadata; six loader/preparation checks measure the same synthetic executable once.
+- [x] Apply the independently verified lifecycle, runtime, transport and cleanup corrections; preserve exact owner/save proof, current personal launch authority and schema-v8 migration. Focused source regressions are recorded in the review audit.
+- [ ] DEPLOYMENT_AGENT: include the review regressions in [live handoff section 6](../docs/AUTOMATION_ACCEPTANCE.md#6-review-regression-checks-on-the-live-fixture), using the final selected source/artifact receipt and matched schema-v9 backup. Native tasks 9.1/9.2 remain open.
+- [x] Complete all 25 confirmed review corrections and the definitive offline regression (1747 passed, 67 prerequisite skips, 24 real-browser cases deselected); lock source `f86560253e530335da29f1747c783424a7cd055f` and byte-verified wheel/sdist/isolated installation. The ranked report and all 26 verdicts are in `changes/add-pinprofit-automation-sessions/references/code-review-cc.md`. Native tasks 9.1/9.2 remain with DEPLOYMENT_AGENT.
+- [x] Integrate the separate Files implementation with automation: preserve its native-download helper and exact Worker capabilities, combine the selected runtime pins and durable lease restrictions. Live local/Worker UI and file acceptance remain in the existing Files slice 9 tasks.
+
+## Files and automation PR integration (2026-11-30)
+
+- [x] Resolve both branches together: unified Master schema 9, retained Worker Files/automation state, combined API/container/shutdown composition and both route/hook inventories. Preserve original source ancestry and historical review receipts.
+- [x] Complete combined offline verification and prepare the integration branch for the authorized PR merge into `codex/openspec-multi-user-manual-browser-workflow`. Evidence: `changes/add-pinprofit-automation-sessions/references/files-integration.md`.
+- [ ] DEPLOYMENT_AGENT: accept the selected combined source on both supported architectures with matched Master/Worker revisions; rebuild its distributions and record their hashes. Existing Files 5.4/slice 9, automation 9.1/9.2 and nginx gates stay open.
+
+- [x] Lock merged runtime source `fdc0aba4c0315778521e7bde571e5d33abc8f3b2` and its 260-file wheel/sdist/isolated-install receipt; full combined offline result: 2168 passed, 67 skipped, 24 deselected, 11 warnings in 361.66s (0:06:01). Parent receipts remain historical.
+
+- [x] Verify final integration metadata, compatibility, package/rebuild/isolated installation and Files UI: 44 passed, 3 warnings in 47.37s. Native acceptance remains open.
+
+- [x] Correct PR CI findings in bounded batches: exact namespace-equality proof and concurrent CLOSED Stop state, Windows portable export/catalog locking/restore, and isolated platform-specific fixtures. Native runtime regression: 136 passed plus the exact confined-container case; archive/catalog/maintenance regression: 194 passed. Preserve uncertain occupancy, archive identity checks and unsupported-host rejection. New exact-source artifacts and the PR's complete CI matrix supersede the initial integration checkpoint only when separately recorded.
+
+- [x] Lock corrected PR runtime source `b613f380d48f7966a763d1fdaad34d71e2d86661` and verify all 260 runtime files in its source, wheel, sdist and isolated installation. Preserve the initial integration checkpoint as historical; final PR checks and deployed acceptance retain separate evidence.
+
+- [x] Verify corrected-source compatibility metadata, package payload/rebuild/isolated installation and Files UI: 44 passed, 3 warnings in 47.88s. Exact final-head CI remains recorded on the integration PR.
+
+- [x] Supply the native default-container CI case with trusted task-owned resolver files in a private mount namespace. All seven original native/module selectors remain present once; the exact extracted step passes locally and cleans up on success or failure. Runtime policy, host resolver files and locked application artifacts are unchanged.
+
+- [x] Replace the native fixture's outer user/PID namespace after GitHub rejected a nested browser namespace. Use a private mount-only namespace and restore the runner identity before pytest; preserve all selectors and the locked runtime source. Syntax, argument boundaries, environment reset and cleanup pass locally. Actual privileged execution remains required in the final PR CI.
+
+- [x] Verify the mount-only fixture on GitHub: 113 browser/native/package tests and the separate confined-container case pass on `bf94d18`. Keep the complete final-head PR matrix as the merge gate.
+- [x] Correct the remaining Windows fixture boundaries without production changes: lifetime-scoped Worker directory preparation, exact-path manual service metadata and completed real heartbeat samples. The same dependency model changes from 19 failed to 19 passed; all 90 affected tests and independent correctness/Code Simplifier review pass. Native Windows confirmation remains in final PR CI.

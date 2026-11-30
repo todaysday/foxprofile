@@ -9,7 +9,7 @@ description = "Anti-detect browser profile manager for Camoufox"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 authors = [{ name = "chienbm98" }]
 keywords = ["anti-detect", "browser-profiles", "camoufox", "fingerprint", "proxy", "mcp"]
 # Runtime dependencies live in requirements.txt (this is an application, not a library).
@@ -46,7 +46,7 @@ foxprofile_ext = [
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 extend-exclude = [".venv", "camoufox_data", "logs"]
 
 [tool.ruff.lint]
@@ -54,6 +54,9 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM"]
 ignore = [
     "B008",  # FastAPI declares dependencies as Depends(...) defaults
     "E501",  # line length is handled by the formatter
+    "UP017",  # Keep existing datetime aliases while raising the runtime floor.
+    "UP041",  # Keep existing timeout exception spelling outside the new feature.
+    "UP042",  # StrEnum changes existing enum string representations.
 ]
 
 [tool.ruff.lint.isort]

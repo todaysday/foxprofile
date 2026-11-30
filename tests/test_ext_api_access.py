@@ -125,6 +125,9 @@ class FakeProtectedApplication:
     def perform_profile(self, principal: PrincipalDTO, identifier: str, effect):
         return effect(self._resolve(principal, identifier))
 
+    def profile_snapshot(self, principal: PrincipalDTO, identifier: str):
+        return SimpleNamespace(**vars(self._resolve(principal, identifier)))
+
     def replace_assignments(self, principal, user_id, profile_ids):
         principal = self.current_principal(principal)
         for profile_id in profile_ids:
@@ -489,6 +492,71 @@ def real_api(monkeypatch, tmp_path, isolated_profile_files):
     container.shutdown(timeout=0)
 
 
+@pytest.mark.parametrize("username", [None, "admin", "alice"])
+def test_profile_detail_reload_cost_does_not_grow_with_other_active_profiles(
+    real_api, monkeypatch, username
+):
+    from foxprofile_ext.runtime.coordinator import RuntimeCoordinator
+    from foxprofile_ext.storage.capacity import CapacityLedger
+    from foxprofile_ext.storage.dao import SettingsDAO
+
+    client, container, database, own, _ = real_api
+    application = container.protected_application
+    catalog = application._catalog
+    ledger = CapacityLedger(database)
+    coordinator = RuntimeCoordinator(
+        None,
+        ledger,
+        SimpleNamespace(host_id="master"),
+        None,
+        profile_by_id=catalog.get_profile,
+        authorize=lambda principal, _: application.current_principal(principal),
+        lock_path=catalog.lock_path,
+    )
+    monkeypatch.setattr(application, "_run_coordinator", coordinator)
+    headers = {"Authorization": f"Bearer {SERVICE_TOKEN}"}
+    if username is not None:
+        _login(client, username)
+        headers = {}
+    reloads = []
+    reload_profiles = catalog.manager.reload_profiles
+
+    def counted_reload():
+        reloads.append(True)
+        return reload_profiles()
+
+    monkeypatch.setattr(catalog.manager, "reload_profiles", counted_reload)
+
+    def detail():
+        reloads.clear()
+        response = client.get(f"/api/v1/profiles/{own.profile_id}", headers=headers)
+        assert response.status_code == 200
+        return response.json()["is_running"], len(reloads)
+
+    idle, baseline = detail()
+    assert idle is False
+    service = PrincipalDTO("trusted-service", PrincipalKind.SERVICE)
+    others = [application.create_profile(service, name=f"Other-{index}") for index in range(20)]
+    SettingsDAO(database).set_capacity(30)
+    ledger.reserve([profile.profile_id for profile in others], "master")
+    assert detail() == (False, baseline)
+    run = ledger.reserve([own.profile_id], "master").runs[0]
+    for state in (
+        "reserved",
+        "transferring",
+        "starting",
+        "running",
+        "stopping",
+        "syncing",
+        "uncertain",
+    ):
+        with database.transaction() as connection:
+            connection.execute(
+                "UPDATE browser_runs SET status=? WHERE run_id=?", (state, run.ref.run_id)
+            )
+        assert detail() == (True, baseline)
+
+
 def _profile_zip(name, extra=None):
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w") as archive:
@@ -848,8 +916,14 @@ def test_real_large_archive_streams_incrementally_without_an_added_size_limit(re
     ).stat().st_size > 32 * 1024 * 1024
 
 
+@pytest.fixture
+def native_service_archive_paths():
+    if not hasattr(os, "O_NOFOLLOW") or os.open not in os.supports_dir_fd:
+        pytest.skip("confined service archive paths require descriptor-relative no-follow opens")
+
+
 def test_service_archives_use_configured_roots_and_preserve_catalog_identity(
-    real_api, monkeypatch, tmp_path
+    real_api, monkeypatch, tmp_path, native_service_archive_paths
 ):
     client, container, database, own, _ = real_api
     root = tmp_path / "transfers"
@@ -939,7 +1013,9 @@ def test_service_archive_paths_fail_closed_before_file_or_catalog_effects(
     assert list(outside.iterdir()) == [source]
 
 
-def test_service_export_storage_error_is_not_mapped_to_forbidden(real_api, monkeypatch, tmp_path):
+def test_service_export_storage_error_is_not_mapped_to_forbidden(
+    real_api, monkeypatch, tmp_path, native_service_archive_paths
+):
     from foxprofile_ext import application as application_module
 
     client, _, _, own, _ = real_api
@@ -963,6 +1039,34 @@ def test_service_export_storage_error_is_not_mapped_to_forbidden(real_api, monke
     assert response.status_code == 500
 
 
+def test_service_archive_paths_deny_missing_descriptor_primitives(real_api, monkeypatch, tmp_path):
+    from foxprofile_ext import application
+
+    client, container, _, own, _ = real_api
+    root = tmp_path / "transfers"
+    root.mkdir()
+    source = root / "source.zip"
+    source.write_bytes(_profile_zip("Must not import"))
+    monkeypatch.setenv("FOXPROFILE_EXT_SERVICE_TRANSFER_ROOTS", str(root))
+    monkeypatch.setattr(
+        application, "os", SimpleNamespace(**(os.__dict__ | {"supports_dir_fd": set()}))
+    )
+    headers = {"Authorization": f"Bearer {SERVICE_TOKEN}"}
+    for url, body in (
+        (f"/api/v1/profiles/{own.profile_id}/export", {}),
+        ("/api/v1/profiles/import", {"zip_path": str(source)}),
+    ):
+        response = client.post(url, json=body, headers=headers)
+        assert response.status_code == 403
+        assert "unavailable on this platform" in response.text
+    assert list(root.iterdir()) == [source]
+    actor = PrincipalDTO("trusted-service", PrincipalKind.SERVICE)
+    assert {item.name for item in container.protected_application.list_profiles(actor)} == {
+        "Own",
+        "Foreign",
+    }
+
+
 def test_personal_admin_and_user_cannot_use_service_archive_paths(real_api, monkeypatch, tmp_path):
     client, _, _, own, _ = real_api
     monkeypatch.setenv("FOXPROFILE_EXT_SERVICE_TRANSFER_ROOTS", str(tmp_path))
@@ -977,7 +1081,7 @@ def test_personal_admin_and_user_cannot_use_service_archive_paths(real_api, monk
 
 
 def test_service_overwrite_requires_stopped_and_exports_preserve_native_running_behavior(
-    real_api, monkeypatch, tmp_path
+    real_api, monkeypatch, tmp_path, native_service_archive_paths
 ):
     from foxprofile_ext.storage import CapacityLedger
 
@@ -1012,7 +1116,7 @@ def test_service_overwrite_requires_stopped_and_exports_preserve_native_running_
 
 
 def test_service_archive_paths_remain_pinned_across_replacement_races(
-    real_api, monkeypatch, tmp_path
+    real_api, monkeypatch, tmp_path, native_service_archive_paths
 ):
     from foxprofile_ext import application
 

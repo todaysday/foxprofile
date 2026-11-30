@@ -5,7 +5,7 @@
   <p>Per-profile device fingerprint, cookies and proxy · Two engines: Camoufox (Firefox) and Chrome · English and Vietnamese UI · REST API and MCP for automation</p>
 
   <p>
-    <img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="Python 3.10+" />
+    <img src="https://img.shields.io/badge/python-3.11%2B-blue" alt="Python 3.11+" />
     <a href="LICENSE"><img src="https://img.shields.io/github/license/todaysday/foxprofile" alt="MIT License" /></a>
     <a href="https://buymeacoffee.com/chienbm98"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-%E2%98%95-FFDD00?logo=buymeacoffee&logoColor=black" alt="Buy me a coffee" /></a>
   </p>
@@ -48,6 +48,7 @@ The coffee link supports the upstream project maintainer at `chienbm98`. It does
 - [Server mode and web panel](#server-mode-and-web-panel)
 - [Protected multi-user mode](#protected-multi-user-mode)
 - [Distributed workers](#distributed-workers)
+- [PinProfit automation sessions](#pinprofit-automation-sessions)
 - [MCP: let AI agents drive the browser](#mcp-let-ai-agents-drive-the-browser)
 - [Chrome engine](#chrome-engine)
 - [Cookies and fingerprints](#cookies-and-fingerprints)
@@ -78,7 +79,7 @@ The coffee link supports the upstream project maintainer at `chienbm98`. It does
 
 ## Requirements
 
-- Python 3.10+
+- Python 3.11+; use Python 3.12 for the pinned automation runtime
 - A few hundred MB of free disk space for Camoufox and the GeoIP database, plus ~140-190 MB for the Chrome engine if you use it
 
 ## Quick start (basic mode)
@@ -144,6 +145,8 @@ python -m src.server --host 0.0.0.0      # exposed: FOXPROFILE_API_TOKEN is requ
 ```
 
 Open `http://<host>:8000/` for the **web panel**: the same profile table, filters and bulk actions as the desktop app; create, edit, launch and stop profiles, move cookies, and **view a profile's screen remotely**. Click on the screenshot and type to log in or solve a captcha even when the browser runs hidden on a server.
+
+On ordinary Camoufox Beta runs, text from the Viewer, REST `/page/type` and `/page/keyboard`, and MCP `browser_type` uses Myuri's character-by-character typing with its default timing. Normal launches enable `humanize=True`; noVNC is not required. Selector typing clears the field first unless `clear=false`, and `submit=true` presses Enter after typing finishes. The Viewer types into the focused field; keep focus there until the request completes. Control requests retain their existing 60-second transport limit: send long text in sequential smaller requests, using `clear=false` after the first selector-typing request.
 
 | Web panel | Remote screen view |
 | --- | --- |
@@ -216,6 +219,14 @@ Set `FOXPROFILE_WORKERS_ENABLED=true`, configure the HTTPS `FOXPROFILE_MASTER_UR
 Clean stop returns complete browser data and commits one new canonical revision. Failed saving retains the profile reservation; retry **Stop** to save again. A disconnected or unverified run remains blocked until exact process-death evidence or an administrator's verified host fence. If an abnormal session cannot be saved, its row shows **Session not saved** and the next launch uses the last saved canonical profile. The existing single manual-session lease also covers remote Camoufox noVNC; **Back** closes manual access and leaves the browser running. Moving a profile does not preserve an unproxied host's public IP.
 
 Two-host live acceptance, measured browser memory and native runtime equivalence remain required before production rollout. Offline tests do not establish those properties. See the [implementation evidence](openspec/changes/add-distributed-browser-workers/references/implementation-evidence.md) and [open work list](openspec/TODO.md); the previous manual-browser change's live acceptance remains independently open.
+
+## PinProfit automation sessions
+
+Protected mode provides contract-v1 automation sessions for Camoufox through the Master at `/api/v1/ext/automation-sessions`. A service Bearer credential creates an idempotent session, reads its state, renews its lease and stops its exact run. One client can attach over WSS to the existing persistent browser context, whether that run belongs to the Master or a Worker. Profile identity and browser data remain with that profile; automation uses client-side Myuri input and disables owner-side humanization for its run.
+
+The session reserves the profile and shared browser capacity atomically. Competing starts, manual input, helpers and mutations stay blocked until exact process cleanup and saving are confirmed. Read-only status and an authorized explicit Stop remain available. The first attachment has a 60-second window; an attached client renews every 10 seconds with a 30-second lease. Disconnect or expiry stops the run; reconnect and handoff are not supported.
+
+Automation stays unavailable until a separately accepted runtime manifest is installed. Supported automation hosts are Linux x86-64 and ARM64; package checks alone do not establish native browser compatibility. Follow the [runtime setup](docs/AUTOMATION_RUNTIME.md), [shared contract](openspec/contracts/foxprofile-pinprofit-v1.md) and [live acceptance handoff](docs/AUTOMATION_ACCEPTANCE.md). The PinProfit client adapter and live host acceptance are separate work.
 
 ## MCP: let AI agents drive the browser
 

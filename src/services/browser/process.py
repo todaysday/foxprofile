@@ -14,8 +14,10 @@ logger = get_logger("browser.process")
 _PROJECT_ROOT = str(pathlib.Path(__file__).parents[3])
 
 
-def runner_command(profile: Profile) -> list[str]:
+def runner_command(profile: Profile, *, automation: bool = False) -> list[str]:
     """The runner for the profile's engine; both speak the same stdout protocol."""
+    if type(automation) is not bool or (automation and profile.engine != "camoufox"):
+        raise ValueError("Automation requires a Camoufox profile")
     if profile.engine == "chrome":
         runner = ["-m", "chrome_engine.runner"]
     else:
@@ -28,6 +30,7 @@ def runner_command(profile: Profile) -> list[str]:
         profile.os_type,
         profile.timezone or "",
         profile.locale or "",
+        *(["--automation"] if automation else []),
     ]
 
 

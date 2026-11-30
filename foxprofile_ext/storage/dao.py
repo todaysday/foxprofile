@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from math import isfinite
 
 from ..dto import CapacitySettings, Role
+from .capacity import cancel_invalid_personal_launches
 from .database import ExtensionDatabase
 
 
@@ -175,6 +176,7 @@ class UserDAO:
                     (next_role, int(next_active), user_id),
                 )
                 connection.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+                cancel_invalid_personal_launches(connection, user_id=user_id)
             return _account(
                 connection.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
             )  # type: ignore[return-value]
@@ -189,6 +191,7 @@ class UserDAO:
             if cursor.rowcount != 1:
                 raise StorageConflict("account does not exist")
             connection.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+            cancel_invalid_personal_launches(connection, user_id=user_id)
             return _account(
                 connection.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
             )  # type: ignore[return-value]
@@ -288,10 +291,12 @@ class SessionDAO:
     def revoke(self, session_id: str) -> None:
         with self.database.transaction() as connection:
             connection.execute("DELETE FROM sessions WHERE session_id = ?", (session_id,))
+            cancel_invalid_personal_launches(connection, session_id=session_id)
 
     def revoke_user(self, user_id: str) -> None:
         with self.database.transaction() as connection:
             connection.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+            cancel_invalid_personal_launches(connection, user_id=user_id)
 
 
 def _session(row: sqlite3.Row | None) -> AccountSessionRecord | None:
@@ -329,11 +334,13 @@ class AssignmentDAO:
                 "DELETE FROM profile_grants WHERE user_id = ? AND profile_id = ?",
                 (user_id, profile_id),
             )
+            cancel_invalid_personal_launches(connection, user_id=user_id, profile_id=profile_id)
 
     def revoke_profile(self, profile_id: str) -> None:
         _required_text(profile_id)
         with self.database.transaction() as connection:
             connection.execute("DELETE FROM profile_grants WHERE profile_id = ?", (profile_id,))
+            cancel_invalid_personal_launches(connection, profile_id=profile_id)
 
     def replace_for_user(self, user_id: str, profile_ids: Iterable[str]) -> None:
         ids = tuple(profile_ids)
@@ -347,6 +354,7 @@ class AssignmentDAO:
                 "INSERT INTO profile_grants (user_id, profile_id) VALUES (?, ?)",
                 ((user_id, profile_id) for profile_id in ids),
             )
+            cancel_invalid_personal_launches(connection, user_id=user_id)
 
     def profiles_for_user(self, user_id: str) -> tuple[str, ...]:
         with self.database.read() as connection:
@@ -415,6 +423,9 @@ class CatalogOperationDAO:
         ):
             raise ValueError("catalog names must be strings or None")
         with self.database.transaction() as connection:
+            from .automation import AutomationSessionDAO
+
+            AutomationSessionDAO(self.database).require_available(profile_id, connection)
             connection.execute(
                 "INSERT INTO catalog_operations "
                 "(operation_id, kind, profile_id, source_name, destination_name, status, created_at, updated_at, actor_user_id, target_profile_id) "

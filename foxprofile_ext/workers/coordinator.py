@@ -32,7 +32,7 @@ class PlacementCapacity(CapacityService):
         self.profile_by_id = profile_by_id
         self.allow_remote = allow_remote
 
-    def reserve(self, principal, profiles, host_id):
+    def reserve(self, principal, profiles, host_id, *, automation=False, on_reserved=None):
         refs = tuple(profiles)
         for ref in refs:
             require_profile_access(principal, ref, self.assignments.is_assigned)
@@ -40,6 +40,8 @@ class PlacementCapacity(CapacityService):
             tuple(self.profile_by_id(ref.profile_id) for ref in refs),
             host_id,
             allow_remote=self.allow_remote,
+            automation=automation,
+            on_reserved=on_reserved,
         )
 
 
@@ -97,6 +99,7 @@ class DistributedCoordinator(RuntimeCoordinator):
         self._guard = threading.RLock()
         self._finishing: set[str] = set()
         self._cleaning: set[str] = set()
+        self._stage_cleanup_future = None
         self._executor = concurrent.futures.ThreadPoolExecutor(
             max_workers=16, thread_name_prefix="worker-run"
         )
@@ -163,6 +166,7 @@ class DistributedCoordinator(RuntimeCoordinator):
 
     def _reconcile_remote_commit(self, run):
         """Keep an admitted journal's claim until its durable outcome is known."""
+        self.ledger.require_run_owner(run)
         with self.ledger.database.read() as db:
             receipt = db.execute(
                 "SELECT c.status, c.receipt_id FROM profile_sync_commits c "
@@ -252,6 +256,32 @@ class DistributedCoordinator(RuntimeCoordinator):
             # finished snapshot records after an interrupted disk cleanup.
             logger.warning("Worker snapshot cleanup is incomplete")
 
+    def schedule_profile_store_cleanup(self):
+        """Keep journal deletion off the lease watchdog and own one outstanding pass."""
+        with self._guard:
+            if (
+                self._closed
+                or not self.profiles.deferred_cleanup_pending
+                or self._stage_cleanup_future is not None
+            ):
+                return
+            try:
+                future = self.transfer_executor.submit(self.profiles.retry_deferred_cleanup)
+            except RuntimeError:
+                return
+            self._stage_cleanup_future = future
+            future.add_done_callback(self._stage_cleanup_finished)
+
+    def _stage_cleanup_finished(self, future):
+        try:
+            future.result()
+        except Exception:
+            logger.warning("Profile journal cleanup is incomplete")
+        finally:
+            with self._guard:
+                if self._stage_cleanup_future is future:
+                    self._stage_cleanup_future = None
+
     def _prepare_and_start(self, principal, profile, ref, expected_name):
         run = self.ledger.get(ref)
         if run is None:
@@ -267,7 +297,18 @@ class DistributedCoordinator(RuntimeCoordinator):
     def _start_remote(self, principal, profile, run, expected_name):
         dispatched = False
         with self._run_lock(run.ref.run_id):
+            if run.automation_mode:
+                current = self.ledger.get(run.ref)
+                if (
+                    current is None
+                    or self._owner(current) != self._owner(run)
+                    or current.status is not RunStatus.RESERVED
+                ):
+                    # A duplicate queued start cannot reinterpret an earlier
+                    # sent command's uncertain result as proof of no process.
+                    return
             try:
+                self._require_start_owner(run, principal)
                 if not self._phase(run, RunStatus.RESERVED, RunStatus.TRANSFERRING):
                     if self.ledger.get(run.ref).status is RunStatus.UNCERTAIN:
                         self._discard_unstarted(run)
@@ -285,6 +326,7 @@ class DistributedCoordinator(RuntimeCoordinator):
                 snapshot = self.profiles.capture(profile, self.ledger.get(run.ref))
                 self.authorize(principal, current)
                 run = self.ledger.get(run.ref)
+                self._require_start_owner(run, principal)
                 grant = self.profiles.issue_grant(run, "download", snapshot=snapshot)
                 if not self._phase(run, RunStatus.TRANSFERRING, RunStatus.STARTING):
                     if self.ledger.get(run.ref).status is RunStatus.UNCERTAIN:
@@ -292,6 +334,7 @@ class DistributedCoordinator(RuntimeCoordinator):
                     return
                 payload = {
                     "profile": profile_settings,
+                    "automation_mode": run.automation_mode,
                     "memory_budget_bytes": run.reserved_memory_bytes,
                     "snapshot": {
                         "url": f"{self.public_url}/api/v1/workers/runs/{run.ref.run_id}/snapshot",
@@ -302,6 +345,7 @@ class DistributedCoordinator(RuntimeCoordinator):
                         "identity_digest": snapshot.identity_digest,
                     },
                 }
+                self._require_start_owner(run, principal)
                 # A sent start may succeed after a timeout: never free its claim.
                 dispatched = True
                 result = self.hub.command(run, "start", payload, timeout=120)
@@ -337,12 +381,14 @@ class DistributedCoordinator(RuntimeCoordinator):
 
     def control(self, principal, profile, action, params=None):
         current, run = self._current_run(principal, profile)
+        self.ledger.require_available(profile.profile_id)
         if run is None:
             raise DomainError(ErrorCode.STALE_BROWSER_RUN)
         if run.worker_id is None:
             return self._control_local(run.ref, action, params)
         with self._run_lock(run.ref.run_id):
             current, latest = self._current_run(principal, current)
+            self.ledger.require_available(current.profile_id)
             if latest is None or latest.ref != run.ref or latest.status is not RunStatus.RUNNING:
                 raise DomainError(ErrorCode.STALE_RUN)
             result = self.hub.command(
@@ -358,16 +404,35 @@ class DistributedCoordinator(RuntimeCoordinator):
         current, run = self._current_run(principal, profile)
         if run is None:
             return False
+        if run.automation_mode:
+            return self.stop_automation(run, timeout=timeout)
         if run.worker_id is None:
             return self._stop_local(run, timeout)
         with self._run_lock(run.ref.run_id):
             self.authorize(principal, current)
             return self._stop_remote(run, timeout)
 
-    def _stop_remote(self, run, timeout=30.0):
-        run = self.ledger.get(run.ref)
-        if run is None or run.status in {RunStatus.CANCELLED, RunStatus.CLOSED}:
+    def stop_automation(self, run, *, timeout=30.0):
+        current = self._exact_automation_run(run)
+        if current.worker_id is None:
+            return super().stop_automation(current, timeout=timeout)
+        if current.status in {RunStatus.CANCELLED, RunStatus.CLOSED}:
             return True
+        self.ledger.require_run_owner(current)
+        self.ledger.revoke_automation(current.ref)
+        with self._run_lock(current.ref.run_id):
+            return self._stop_remote(current, timeout)
+
+    def _stop_remote(self, run, timeout=30.0):
+        current = self.ledger.get(run.ref)
+        if current is None or self._owner(current) != self._owner(run):
+            raise DomainError(ErrorCode.STALE_RUN)
+        run = current
+        if run.status in {RunStatus.CANCELLED, RunStatus.CLOSED}:
+            return True
+        self.ledger.require_run_owner(run)
+        if run.automation_mode:
+            self.ledger.revoke_automation(run.ref)
         if run.status in {RunStatus.RESERVED, RunStatus.TRANSFERRING}:
             return self._discard_unstarted(run)
         if self.files is not None:
@@ -516,6 +581,7 @@ class DistributedCoordinator(RuntimeCoordinator):
         # its operation lock. The durable syncing phase owns exclusivity here.
         receipt = self.profiles.replay_committed_receipt(run, archive, run.base_revision, digest)
         if receipt is None:
+            self.ledger.require_run_owner(run)
             with catalog_lock(self.lock_path):
                 profile = replace(self.profile_by_id(run.ref.profile_id))
             # Commit revalidates the exact claim and revision after extraction;
@@ -525,6 +591,11 @@ class DistributedCoordinator(RuntimeCoordinator):
 
     def acknowledge_upload(self, run, receipt):
         """Finish an exact durable receipt, including a validated streaming retry."""
+        current = self.ledger.get(run.ref)
+        if current is None or self._owner(current) != self._owner(run):
+            raise DomainError(ErrorCode.STALE_RUN)
+        if current.status is not RunStatus.CLOSED:
+            self.ledger.require_run_owner(run)
         if not self.ledger.complete_remote(
             *self._owner(run),
             process_stopped=True,
@@ -536,6 +607,7 @@ class DistributedCoordinator(RuntimeCoordinator):
         return asdict(receipt)
 
     def verified_remote_descriptor(self, run):
+        self.ledger.require_available(run.ref.profile_id)
         if run.worker_id is None or run.status is not RunStatus.RUNNING:
             return None
         self.hub.connection_for(run)
@@ -637,6 +709,9 @@ class DistributedCoordinator(RuntimeCoordinator):
         if not isinstance(evidence, str) or not evidence.strip() or len(evidence) > 2048:
             raise DomainError(ErrorCode.VALIDATION_ERROR)
         with self._run_lock(run.ref.run_id):
+            self.ledger.require_run_owner(run)
+            if run.automation_mode:
+                self.ledger.revoke_automation(run.ref)
             if run.worker_id is None or self.ledger.get(run.ref).status not in {
                 RunStatus.UNCERTAIN,
                 RunStatus.CLOSED,

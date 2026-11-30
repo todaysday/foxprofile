@@ -20,7 +20,7 @@ def test_novnc_source_pin_and_integrity():
         "06dac239be3973ed79a00e357a68aab996e6ed2fd496ee2cc6e6a34020344ac9"
     )
     assert provenance["modifications"] == []
-    files = {str(p.relative_to(ASSETS)): p for p in ASSETS.rglob("*") if p.is_file()}
+    files = {p.relative_to(ASSETS).as_posix(): p for p in ASSETS.rglob("*") if p.is_file()}
     assert set(files) == set(provenance["files"]) | {"provenance.json"}
     for name, digest in provenance["files"].items():
         assert not files[name].is_symlink()

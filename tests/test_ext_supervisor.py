@@ -20,6 +20,7 @@ from foxprofile_ext.runtime.supervisor import _confined_arguments, _runtime_deta
 from foxprofile_ext.storage import CapacityLedger, ExtensionDatabase
 from foxprofile_ext.storage.capacity import ProcessLiveness, RunStatus
 from foxprofile_ext.workers.execution import WorkerExecutionDatabase
+from tests.test_ext_runtime_namespace_proof import opaque_host_process as opaque_host_process
 from tests.test_ext_worker_agent import _worker_owner
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -331,7 +332,9 @@ def test_runtime_xauthority_cannot_escape_private_run(tmp_path, path):
     not sys.platform.startswith("linux") or os.getenv("FOXPROFILE_RUN_NATIVE_X_TESTS") != "1",
     reason="opt-in Linux bubblewrap process integration",
 )
-def test_real_bwrap_boundary_browser_pid_mapping_and_detached_descendant_cleanup(tmp_path):
+def test_real_bwrap_boundary_browser_pid_mapping_and_detached_descendant_cleanup(
+    tmp_path, opaque_host_process
+):
     from src.models.profile import Profile
 
     database = ExtensionDatabase(tmp_path / "actual.sqlite3")

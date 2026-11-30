@@ -1,0 +1,35 @@
+{
+  "python": ">=3.11",
+  "initial_runtime": "3.12",
+  "playwright": {
+    "version": "1.62.0",
+    "driver_version": "1.62.0",
+    "python_source": "3b7c24c3e67dc84f7b0eddd0c5fd2ca685705021",
+    "driver_source": "e3950d9c140d007bd52853b45813c6274b24e36f",
+    "license": "Apache-2.0"
+  },
+  "camoufox": {
+    "version": "0.5.10b2",
+    "source": "f24d59ce091bb6a8abdb69a9a1943cba501020e9",
+    "wheel_sha256": "e387227d256d260f74b71d7c8c57eb1011be06983bfe5ca92d78b283122b3ff4",
+    "license": "MIT"
+  },
+  "browser": {
+    "version": "v159.0-beta.43",
+    "license": "MPL-2.0",
+    "architecture_hashes": {}
+  },
+  "myuri": {
+    "version": "5.1.0",
+    "source": "43da392c62de81227647b545b9278da716f72cc4",
+    "wheel_sha256": "dbb81ffaf46714daf3250860310422d34f17c5e0c2e112c32ede0e8d52373d43",
+    "license": "LGPL-3.0-or-later",
+    "notices_required": ["LICENSE", "NOTICE"]
+  },
+  "cursory": {
+    "version": "2.1.0",
+    "source": "bfca838e0623ad4286818d837eb9f8cdc4bd0a16",
+    "wheel_sha256": "eee566900a6f0356c5fe0cb972fb3bf91bece6a118e7700e576ec50d974c811e",
+    "license_notices": ["LGPL-3.0-or-later", "GPL-3.0-or-later"]
+  }
+}

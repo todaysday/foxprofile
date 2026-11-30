@@ -17,8 +17,9 @@ import maxminddb
 import pytest
 from camoufox import geolocation
 
-from foxprofile_ext.runtime import cache
+from foxprofile_ext.runtime import cache, confinement, processes
 from foxprofile_ext.runtime.confinement import (
+    ConfinementSpec,
     ConfinementUnavailable,
     build_confined_command,
     build_confined_environment,
@@ -218,6 +219,16 @@ def test_runner_missing_cache_fails_before_ip_lookup_display_or_browser(
 def test_parent_preparation_runs_after_admission_before_spawn_and_skips_cookie_helper(
     tmp_path, monkeypatch
 ):
+    # This checks admission/preparation ordering, without creating a Linux child.
+    monkeypatch.setattr(
+        processes, "sys", SimpleNamespace(platform="linux", executable=sys.executable)
+    )
+    monkeypatch.setattr(processes, "current_host_id", lambda: "fixture-host:fixture-boot")
+    monkeypatch.setitem(
+        sys.modules,
+        "fcntl",
+        SimpleNamespace(LOCK_EX=1, LOCK_NB=2, flock=lambda *_args: None),
+    )
     profile = Profile("p")
     data = tmp_path / "data"
     (data / profile.name).mkdir(parents=True)
@@ -309,8 +320,20 @@ def test_factory_creates_only_empty_exact_mount_and_downloads_on_camoufox_launch
     assert geoip.downloads == [os.getpid()]
 
 
-def _cache_spec(tmp_path):
-    spec = _spec(tmp_path)
+def _cache_spec(tmp_path, *, native=False):
+    if native:
+        spec = _spec(tmp_path)
+    else:
+        code = tmp_path / "application"
+        for name in ("src", "chrome_engine", "foxprofile_ext"):
+            (code / name).mkdir(parents=True)
+        profile, private_tmp = tmp_path / "profile", tmp_path / "private-tmp"
+        profile.mkdir()
+        private_tmp.mkdir(mode=0o700)
+        executable = code / ".venv" / "bin" / "python"
+        executable.parent.mkdir(parents=True)
+        executable.write_text("command-layout fixture; never executed")
+        spec = ConfinementSpec(profile, private_tmp, code, (executable,))
     home = spec.code_root / ".venv" / "cache"
     directory = home / "camoufox" / "geoip"
     directory.mkdir(parents=True)
@@ -319,14 +342,15 @@ def _cache_spec(tmp_path):
     return replace(spec, runtime_paths=(*spec.runtime_paths, directory)), home
 
 
+@pytest.mark.skipif(os.name != "posix", reason="cache mounts require POSIX paths and ownership")
 def test_cache_home_requires_exact_readonly_mount_and_maps_without_parent_mount(
     tmp_path, monkeypatch
 ):
     spec, home = _cache_spec(tmp_path)
+    monkeypatch.setattr(confinement, "sys", SimpleNamespace(platform="linux"))
     monkeypatch.setattr(shutil, "which", lambda _name: "/usr/bin/true")
-    command, environment = build_confined_command(
-        spec, (sys.executable, "-c", "pass"), {"XDG_CACHE_HOME": str(home)}
-    )
+    argv = (str(spec.runtime_paths[0]), "-c", "pass")
+    command, environment = build_confined_command(spec, argv, {"XDG_CACHE_HOME": str(home)})
     assert environment["XDG_CACHE_HOME"] == "/tmp/.cache"
     assert str(home) not in command
     source = str(home / "camoufox" / "geoip")
@@ -335,20 +359,28 @@ def test_cache_home_requires_exact_readonly_mount_and_maps_without_parent_mount(
     assert "XDG_CACHE_HOME" not in build_confined_environment({"XDG_CACHE_HOME": str(home)})
     for value in ("relative", str(home.parent), str(home / ".." / "cache"), "bad\x00path"):
         with pytest.raises(ConfinementUnavailable):
-            build_confined_command(spec, (sys.executable, "-c", "pass"), {"XDG_CACHE_HOME": value})
+            build_confined_command(spec, argv, {"XDG_CACHE_HOME": value})
 
 
+@pytest.mark.skipif(os.name != "posix", reason="cache mounts require POSIX paths and ownership")
 def test_cache_home_symlink_alias_cannot_select_another_mount(tmp_path, monkeypatch):
     spec, home = _cache_spec(tmp_path)
     alias = home.parent / "alias"
     alias.symlink_to(home, target_is_directory=True)
+    monkeypatch.setattr(confinement, "sys", SimpleNamespace(platform="linux"))
     monkeypatch.setattr(shutil, "which", lambda _name: "/usr/bin/true")
     with pytest.raises(ConfinementUnavailable):
-        build_confined_command(spec, (sys.executable, "-c", "pass"), {"XDG_CACHE_HOME": str(alias)})
+        build_confined_command(
+            spec, (str(spec.runtime_paths[0]), "-c", "pass"), {"XDG_CACHE_HOME": str(alias)}
+        )
 
 
 def test_actual_namespace_exposes_only_readonly_geoip_cache(tmp_path):
-    spec, home = _cache_spec(tmp_path)
+    if not sys.platform.startswith("linux") or not all(
+        shutil.which(name) for name in ("ldd", "bwrap")
+    ):
+        pytest.skip("native cache mounts require Linux, ldd and bubblewrap")
+    spec, home = _cache_spec(tmp_path, native=True)
     # Match the factory's native library mounts, not only the Python ELF
     # dependencies used by the smaller stdlib-only confinement fixture.
     spec = replace(

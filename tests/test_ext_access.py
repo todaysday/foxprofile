@@ -699,9 +699,12 @@ def test_default_container_runs_confined_stub_and_reports_status_without_browser
         "print('CONTROL:9001:stub-control-token', flush=True); "
         "print('BROWSER_STARTED', flush=True); time.sleep(5)"
     )
-    monkeypatch.setattr(
-        processes, "runner_command", lambda _profile: [sys.executable, "-c", script]
-    )
+
+    def stub_command(_profile, *, automation=False):
+        assert automation is False
+        return [sys.executable, "-c", script]
+
+    monkeypatch.setattr(processes, "runner_command", stub_command)
     launch_logs = []
     monitor = BrowserLauncher._monitor_process
 

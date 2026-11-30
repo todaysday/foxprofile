@@ -6,6 +6,7 @@ import ast
 import asyncio
 import hashlib
 import json
+import os
 import sqlite3
 import time
 from dataclasses import asdict, replace
@@ -430,6 +431,7 @@ def test_worker_decodes_unchanged_contexts_once(
     assert counts["full_map_decodes"] == 1, measurement
 
 
+@pytest.mark.skipif(os.name != "posix", reason="Downloads streaming uses POSIX directory FDs")
 @pytest.mark.parametrize("context_count", [1, 1001])
 def test_worker_stream_preserves_output_and_decodes_once(
     worker, monkeypatch, record_property, context_count

@@ -14,7 +14,7 @@ import stat
 import sys
 import tempfile
 import time
-from contextlib import closing
+from contextlib import closing, suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -158,7 +158,18 @@ def _assert_closed(database: Path) -> None:
                 "AND r.start_ticks = d.supervisor_start_ticks) LIMIT 1"
             )
         if version >= 7:
-            checks.append("SELECT 1 FROM profile_file_transfers LIMIT 1")
+            tables = {
+                row[0]
+                for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+            }
+            # Files and automation used separate v7/v8 schemas before their
+            # integration. Inspect whichever ownership ledgers are present.
+            if "profile_file_transfers" in tables:
+                checks.append("SELECT 1 FROM profile_file_transfers LIMIT 1")
+            if "automation_sessions" in tables:
+                checks.append(
+                    "SELECT 1 FROM automation_sessions WHERE state NOT IN ('closed', 'failed') LIMIT 1"
+                )
         if any(connection.execute(query).fetchone() is not None for query in checks):
             raise MaintenanceError(
                 "active or uncertain runtime state; reconcile with the owning manager first"
@@ -349,7 +360,18 @@ def restore(snapshot: Path, destination: Path) -> None:
         # Recheck immediately before replacing the empty directory.
         if any(destination.iterdir()) or destination.is_symlink():
             raise MaintenanceError("restore destination changed during copy")
-        staging.replace(destination)
+        if os.name == "nt":
+            # Windows cannot replace a directory. Remove only the still-empty
+            # destination; rename refuses any concurrently recreated entry.
+            destination.rmdir()
+            try:
+                staging.rename(destination)
+            except BaseException:
+                with suppress(FileExistsError):
+                    destination.mkdir(mode=0o700)
+                raise
+        else:
+            staging.replace(destination)
     finally:
         if staging.exists():
             shutil.rmtree(staging)

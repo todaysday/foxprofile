@@ -4,11 +4,19 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 from pathlib import Path
 
 import pytest
 
 from foxprofile_ext.workers import manifest as worker_manifest
+
+
+@pytest.fixture
+def private_output_permissions(monkeypatch):
+    # These cases model Ubuntu manifest generation while testing its JSON contract.
+    if os.name != "posix":
+        monkeypatch.setattr(worker_manifest.os, "fchmod", lambda *_args: None, raising=False)
 
 
 def _measurement(fonts_digest: str) -> dict:
@@ -105,7 +113,7 @@ def _write_files(tmp_path: Path, document: dict, evidence: dict):
 
 @pytest.mark.parametrize("version", [1, 2])
 def test_generator_only_writes_evidence_format_the_loader_accepts(
-    evidence_files, monkeypatch, version
+    evidence_files, monkeypatch, version, private_output_permissions
 ):
     tmp_path, document, native, observed = evidence_files
     measured = copy.deepcopy(document["runtimes"]["x86_64"])
@@ -191,7 +199,9 @@ def test_manifest_rejects_incomplete_policy_and_digest(evidence_files):
         )
 
 
-def test_runtime_pin_measurement_never_claims_native_pass(tmp_path, monkeypatch):
+def test_runtime_pin_measurement_never_claims_native_pass(
+    tmp_path, monkeypatch, private_output_permissions
+):
     binaries = {}
     for name in ("bwrap", "xvfb", "xauth", "camoufox"):
         path = tmp_path / name
@@ -211,4 +221,5 @@ def test_runtime_pin_measurement_never_claims_native_pass(tmp_path, monkeypatch)
     assert result["status"] == "MEASURED_ONLY"
     assert "engines" not in result
     assert result["runtime_pins_sha256"] == digest
-    assert destination.stat().st_mode & 0o077 == 0
+    if os.name == "posix":
+        assert destination.stat().st_mode & 0o077 == 0

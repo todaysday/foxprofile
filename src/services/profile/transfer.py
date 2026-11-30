@@ -240,11 +240,12 @@ def _write_portable_tree(
         for entry in entries:
             if identities_only and (parts or entry.name not in IDENTITY_FILES):
                 continue
+            path = pathlib.Path(entry.path)
             try:
-                info = entry.stat(follow_symlinks=False)
+                # Windows DirEntry.stat omits device/inode identity; lstat does not.
+                info = path.lstat()
             except OSError:
                 continue
-            path = pathlib.Path(entry.path)
             archive_parts = ("data", *parts, entry.name)
             if stat.S_ISREG(info.st_mode):
                 _write_portable_file(zipf, path, canonical_root, ancestors, info, archive_parts)

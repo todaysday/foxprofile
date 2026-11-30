@@ -81,6 +81,8 @@ def create_app(container: Container, self_url: str | None = None) -> FastAPI:
         app.add_middleware(LocalOnlyGuard)
 
     if ext_enabled:
+        from foxprofile_ext.automation.gateway import router as automation_gateway_router
+        from foxprofile_ext.automation.http import router as automation_router
         from foxprofile_ext.files.worker_http import router as worker_files_router
         from foxprofile_ext.manual.http import router as manual_router
         from foxprofile_ext.workers.http import router as worker_router
@@ -95,6 +97,8 @@ def create_app(container: Container, self_url: str | None = None) -> FastAPI:
         app.include_router(worker_files_router, prefix=API_PREFIX)
         app.include_router(manual_router, prefix=API_PREFIX)
         app.include_router(worker_router, prefix=API_PREFIX)
+        app.include_router(automation_router, prefix=API_PREFIX)
+        app.include_router(automation_gateway_router, prefix=API_PREFIX)
     else:
         protected = [Depends(require_token)]
     app.include_router(profiles_router, prefix=API_PREFIX, dependencies=protected)

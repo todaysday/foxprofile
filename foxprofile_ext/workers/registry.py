@@ -9,7 +9,7 @@ import re
 import secrets
 import sqlite3
 from collections.abc import Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import asdict, dataclass, replace
 from math import isfinite
 from time import time
@@ -238,11 +238,15 @@ class WorkerRegistry:
 
         The caller must not await or perform I/O while this guard is held.
         """
-        _worker_id(worker_id)
         with self.database.transaction() as connection:
-            row = connection.execute(
-                "SELECT * FROM workers WHERE worker_id = ?", (worker_id,)
-            ).fetchone()
+            self.require_current_connection(worker_id, boot_id, generation, connection=connection)
+            yield
+
+    def require_current_connection(self, worker_id, boot_id, generation, *, connection=None):
+        """Check control authority in the caller's snapshot, or a short read."""
+        _worker_id(worker_id)
+        with self.database.read() if connection is None else nullcontext(connection) as db:
+            row = db.execute("SELECT * FROM workers WHERE worker_id = ?", (worker_id,)).fetchone()
             if row is None or (row["boot_id"], row["connection_generation"]) != (
                 boot_id,
                 generation,
@@ -250,7 +254,6 @@ class WorkerRegistry:
                 raise DomainError(ErrorCode.STALE_RUN)
             if self._control_state(row, self._now()) not in {"ready", "draining"}:
                 raise DomainError(ErrorCode.WORKER_UNAVAILABLE)
-            yield
 
     def list(self) -> tuple[WorkerRecord, ...]:
         now = self._now()

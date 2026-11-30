@@ -108,7 +108,7 @@ def test_archives_include_complete_runtime_only(distributions):
             name for name in wheel.namelist() if name.endswith(".dist-info/METADATA")
         )
         metadata = BytesParser().parsebytes(wheel.read(metadata_path))
-        assert metadata["Requires-Python"] == ">=3.10"
+        assert metadata["Requires-Python"] == ">=3.11"
         assert metadata.get_all("Requires-Dist", []) == []
         assert metadata.get_all("Provides-Extra", []) == []
         assert not any(name.endswith("entry_points.txt") for name in wheel.namelist())

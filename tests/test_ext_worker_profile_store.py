@@ -285,9 +285,14 @@ def test_chrome_snapshot_and_return_keep_numbered_leveldb_logs(tmp_path):
 
 
 @pytest.mark.parametrize("engine", ["camoufox", "chrome"])
-def test_files_listing_filter_preserves_native_partials_in_snapshot_return(tmp_path, engine):
+@pytest.mark.parametrize("check_listing", [False, True])
+def test_files_listing_filter_preserves_native_partials_in_snapshot_return(
+    tmp_path, engine, check_listing
+):
     from foxprofile_ext.files.storage import Downloads
 
+    if check_listing and (not hasattr(os, "O_NOFOLLOW") or os.open not in os.supports_dir_fd):
+        pytest.skip("Downloads listing requires descriptor-relative no-follow opens")
     cluster = _remote_fixture(tmp_path, engine=engine)
     expected = {
         "complete.bin": b"complete user file",
@@ -295,10 +300,12 @@ def test_files_listing_filter_preserves_native_partials_in_snapshot_return(tmp_p
         "firefox.bin.part": b"unfinished firefox bytes",
         "chromium.bin.crdownload": b"unfinished chromium bytes",
     }
-    with Downloads(cluster.profile_dir, "initial-scope") as directory:
-        for name, content in expected.items():
-            (cluster.profile_dir / "Downloads" / name).write_bytes(content)
-        assert [item["name"] for item in directory.list_items()] == ["complete.bin"]
+    (cluster.profile_dir / "Downloads").mkdir()
+    for name, content in expected.items():
+        (cluster.profile_dir / "Downloads" / name).write_bytes(content)
+    if check_listing:
+        with Downloads(cluster.profile_dir, "initial-scope") as directory:
+            assert [item["name"] for item in directory.list_items()] == ["complete.bin"]
     snapshot = cluster.store.capture(cluster.profile, cluster.run)
     worker_data = tmp_path / "worker"
     unpack_browser_data(
@@ -318,11 +325,12 @@ def test_files_listing_filter_preserves_native_partials_in_snapshot_return(tmp_p
     assert receipt.revision == snapshot.base_revision + 1
     for name, content in expected.items():
         assert (cluster.profile_dir / "Downloads" / name).read_bytes() == content
-    with Downloads(cluster.profile_dir, "reopened-scope") as directory:
-        assert [item["name"] for item in directory.list_items()] == [
-            "complete.bin",
-            "worker-result.bin",
-        ]
+    if check_listing:
+        with Downloads(cluster.profile_dir, "reopened-scope") as directory:
+            assert [item["name"] for item in directory.list_items()] == [
+                "complete.bin",
+                "worker-result.bin",
+            ]
 
 
 @pytest.mark.parametrize("engine", ["camoufox", "chrome"])
@@ -1144,7 +1152,10 @@ def test_confirmed_local_stops_bookkeep_browser_data_and_identity_revisions(tmp_
     assert store.revision(profile.profile_id)[0] == 2
 
 
-def test_chrome_profile_overrides_are_normalized_without_changing_device_identity(tmp_path):
+def test_chrome_profile_overrides_are_normalized_without_changing_device_identity(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr("chrome_engine.engine.host_os", lambda: "linux")
     cluster = _remote_fixture(tmp_path, engine="chrome")
     cluster.profile.timezone = "Europe/London"
     cluster.profile.locale = "en-GB"
@@ -1191,7 +1202,8 @@ def test_chrome_profile_overrides_are_normalized_without_changing_device_identit
     assert (cluster.profile_dir / "cookies.sqlite").read_bytes() == b"chrome-cookie-v2"
 
 
-def test_chrome_auto_geo_overrides_clear_old_persona_values_before_snapshot(tmp_path):
+def test_chrome_auto_geo_overrides_clear_old_persona_values_before_snapshot(tmp_path, monkeypatch):
+    monkeypatch.setattr("chrome_engine.engine.host_os", lambda: "linux")
     cluster = _remote_fixture(tmp_path, engine="chrome")
     save_persona(
         cluster.profile_dir,
@@ -1228,7 +1240,8 @@ def test_chrome_auto_geo_overrides_clear_old_persona_values_before_snapshot(tmp_
     assert identity.read_bytes() == before_worker_launch
 
 
-def test_master_metadata_edit_after_snapshot_does_not_invalidate_current_run(tmp_path):
+def test_master_metadata_edit_after_snapshot_does_not_invalidate_current_run(tmp_path, monkeypatch):
+    monkeypatch.setattr("chrome_engine.engine.host_os", lambda: "linux")
     cluster = _remote_fixture(tmp_path, engine="chrome")
     run = cluster.ledger.get(cluster.run.ref)
     snapshot = cluster.store.capture(cluster.profile, run)

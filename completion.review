@@ -610,3 +610,266 @@ Whole offline result: 1754 passed, 64 skipped, 24 deselected, 11 warnings in 319
 64 prerequisite skips and 24 real-engine cases deselected. Linux filesystem, SQLite, owned process, local TLS/ASGI and Node DOM fixtures do not establish native browsers or deployed multi-host acceptance. Focused selections overlap and are not summed. No nginx executable was available. The observed Camoufox Python 0.5.9 environment does not validate the selected shared 0.5.10b2 runtime. Task 5.4/slice 9, CC26/37 and installed-nginx checks remain open; no native or live pass is claimed.
 
 Final locked-metadata/package/UI gate: 44 passed, 3 warnings in 45.41s; log SHA-256 `b54a217e49427312d3a903f194648f437e2ac41f6c6de2ad150d44b397970cd8`. Only receipt fields were filled afterward; executable/test source and hook contracts did not change. Nine final relative links resolve. Current reviewed artifacts remain bound to the explicit source checkpoint; metadata changes constitute a distinct artifact input.
+
+
+## PinProfit automation sessions — specification import (2026-11-30)
+
+- Imported only add-pinprofit-automation-sessions and the shared Foxprofile–PinProfit contract v1 from the supplied archive. Base caccfb674760bc2de1169ca57751c5296f8e8bb8 matches the archive; implementation uses a separate feature branch.
+- Scoped the historical no-agent/no-interlock rule to its original manual-workflow change, preserving the prohibition on automatic pause/resume/continuation. File exchange remains a separate change.
+- Code Simplifier pre-commit review: documentation-only import, no new executable abstraction or runtime modification. Archive content preserved exactly except repository-owned TODO/config/review additions.
+- Live acceptance tasks 9.1/9.2 remain pending; no browser hashes or runtime evidence fabricated.
+
+
+## PinProfit automation sessions — durable storage and admission (2026-11-30)
+
+- Schema v7 adds automation mode to the existing run ledger, private owner-descriptor fields, exclusive automation session records and hash-only one-use relay grants. Existing v6 rows and descriptors survive restart-safe migration.
+- Reused the existing local/Worker capacity transaction with one callback; a failed session insert rolls back its run reservation. Active and uncertain owners do not expire by record age. Terminal retention starts only after exact death/save proof, and stale release cannot revoke a later run.
+- Verification: `.venv/bin/python -m pytest -q tests/test_ext_automation_store.py tests/test_ext_storage.py tests/test_ext_capacity.py tests/test_ext_worker_placement.py tests/test_ext_contracts.py` — 106 passed. Touched-code Ruff and whitespace checks pass. Updated the explicit machine-code fixture for the five additive automation error codes.
+- Code Simplifier pre-commit review: kept the existing SQLite/ledger boundary; one shared owner tuple check and one row mapper, without a second reservation system. Added no browser or deployment effects. Native/live acceptance remains pending.
+
+
+## PinProfit automation sessions — runtime and API integration (2026-11-30)
+
+- Added the four service-Bearer contract routes, read-only descriptors, monotonic attach/renew lifecycle and one-client gateway over the existing persistent context. Local and Worker execution share the same Master contract; the Worker transport uses a separate outbound generation-bound relay and hash-only one-use grants.
+- Reused ProtectedApplication, the shared capacity admission, exact-run supervisor and profile-save journal. Conflicting start/control/manual/helper/config/data/sync operations use the durable gate; detached metadata and authorized Stop remain available. Automation capacity remains held while process or save outcome is uncertain.
+- Pinned Python/package/driver requirements and added accepted-manifest validation. The runner changes only admitted automation runs: humanize=False, one existing Browser.bind with its required title and no kwargs, private registry/umask/path verification. The committed example contains no accepted browser hashes and cannot activate automation.
+- Independent integration review corrected Worker-generation fencing inside DAO transactions, kept readiness I/O out of the lease watchdog, preserved authenticated real-HTTP profile details, extended maintenance to schema v7 and blocked it for active/uncertain sessions. A reproduced Stop-before-BROWSER_STARTED race now records exact-owner readiness/save without reviving a stopping run.
+- Code Simplifier pre-commit review: retained concrete service/DAO/supervisor boundaries, the shared owner tuple and one bounded transport. Reused the existing auth/secure-transport checker, profile snapshot/running metadata methods, save receipts and shutdown paths. No second profile manager, generic compatibility fallback, automatic reconnect or TCP fallback was introduced. New HTTP fixture data includes a full safe descriptor and machine-code/status mapping; insecure transport also returns a safe machine-readable error.
+- Verification commands and definitive integrated results are recorded in openspec/changes/add-pinprofit-automation-sessions/references/implementation-evidence.md. Focused failure reproductions and fixes preserve existing assertions; overlapping test counts are not summed. Strict OpenSpec validation passes with no issues. The compatibility gate retains 90 routes, 98 hooks and 42 launch callsites; Ruff/format/whitespace checks pass.
+- Runtime and live-acceptance guides are synchronized in English/Vietnamese. The matrix has 31 cases and 100 pending result slots across six local/Worker/owner-harness environments. Native AF_UNIX fixtures remain BLOCKED/NOT RUN after EPERM, with no fallback; actual browser and two-host acceptance stays with DEPLOYMENT_AGENT in tasks 9.1/9.2 and openspec/TODO.md.
+
+- Definitive integrated result: **1570 passed, 67 skipped, 24 deselected, 11 warnings in 288.36s**. Full log SHA-256 `eb41d0384e7d7625a65f2098b660bad2c31ada89a243088c56512419e557df85`. This includes packaging/rebuild/isolated installation checks and the native namespace cache assertion. Declared dependency floors were corrected in the isolated environment (FastAPI 0.165.0/Uvicorn 0.55.0); no production source or fixture was changed to hide an environment failure. Owner-wheel metadata/provenance also passed in a fresh private installation.
+
+
+## PinProfit automation sessions — source artifacts and handoff (2026-11-30)
+
+- Published runtime-source checkpoint `d275ec07c02d82185f5b5b98a4013cccdcd55117`, tree `c9c55fa5e519260f66c681e2e17e788943d77c97`, matches the reviewed index exactly and uses GitHub noreply author/committer identities. Publication preserves the requested base and uses the observed branch parent with force disabled.
+- Built from a fresh git archive of that exact checkpoint. All 248 runtime payload files match source bytes in the wheel, sdist and isolated installation. Wheel SHA-256 `ac87d8a311b2a316d570632fd11c66e05e1a09a8c7ba8d01dd064a91b486ddc9`; sdist SHA-256 `df1aef806d59ee176255722534e4f90891b19b6b9428d32f4803268429c6ba5d`. Build tool versions, source epoch and attribution are in deploy/automation/application-artifacts.json. These hashes do not claim the later evidence-only metadata commit as their input.
+- Code Simplifier pre-commit review: this checkpoint changes only existing evidence records, task status, the exact-source artifact manifest and synchronized handoff documents. No executable, test, schema or hook contract changes. The same bounded source implementation remains under the completed 1570-test regression; metadata/distribution verification is recorded below.
+- OpenSpec slices 1–8 are complete. Tasks 9.1/9.2, accepted architecture browser hashes, native/client attachment and deployed two-host failure/save evidence remain pending for DEPLOYMENT_AGENT. No target runtime was enabled and no OpenSpec change was archived.
+
+- Final locked metadata/compatibility/distribution selection: **39 passed, 3 warnings in 42.94s**. Log SHA-256 `b85f8a9e56157cd4f9e05a3cc19a1abe11d037a987126830bb6d6aaacf05cb4e`. Handoff links, exact source/artifact binding, all pending native evidence fields and task completion statuses were checked. No executable change followed the full regression.
+
+
+## Automation xhigh review — API corrections (2026-11-30)
+
+- Scope: AP08 and AP17 from independent batch verification of caccfb674760bc2de1169ca57751c5296f8e8bb8..cb6ff3b05768f338dd7b01f0800cde17be41c7a2. Wrong Bearer and framework JSON parsing failures now use the automation error envelope, preserving the Bearer challenge and unrelated HTTP errors. Single-profile metadata reuses the existing read-only run_status query and preserves all active ownership states.
+- Code Simplifier: reviewed the four changed API/test files before committing. The patch keeps exception translation at the automation boundary and uses the existing per-profile service; no new facade, compatibility shim or duplicated status implementation is added. Tests use the real file-backed catalog and preserve denial/no-effect checks.
+- Verification: focused API selection passed 39 tests, with 36 deselected and 3 dependency warnings. Scoped Ruff lint and formatting pass. The catalog regression establishes unchanged reload cost with 20 unrelated active profiles for service, administrator and assigned personal access; seven durable active states retain the same public boolean.
+- Review status: 18 FIND angle/shard passes produced 37 candidates; independent batches confirmed 23 and refuted the specified remote-start executor scenario. The additional functional sweep confirmed two further shutdown/readiness issues. Automatic review blocked the broad additional sweep for possible cybersecurity risk; its security portion was skipped under the user's explicit authorization, and the narrower functional continuation completed. Remaining source fixes and fresh artifacts are tracked in openspec/TODO.md. Existing source-specific distribution receipts remain historical evidence for their stated commits. Native/live acceptance was not attempted.
+
+
+## Automation xhigh review — eligible host placement (2026-11-30)
+
+- AP24: current-generation resource reports include a separate boolean for the accepted automation runtime. Local-first and Worker placement use it before committing any automation reservation; ordinary launches preserve their existing eligibility. Worker staging and pre-launch checks use the pinned executing-host executable. Reconnect/reboot clears old readiness, and uncertain runs never fail over to another owner.
+- Code Simplifier pre-commit review: reviewed the four production files and five affected test files. Reused NodeMetrics, generation-scoped heartbeat persistence, the existing placement transaction and final RuntimeSupervisor verification; no second readiness registry, generic capability framework or migration is introduced. The existing metadata gate fixture now expects the additional target-specific status read from AP17.
+- Verification: automation placement and atomic admission selection passed 21 tests; existing placement/registry/config and bounded Worker selections passed 36 tests, with one unrelated process-race case deselected; the focused busy-gate selection passed four tests. Scoped Ruff lint/format, whitespace and source-hook contract checks pass. Synthetic manifest acceptance exercises the production loader without claiming native browser evidence. Exact committed-source verification follows this checkpoint.
+
+
+## Automation xhigh review — executable measurement reuse (2026-11-30)
+
+- AP22: reuse at most eight measured executable digests keyed by device/inode, ownership/mode, link count, size and nanosecond modification/change times. Every invocation independently opens the no-follow regular file and rechecks descriptor/path identity before accepting the result. A single lock prevents concurrent full rehashes; failed measurements are not cached. All manifest, package, driver, version and Myuri provenance reads remain live.
+- Code Simplifier pre-commit review: kept one concrete bounded cache in the existing runtime verifier, with no loader signature change, general cache layer or weaker acceptance gate. Nineteen synthetic-artifact cases cover real hash counts, concurrent callers, LRU eviction and mutation/replacement/metadata failures.
+- Verification: 35 focused measurement/runtime tests passed. Two admissions, two real local preparations and two additional loader calls performed one full executable hash while rereading each metadata source six times. Six concurrent loaders also opened independently and shared one hash. Scoped Ruff lint/format and whitespace checks pass. This measures redundant I/O only; accepted native-browser performance remains unmeasured.
+
+
+## Automation xhigh review — lifecycle, owner and transport integration (2026-11-30)
+
+- Retained failed-launch cleanup across database contention, fenced admission against shutdown, rechecked prior monotonic deadlines after I/O, and separated cleanup dispatch from slow readiness/preparation. Shutdown attempts independent phases and exact terminal reconciliation while preserving the first error; persistent unavailable authority never becomes inferred cleanup success. Cleanup retries use capped backoff and reset on changed owner/save evidence or explicit Stop. Terminal collection uses a partial expiry index, a scheduled sweep and targeted request-id expiry.
+- Bounded owner binding and the independent supervisor startup fallback; accepted exact stopping bindings without reviving the run. Persisted personal launch authority through the reservation/production-claim transaction and exact local clean-exit proof for idempotent save retry. Transfer extraction remains locked through prepared-intent publication, with deferred bounded cleanup on the existing transfer executor.
+- Preserved accepted output on owner EOF under a deadline, immediate revocation on client EOF, and cancellation-safe attach handoff/cleanup. Reused one immutable validated protocol record per hop and one remote authority read snapshot per validation phase; atomic result-publication writer guards remain. Live process checks use the exact PID/UID/namespace path with the conservative descendant fallback retained. Linux procfs fixtures guard their platform before side effects.
+- Code Simplifier pre-commit review: reviewed the completed service/DAO, supervisor/storage, transport/Worker and fixture changes plus synchronized handoff documentation. Kept concrete lifecycle boundaries and existing ownership, capacity, save receipt and transfer mechanisms. The bounded daemon dispatcher addresses shutdown joining and cleanup starvation without a new scheduling framework. Explicit task names replace opaque transport task indices; unchanged state avoids repeated writes. Compatibility fixtures preserve their drift-rejection assertions and now check the reviewed admission callback, bind shutdown parameter and schema-v8 snapshot.
+- Schema proof: fresh capture, reconstructed v7 migration and reopen produce the same 32 statements; all 27 v7 statements remain. Integrity and foreign-key checks pass. Canonical snapshot SHA-256 `2f26757931b2eb9d82175e5306b7dadf7673cc25ef661f8d5de069b17be58043`. Historical schema and artifact evidence retains its original versions.
+- Focused transport/authority/cancellation verification passed 94 cases, with three native procfs fixtures intentionally deselected. Runtime/schema/journal verification passed 82 cases with one native IPC case deselected; further existing preparation/claim/Stop controls passed 16, and ownership/fallback/maintenance controls passed 10. Overlapping selections are not summed. Service failure/retry/expiry/shutdown evidence and the integrated result are recorded in the final review report.
+- English/Vietnamese runtime and acceptance guides now describe schema-v8 rollback, accepted-host placement, EOF semantics and pending native regression barriers. Native/live tasks remain with DEPLOYMENT_AGENT; no host deployment, external account operation or acceptance-hash fabrication was performed.
+
+- First full integration run: 1742 passed, 5 failed, 67 skipped, 24 deselected, 11 warnings in 288.81s. All five failures were fixture/instrumentation mismatches, corrected without changing runtime behavior: three drift-injection cases now select the one ordinary admission call; the UI coordinator double implements the existing status contract and asserts HTTP 200; relay contention observes the read validation path and proves a real reader blocks while the event loop remains responsive. Follow-up selections passed 33 compatibility cases, 10 UI/API cases and 21 relay/authority cases. Existing denial, privacy, authority and contention assertions remain or were strengthened. Final full regression follows the stable source checkpoint.
+- Final service integration: 135 focused service/lifecycle/DAO/HTTP cases passed; adding exact local clean-proof arrival to the retry-evidence query then passed four relevant retry cases. Code Simplifier reviewed this join and the final three fixture/tool adaptations. No production change followed the first integrated run; the compatibility rehearsal now uniquely targets the intended call.
+
+
+## Automation xhigh review — locked source artifacts (2026-11-30)
+
+- Published corrected runtime-source checkpoint `f86560253e530335da29f1747c783424a7cd055f`, tree `5e485481ec6cf735e4a011caa84b8c32c366adc8`, with matching local/remote bytes and noreply identities. Definitive regression: **1747 passed, 67 skipped, 24 deselected, 11 warnings in 303.44s (0:05:03)**; log SHA-256 `29e976d36b2d0b09cc3c83b79cae78460da6fe76689fcaad80e89cd1bf573a02`. All five initial integration fixture/instrumentation mismatches are corrected without weakening assertions or making another production change.
+- All 25 confirmed findings are fixed; AP19 is refuted/no change. Ranked JSON retains 15 findings and the audit retains all 26, with frozen locations and final outcomes. Main security review completed; only the blocked security portion of the additional gap sweep was skipped under explicit user authorization.
+- Fresh exact-source wheel/sdist and isolated installation match all 248 runtime payload files. Wheel SHA-256 `406b6f8323bbb781678ccaf19cd7563c3fad903d636b5115ef93594e0c018d9f`; sdist SHA-256 `7d54edb7057ba351ead63616793e2e5dfde7d5f631a90f234912be5032c2cf84`. SOURCE_DATE_EPOCH `1796006536` and actual build versions are recorded in the artifact receipt. Later evidence metadata is a distinct build input, not a relabelling of those binaries.
+- Code Simplifier pre-commit review: evidence-only changes update the existing compatibility/history records, final findings, TODO, synchronized acceptance handoff and source-artifact receipt. No executable, test, schema or hook contract changed. Historical source evidence is preserved. The live matrix remains pending; no runtime was enabled and the OpenSpec change stays unarchived.
+
+- Final locked metadata, compatibility and packaging selection: **39 passed, 3 warnings in 44.31s**; log SHA-256 `02923d9ab676c747db185aab0ca387e3b116941f5382918b94ea18c3314176e9`. This checks the final metadata, distribution allowlists, sdist rebuild and isolated installation. No executable/test/schema/hook-contract change followed the definitive full run.
+
+## Camoufox Beta text input (2026-11-30)
+
+- Scope: ordinary Viewer, REST and MCP page controls. Selector `type()` now clears with `fill("")` only and always enters text through `press_sequentially`; focused `keyboard_type()` retains `page.keyboard.type`. No custom delay, timing profile, Myuri wrapper or API/UI option was introduced. Clear/append, empty clearing, Unicode, timeout forwarding, Enter ordering, failure propagation and URL/title responses retain their contracts. Shared Chrome controls use Playwright sequential typing; Myuri claims apply to ordinary Camoufox launches.
+- Source check: pinned Camoufox 0.5.10b2 already attaches Myuri when the existing runner passes `humanize=True`; its adapter wraps both the former nonempty `fill` and sequential typing. This change makes the typing path explicit, rather than newly enabling Myuri. Inspected `camoufox.async_api.AsyncNewBrowser`, `camoufox._humanize_playwright` and the pinned Myuri 5.1.0 `Actions` planner/scheduler; Playwright is 1.62.0. Client-driven automation retains owner-side `humanize=False` to avoid double humanization.
+- Activation evidence: six offline integration cases execute the real launch-time attachment, real Playwright API objects, stock Myuri planner and scheduler for Windows/macOS/Linux identities, on both existing and later-created tabs. Only lower browser launch, driver/DOM and wall-clock waits are simulated. Recorded key down/up and Unicode insertion sequences and timestamps match the real generated plans; default settings, unmodified parts, positive variable waits and the shared random stream are checked. Shared Playwright patches and adapter state are restored after each case.
+- Validation: before the controller fix, the focused regression suite reported 5 failures and 26 passes; after the fix, all 31 controller tests passed. Final control/Myuri/REST/MCP selection plus the two existing Viewer checks: **46 passed, 2 skipped, 3 warnings in 3.11s**. Existing runtime hooks and compatibility suites: **75 passed, 1 skipped, 3 warnings in 43.10s**. Skips require isolated Chromium or opt-in native X prerequisites. Scoped Ruff lint/format and whitespace checks passed. Compatibility inventory remains **90 route/method entries, 98 hooks and 42 launch callsites**.
+- Code Simplifier pre-commit review: kept the change in the existing controller, reused Camoufox's built-in Myuri routing and default timing, and added no new production abstraction. Independent read-only correctness/simplicity review found no material issues. English/Vietnamese README and changelog are synchronized; the repository TODO records deployment checks and the existing long-input/concurrent-focus follow-up.
+- Limits: Camoufox browser 159.0-beta.43 is not installed here; real DOM values, native event timings and local/Worker live acceptance remain assigned to DEPLOYMENT_AGENT. The existing 60-second control transport deadline and overlapping local controls were not changed; a transport timeout does not prove typing stopped. This source patch does not relabel earlier source artifacts or native acceptance evidence.
+
+
+## Files/automation integration — resolved source (2026-11-30)
+
+User authorized merging `codex/add-pinprofit-automation-sessions` through a PR into
+`codex/openspec-multi-user-manual-browser-workflow`, including conflict resolution.
+Target input: cde85e700c78fa9521d1820fac578d2753923c1b. Incoming input:
+01f96f94618e1e21a19edddde117a0fd82cc79b5 (ten commits, including Myuri typing).
+
+Resolved all fourteen conflicted paths while preserving both original histories.
+Added unified Master schema 9 and migration from both Files/automation schemas 7/8;
+preserved ownership and atomically stamped the Files automation marker. Retained
+both public/private route sets, Worker commands, Files drain/late-exit handling,
+automation save retry and container shutdown/reconciliation. Updated historical
+snapshot names, current deployment instructions and compatibility union
+(96 routes, 111 hooks, 42 launch callsites). The shared contract is byte-identical
+in both parents and the combined source.
+
+Independent storage verification: 123 passed. Runtime/Worker verification: 189 passed.
+Final integration-specific Code Simplifier/correctness review found no required
+source corrections. Additional test changes keep the Files registry double aligned
+with the current interface and declare pytest-asyncio for the existing async tests;
+45 affected adapter/lifecycle cases pass. The first full diagnostic run reported
+2164 passed, 67 skipped, 24 deselected and 4 failures:three incomplete registry doubles
+and one incomplete isolated dependency layout. All four causes were reproduced;
+the unchanged GeoIP namespace case passes with the complete declared dependencies.
+No production confinement change or test exclusion was used to resolve it.
+
+Ruff check/format (312 Python files), three JavaScript syntax checks, compatibility
+rehearsal and both strict OpenSpec changes pass. Combined full-suite verification
+is rerunning in the complete isolated environment and will be recorded separately.
+No additional security-angle review or deployed-host/browser acceptance is claimed.
+Both changes remain unarchived; their existing deployment tasks remain open.
+
+
+## Files/automation integration — final offline evidence (2026-11-30)
+
+Locked merged runtime source `fdc0aba4c0315778521e7bde571e5d33abc8f3b2`, tree `73ac9a90ebc240343ce550696066fecea370af6e`.
+Full isolated-environment regression: 2168 passed, 67 skipped, 24 deselected, 11 warnings in 361.66s (0:06:01). All four first-pass diagnostics
+are resolved; the original GeoIP namespace assertions run unchanged. Exact source,
+wheel, sdist and isolated installation agree on 260 runtime files. Both source parents
+remain ancestors.95 declared dependency distributions are recorded without local
+paths; selected Camoufox/Myuri wheel hashes were verified before installation.
+
+Code Simplifier reviewed the final metadata-only diff: no runtime/test changes,
+no extra abstraction, no required correction. Compatibility evidence and manifests
+refer to the exact runtime source; prior artifacts remain historical. Final
+metadata/package/UI selection is recorded in the structured verification receipt.
+Live acceptance stays open with the deployment agent; no new security review.
+
+Final metadata/package/UI verification: 44 passed, 3 warnings in 47.37s; log SHA-256`4165a8ee37d72a8712690be5a90d62109b8b1cfcc50d3258481d840c2f10e291`. All 50 relative documentation links resolve. Only evidence fields and documentation were filled afterward.
+
+## Files/automation PR — CI corrections (2026-11-30)
+
+Initial PR CI found additional native and cross-platform failures. Runtime fixes
+retain uncertain ownership while positively excluding unrelated current-namespace
+processes, and preserve an exact durable CLOSED result across a concurrent probe.
+The before-fix native reproducer failed with an unrelated nondumpable process;
+the corrected native/runtime selection passed 136 cases and the separate exact
+confined-container case passed. Independent correctness and Code Simplifier review
+found no required correction. No stop timeout was increased.
+
+Windows archive export now uses fresh lstat identities; catalog locks perform no
+pre-acquisition byte I/O; restore handles Windows directory publication without
+overwriting a concurrent destination. Seven dependency regressions failed against
+the previous source; the corrected archive/catalog/maintenance/API/profile-store
+selection passed 194 cases. Platform fixtures preserve their behavioral assertions
+and native prerequisites. The timestamp test fixes time before normal rendering;
+noVNC retains exact bytes and uses portable manifest keys.
+
+Root fixture verification passed 183 cases initially; two TLS roundtrip failures
+exposed missing private-directory mode in the new isolated test setup. Restoring
+that setup invariant made both cases pass, including clean profile return and
+staging-full retention. The isolated Container now reuses the existing unused
+Files double. The one Node startup timeout in the first Windows 3.12 job was absent
+on Windows 3.11 at the same source; full CI will retest it without changing its
+behavioral assertions or timeout. Existing source/artifact receipts remain scoped
+to their original commit until the separate corrected-source evidence checkpoint.
+
+Code Simplifier pre-commit review: both independent production reviews pass. The
+four production files use existing state, lock and publication paths; the only
+new helper expresses the narrow namespace-equality proof. Root reviewed the test
+boundaries and reused the existing unused-Files fixture. No extra production
+abstraction or unsupported-runtime fallback was added. Full Ruff check/format
+passes for 313 Python files; compatibility remains 96 routes, 111 hooks and 42
+launch callsites. The initial integration receipts are retained as historical.
+
+## Files/automation PR — corrected source evidence (2026-11-30)
+
+Locked corrected runtime source `b613f380d48f7966a763d1fdaad34d71e2d86661`, tree
+`f30942716f2b3287ca79e6812f97e1c3fc9f784b`. All 260 runtime payload files match the
+exact source archive, wheel, sdist and isolated installation. The original merge
+source and all parent artifacts retain their own historical identities. The
+structured record separates scoped correction checks, the initial full-suite run,
+final metadata verification and the PR's complete CI gate.
+
+Code Simplifier pre-commit review: this follow-up changes evidence, artifact
+identities and documentation only. No executable, test, schema or hook contract
+changes. Existing records and links are reused; no new abstraction is introduced.
+The PR must pass all eight jobs on its final head before merge. Native deployed
+Camoufox/Myuri, both architectures and two-host acceptance remain with the separate
+deployment agent.
+
+Final corrected-source metadata/package/UI verification: 44 passed, 3 warnings in 47.88s; log SHA-256 `a81f94c627b0bd20de6e0823b5c85051e940f3423c87fdffb8618dc956051445`. Only receipt fields and documentation were filled afterward.
+
+## Files/automation PR — native CI resolver prerequisite (2026-11-30)
+
+The corrected source CI passed 113 native/browser cases; its remaining native
+failure was the runner resolver-file trust prerequisite. The default-container
+node now runs in a dedicated step with task-owned read-only resolver copies inside
+a private outer bwrap namespace. The other native/browser cases keep their prior
+environment. All seven original selectors remain exactly once. Runtime policy,
+test assertions, timeout budgets and application source are unchanged.
+
+The exact extracted CI step passed 1 case in 2.30 seconds. YAML parsing, shell
+syntax, cleanup on success, failure-code propagation and cleanup on a simulated
+bwrap failure passed; host resolver metadata/content remained unchanged. Code
+Simplifier pre-commit review keeps this small setup in the existing workflow and
+introduces no helper, dependency or production abstraction. Existing locked source
+and artifact receipts remain valid for their exact input; final PR CI is separate.
+
+## Files/automation PR — native CI mount-only correction (2026-11-30)
+
+The first resolver fixture passed its local native case, but GitHub rejected the
+production browser's nested user namespace after the other 113 cases passed.
+The fixture now uses only a private mount namespace, binds the trusted copies
+read-only, then restores the original runner UID/GID and supplementary groups.
+Environment reset restores the runner home; the absolute selected Python, library
+path and native-test flag cross the boundary explicitly.
+
+Code Simplifier pre-commit review retains the 14-line setup in the existing
+workflow. No helper, dependency, production branch, assertion, skip or timeout
+change is introduced. Both shell layers, YAML, exact argument quoting, temporary
+cleanup and a real unprivileged environment-reset probe passed. This workspace
+cannot execute the privileged mount step; GitHub CI remains authoritative.
+Application source and the b613f38 artifact receipt are unchanged. The corrected
+source's Windows CI also completed and its remaining fixture failures are being
+resolved as a separate batch before merge.
+
+## Files/automation PR — remaining Windows fixture batch (2026-11-30)
+
+Both Windows versions reported the same 19 failures. Six lifecycle functions
+reached Linux directory initialization after their constructor-only fixture ended;
+four manual-admission cases needed prepared service-directory metadata; nine
+inventory-validation cases raced the intentionally bounded 10 ms SQLite sampler.
+The correction reuses the explicit lifetime-scoped directory fixture, models
+metadata only for the exact manual fixture path and supplies completed futures
+containing the real inventory samples. The independent slow-sampler tests keep
+their asynchronous execution. Production code, existing assertions, skips and
+timeout budgets are unchanged.
+
+The concrete Windows dependency model produced 19 failures before and 19 passes
+after. All six affected modules pass: 90 tests, 3 dependency warnings in 6.65s.
+Ruff check/format and diff checks pass. Independent correctness and Code Simplifier
+review found no required changes; the parent review agrees that each dependency
+model belongs in its existing test/helper, with no shared or autouse abstraction.
+
+Evidence SHA-256:
+- Before: `30613d5523265179297c8315dcdaed7e97f2975ef9f39c684b88828e73b3ff72`.
+- After: `5d623b47599acd352bd9c6c3a386b2c50502b99e9c49b12342e5a54ec9830cfb`.
+- Affected suite: `930d3d86778e2860ccede12a744651e3442a049354051bcb607d293f4c298c68`.
+- Independent review: `e516e5fe7e2c580f4cf7000ee6c0d831366d8a396c8bc8630c9c2146c9732647`.
+
+The mount-only native fixture is now confirmed by GitHub run 46357574366 on
+`bf94d1829589b3c5a917932a20ae9d3024873709`: 113 tests passed in 151.07s and the
+separate confined-container case passed in 4.08s. Log SHA-256:
+`a2cffc4eefdb61aa108354ba5bc221709a34d6d646a6cb441d36dc900fdd18ab`.
+All eight final-head PR jobs must still pass before merge. The exact b613f38
+runtime artifact receipt and separately assigned deployed acceptance are unchanged.

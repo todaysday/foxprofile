@@ -26,7 +26,8 @@ rules:
     - Use SHALL requirements with concrete success and failure scenarios.
     - Put a Purpose section before ADDED Requirements for each new capability.
     - Cover direct API, service, bulk, helper-browser and long-lived connection paths.
-    - Preserve no agent integration and no runtime interlock beyond existing locks.
+    - For historical add-multi-user-manual-browser-workflow, preserve no agent integration and no runtime interlock beyond existing locks.
+    - add-pinprofit-automation-sessions explicitly adds service automation and an exclusive durable session lease; it still forbids automatic pause/resume/continuation.
   design:
     - Follow Pragmatic DDD (DAO/DTO) -> SRP -> KISS/YAGNI -> DRY.
     - Keep upstream edits narrow, list the integration seams, and test their contracts.

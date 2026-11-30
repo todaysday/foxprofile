@@ -25,7 +25,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        python-version: ["3.10", "3.12"]
+        python-version: ["3.11", "3.12"]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -62,6 +62,21 @@ jobs:
         run: >-
           pytest -q tests/test_ext_web_panel.py tests/test_ext_packaging.py
           tests/test_ext_vnc_backend.py tests/test_ext_manual_http.py
-          tests/test_ext_access.py::test_default_container_runs_confined_stub_and_reports_status_without_browser
           tests/test_ext_runtime_hooks.py::test_native_xauthority_denies_missing_wrong_and_sibling_cookies
           tests/test_ext_supervisor.py::test_real_bwrap_boundary_browser_pid_mapping_and_detached_descendant_cleanup
+      - name: Native default container with private resolver files
+        run: |
+          resolver_dir="$(mktemp -d "${RUNNER_TEMP}/foxprofile-resolver.XXXXXX")"
+          trap 'rm -rf -- "$resolver_dir"' EXIT
+          for file in resolv.conf hosts nsswitch.conf; do
+            install -m 0644 "/etc/$file" "$resolver_dir/$file"
+          done
+          sudo unshare --mount --propagation private bash -eu -c '
+            for file in resolv.conf hosts nsswitch.conf; do
+              mount --bind "$1/$file" "/etc/$file"
+              mount -o remount,bind,ro "/etc/$file"
+            done
+            exec setpriv --reuid="$2" --regid="$3" --init-groups --reset-env \
+              env FOXPROFILE_RUN_NATIVE_X_TESTS=1 LD_LIBRARY_PATH="$5" "$4" -m pytest -q \
+              tests/test_ext_access.py::test_default_container_runs_confined_stub_and_reports_status_without_browser
+          ' _ "$resolver_dir" "$(id -u)" "$(id -g)" "$(command -v python)" "${LD_LIBRARY_PATH:-}"

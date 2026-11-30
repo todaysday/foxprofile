@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-_SCHEMA_VERSION = 8
+_SCHEMA_VERSION = 9
 
 
 class ExtensionDatabase:
@@ -128,30 +128,136 @@ class ExtensionDatabase:
                 )
                 connection.execute("PRAGMA user_version = 6")
                 version = 6
-            if version < 7:
-                connection.execute("ALTER TABLE browser_runs ADD COLUMN automation_session_id TEXT")
+            if version < 9:
+                # AICODE-NOTE: Files and automation independently shipped schemas 7/8.
+                # Inspect their distinguishing columns before adding the missing family;
+                # one transaction upgrades either history without discarding ownership.
+                run_columns = {
+                    row[1] for row in connection.execute("PRAGMA table_info(browser_runs)")
+                }
+                tables = {
+                    row[0]
+                    for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    )
+                }
+                if "automation_session_id" not in run_columns:
+                    connection.execute(
+                        "ALTER TABLE browser_runs ADD COLUMN automation_session_id TEXT"
+                    )
+                    connection.execute(
+                        "CREATE TABLE profile_file_transfers (operation_id TEXT PRIMARY KEY, "
+                        "profile_id TEXT NOT NULL, run_id TEXT NOT NULL, run_scope TEXT NOT NULL, "
+                        "kind TEXT NOT NULL CHECK (kind IN ('action', 'upload', 'download')), "
+                        "reserved_bytes INTEGER NOT NULL CHECK (reserved_bytes >= 0), "
+                        "owner_pid INTEGER NOT NULL, owner_start_ticks INTEGER NOT NULL, "
+                        "stage_name TEXT)"
+                    )
+                    connection.execute(
+                        "CREATE INDEX profile_file_transfers_run ON profile_file_transfers(run_id)"
+                    )
+                    connection.execute(
+                        "CREATE TABLE profile_file_run_barriers (run_id TEXT PRIMARY KEY, "
+                        "profile_id TEXT NOT NULL)"
+                    )
+                transfer_columns = {
+                    row[1]
+                    for row in connection.execute("PRAGMA table_info(profile_file_transfers)")
+                }
+                if "owner_host_id" not in transfer_columns:
+                    connection.execute(
+                        "ALTER TABLE profile_file_transfers ADD COLUMN owner_host_id TEXT"
+                    )
+                if "automation_mode" not in run_columns:
+                    connection.execute(
+                        "ALTER TABLE browser_runs ADD COLUMN automation_mode INTEGER NOT NULL "
+                        "DEFAULT 0 CHECK (automation_mode IN (0, 1))"
+                    )
+                    connection.execute(
+                        "ALTER TABLE runtime_descriptors ADD COLUMN automation_endpoint TEXT"
+                    )
+                    connection.execute(
+                        "ALTER TABLE runtime_descriptors ADD COLUMN automation_runtime TEXT"
+                    )
+                    connection.execute(
+                        "CREATE TABLE automation_sessions ("
+                        "session_id TEXT PRIMARY KEY, service_id TEXT NOT NULL, request_id TEXT NOT NULL, "
+                        "client_tag TEXT NOT NULL, profile_id TEXT NOT NULL, "
+                        "run_id TEXT NOT NULL UNIQUE REFERENCES browser_runs(run_id), host_id TEXT NOT NULL, "
+                        "state TEXT NOT NULL CHECK (state IN "
+                        "('starting', 'ready', 'attached', 'stopping', 'recovering', 'closed', 'failed')), "
+                        "worker_id TEXT, worker_boot_id TEXT, connection_generation INTEGER, "
+                        "identity_os TEXT CHECK (identity_os IN ('linux', 'windows', 'macos')), "
+                        "runtime_json TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL, "
+                        "expires_at REAL, attached_at REAL, terminal_at REAL, "
+                        "UNIQUE (service_id, request_id), "
+                        "CHECK ((worker_id IS NULL AND worker_boot_id IS NULL AND connection_generation IS NULL) "
+                        "OR (worker_id IS NOT NULL AND worker_boot_id IS NOT NULL AND connection_generation > 0)), "
+                        "CHECK ((state IN ('closed', 'failed') AND terminal_at IS NOT NULL AND expires_at IS NULL) "
+                        "OR (state NOT IN ('closed', 'failed') AND terminal_at IS NULL)))"
+                    )
+                    connection.execute(
+                        "CREATE UNIQUE INDEX automation_one_owner ON automation_sessions(profile_id) "
+                        "WHERE state IN ('starting', 'ready', 'attached', 'stopping', 'recovering')"
+                    )
+                    connection.execute(
+                        "CREATE TABLE automation_relay_grants ("
+                        "token_hash TEXT PRIMARY KEY CHECK (length(token_hash) = 64), "
+                        "session_id TEXT NOT NULL REFERENCES automation_sessions(session_id) ON DELETE CASCADE, "
+                        "profile_id TEXT NOT NULL, run_id TEXT NOT NULL, worker_id TEXT NOT NULL, "
+                        "worker_boot_id TEXT NOT NULL, connection_generation INTEGER NOT NULL CHECK (connection_generation > 0), "
+                        "created_at REAL NOT NULL, expires_at REAL NOT NULL, consumed_at REAL, "
+                        "CHECK (expires_at > created_at))"
+                    )
+                    connection.execute(
+                        "CREATE INDEX automation_grants_session ON automation_relay_grants(session_id)"
+                    )
+                if "browser_run_launch_authority" not in tables:
+                    connection.execute(
+                        "CREATE TABLE browser_run_launch_authority ("
+                        "run_id TEXT PRIMARY KEY REFERENCES browser_runs(run_id) ON DELETE CASCADE, "
+                        "user_id TEXT NOT NULL, session_id TEXT NOT NULL, "
+                        "auth_version INTEGER NOT NULL CHECK (auth_version >= 0), "
+                        "requires_assignment INTEGER NOT NULL CHECK (requires_assignment IN (0, 1)))"
+                    )
+                    connection.execute(
+                        "CREATE INDEX browser_launch_authority_user ON browser_run_launch_authority(user_id)"
+                    )
+                    connection.execute(
+                        "CREATE INDEX browser_launch_authority_session ON browser_run_launch_authority(session_id)"
+                    )
+                    connection.execute(
+                        "CREATE TABLE local_browser_clean_exits ("
+                        "run_id TEXT PRIMARY KEY REFERENCES browser_runs(run_id) ON DELETE CASCADE, "
+                        "profile_id TEXT NOT NULL, host_id TEXT NOT NULL, "
+                        "supervisor_pid INTEGER NOT NULL CHECK (supervisor_pid > 0), "
+                        "supervisor_start_ticks INTEGER NOT NULL CHECK (supervisor_start_ticks >= 0), "
+                        "boundary_pid INTEGER NOT NULL CHECK (boundary_pid > 0), "
+                        "boundary_start_ticks INTEGER NOT NULL CHECK (boundary_start_ticks >= 0), "
+                        "namespace TEXT NOT NULL, profile_name TEXT NOT NULL, "
+                        "engine TEXT NOT NULL CHECK (engine IN ('camoufox', 'chrome')), "
+                        "source_stamp TEXT NOT NULL CHECK (length(source_stamp) = 64), "
+                        "attested_at REAL NOT NULL)"
+                    )
+                    connection.execute(
+                        "CREATE INDEX automation_terminal_expiry ON automation_sessions(terminal_at) "
+                        "WHERE state IN ('closed', 'failed')"
+                    )
+                    # Old pending launches have no reconstructible personal authority.
+                    # Claimed and remote runs retain their existing recovery owner.
+                    connection.execute(
+                        "UPDATE browser_runs SET status = 'cancelled' WHERE status = 'reserved' "
+                        "AND pid IS NULL AND host_id NOT GLOB 'worker:?*:?*' "
+                        "AND NOT EXISTS (SELECT 1 FROM browser_run_placements p "
+                        "WHERE p.run_id = browser_runs.run_id AND p.worker_id IS NOT NULL)"
+                    )
                 connection.execute(
-                    "CREATE TABLE profile_file_transfers (operation_id TEXT PRIMARY KEY, "
-                    "profile_id TEXT NOT NULL, run_id TEXT NOT NULL, run_scope TEXT NOT NULL, "
-                    "kind TEXT NOT NULL CHECK (kind IN ('action', 'upload', 'download')), "
-                    "reserved_bytes INTEGER NOT NULL CHECK (reserved_bytes >= 0), "
-                    "owner_pid INTEGER NOT NULL, owner_start_ticks INTEGER NOT NULL, "
-                    "stage_name TEXT)"
+                    "UPDATE browser_runs SET automation_session_id = ("
+                    "SELECT s.session_id FROM automation_sessions s WHERE s.run_id = browser_runs.run_id "
+                    "AND s.profile_id = browser_runs.profile_id AND s.host_id = browser_runs.host_id) "
+                    "WHERE automation_mode = 1 AND automation_session_id IS NULL"
                 )
-                connection.execute(
-                    "CREATE INDEX profile_file_transfers_run ON profile_file_transfers(run_id)"
-                )
-                connection.execute(
-                    "CREATE TABLE profile_file_run_barriers (run_id TEXT PRIMARY KEY, "
-                    "profile_id TEXT NOT NULL)"
-                )
-                connection.execute("PRAGMA user_version = 7")
-                version = 7
-            if version < 8:
-                connection.execute(
-                    "ALTER TABLE profile_file_transfers ADD COLUMN owner_host_id TEXT"
-                )
-                connection.execute("PRAGMA user_version = 8")
+                connection.execute("PRAGMA user_version = 9")
             connection.commit()
         except BaseException:
             if connection.in_transaction:
@@ -182,3 +288,13 @@ class ExtensionDatabase:
             yield connection
         finally:
             connection.close()
+
+    @contextmanager
+    def read_snapshot(self) -> Iterator[sqlite3.Connection]:
+        """Read related authority rows together without acquiring the writer lock."""
+        with self.read() as connection:
+            connection.execute("BEGIN")
+            try:
+                yield connection
+            finally:
+                connection.rollback()

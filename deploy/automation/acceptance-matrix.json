@@ -1,0 +1,729 @@
+{
+  "format_version": 1,
+  "document_kind": "automation_acceptance_plan",
+  "change_id": "add-pinprofit-automation-sessions",
+  "contract_version": 1,
+  "status": "PENDING",
+  "candidate_source_commit": "f86560253e530335da29f1747c783424a7cd055f",
+  "candidate": {
+    "repository": "todaysday/foxprofile",
+    "branch": "codex/add-pinprofit-automation-sessions",
+    "source_tree_clean": true,
+    "application_wheel_sha256": "406b6f8323bbb781678ccaf19cd7563c3fad903d636b5115ef93594e0c018d9f",
+    "installed_deployment_receipt_sha256": null,
+    "actual_image_digest": null,
+    "image_definition_in_repository": false,
+    "note": "This exact source checkpoint produced the recorded artifacts. Later evidence-only metadata is a distinct artifact input; rebuild and record new hashes when testing a different commit.",
+    "artifact_manifest": "application-artifacts.json"
+  },
+  "scope": {
+    "host_os": "linux",
+    "required_owner_architectures": [
+      "x86_64",
+      "aarch64"
+    ],
+    "fixture_only": true,
+    "external_account_actions": false,
+    "live_executor": "DEPLOYMENT_AGENT",
+    "runbook": "../../docs/AUTOMATION_ACCEPTANCE.md",
+    "contract": "../../openspec/contracts/foxprofile-pinprofit-v1.md",
+    "tasks": "../../openspec/changes/add-pinprofit-automation-sessions/tasks.md",
+    "known_workspace_constraint": "AF_UNIX socket creation returned EPERM. Native target tests remain NOT_RUN; no TCP fallback.",
+    "prior_offline_report": "1747 passed, 67 prerequisite skips, 24 real-browser cases deselected. Three AF_UNIX fixtures remain BLOCKED/NOT RUN; no native or deployed-host acceptance.",
+    "package_pins": "package-pins.json",
+    "package_verification": "package-verification.json",
+    "myuri_build_receipt": "myuri-build.json"
+  },
+  "architecture_evidence": {
+    "x86_64": {
+      "status": "PENDING",
+      "service_interpreter": null,
+      "service_interpreter_sha256": null,
+      "observed_distribution": null,
+      "observed_runtime": {
+        "python_version": null,
+        "playwright_version": null,
+        "driver_version": null,
+        "camoufox_version": null,
+        "browser_version": null,
+        "browser_sha256": null,
+        "myuri_version": null,
+        "myuri_source_commit": null,
+        "cursory_version": null
+      },
+      "application_wheel_sha256": null,
+      "installed_wheel_hashes": {
+        "playwright": null,
+        "camoufox": null,
+        "myuri": null,
+        "cursory": null
+      },
+      "myuri_source_build_receipt_sha256": null,
+      "license_notice_receipt_sha256": null,
+      "native_harness_source_sha256": null,
+      "native_harness_invocation": null,
+      "native_evidence_ref": null,
+      "native_checks": {
+        "private_registry": null,
+        "native_pipe_bind": null,
+        "persistent_context": null,
+        "long_path_connect": null,
+        "symlink_rejection": null,
+        "unrelated_uid_denied": null,
+        "other_run_denied": null,
+        "no_tcp_listener": null,
+        "stop_save": null
+      },
+      "runtime_manifest_sha256": null,
+      "worker_baseline_manifest_sha256": null,
+      "worker_baseline_evidence_ref": null
+    },
+    "aarch64": {
+      "status": "PENDING",
+      "service_interpreter": null,
+      "service_interpreter_sha256": null,
+      "observed_distribution": null,
+      "observed_runtime": {
+        "python_version": null,
+        "playwright_version": null,
+        "driver_version": null,
+        "camoufox_version": null,
+        "browser_version": null,
+        "browser_sha256": null,
+        "myuri_version": null,
+        "myuri_source_commit": null,
+        "cursory_version": null
+      },
+      "application_wheel_sha256": null,
+      "installed_wheel_hashes": {
+        "playwright": null,
+        "camoufox": null,
+        "myuri": null,
+        "cursory": null
+      },
+      "myuri_source_build_receipt_sha256": null,
+      "license_notice_receipt_sha256": null,
+      "native_harness_source_sha256": null,
+      "native_harness_invocation": null,
+      "native_evidence_ref": null,
+      "native_checks": {
+        "private_registry": null,
+        "native_pipe_bind": null,
+        "persistent_context": null,
+        "long_path_connect": null,
+        "symlink_rejection": null,
+        "unrelated_uid_denied": null,
+        "other_run_denied": null,
+        "no_tcp_listener": null,
+        "stop_save": null
+      },
+      "runtime_manifest_sha256": null,
+      "worker_baseline_manifest_sha256": null,
+      "worker_baseline_evidence_ref": null
+    }
+  },
+  "case_definitions": [
+    {
+      "id": "ART-01",
+      "phase": "artifacts",
+      "required_environments": [
+        "x86_64/owner_harness",
+        "aarch64/owner_harness",
+        "x86_64/local",
+        "aarch64/local",
+        "x86_64/worker",
+        "aarch64/worker"
+      ],
+      "expected": "Verify exact candidate source and application wheel, service Python, Playwright package/embedded driver, Camoufox wrapper/browser version and executable hash, Myuri source-built installed-wheel provenance, Cursory hash, and shipped licenses/notices.",
+      "native_manifest_check": null
+    },
+    {
+      "id": "OWN-01",
+      "phase": "owner_native",
+      "required_environments": [
+        "x86_64/owner_harness",
+        "aarch64/owner_harness"
+      ],
+      "expected": "Verify HOME/TMPDIR, umask 0077, mode-0700 private parents, writable private Playwright registry and unchanged read-only GeoIP leaf mapping.",
+      "native_manifest_check": "private_registry"
+    },
+    {
+      "id": "OWN-02",
+      "phase": "owner_native",
+      "required_environments": [
+        "x86_64/owner_harness",
+        "aarch64/owner_harness"
+      ],
+      "expected": "Bind the one existing persistent context using the required positional title and no host/port kwargs; verify a native pathname socket, never a second browser/context.",
+      "native_manifest_check": "native_pipe_bind"
+    },
+    {
+      "id": "OWN-03",
+      "phase": "owner_native",
+      "required_environments": [
+        "x86_64/owner_harness",
+        "aarch64/owner_harness"
+      ],
+      "expected": "Compare synthetic cookie/localStorage/tab and fingerprint state across owner/client attachment and clean reopen; verify saved identity_os independently of host OS.",
+      "native_manifest_check": "persistent_context"
+    },
+    {
+      "id": "OWN-04",
+      "phase": "owner_native",
+      "required_environments": [
+        "x86_64/owner_harness",
+        "aarch64/owner_harness"
+      ],
+      "expected": "Connect a socket beneath a long physical host path through a retained parent fd and short procfs alias; missing procfs or oversized alias must fail closed.",
+      "native_manifest_check": "long_path_connect"
+    },
+    {
+      "id": "OWN-05",
+      "phase": "owner_native",
+      "required_environments": [
+        "x86_64/owner_harness",
+        "aarch64/owner_harness"
+      ],
+      "expected": "Reject traversal, malformed basename, non-socket file, symlink and root/parent/socket substitution before traffic can reach a different target.",
+      "native_manifest_check": "symlink_rejection"
+    },
+    {
+      "id": "OWN-06",
+      "phase": "owner_native",
+      "required_environments": [
+        "x86_64/owner_harness",
+        "aarch64/owner_harness"
+      ],
+      "expected": "Show a distinct test UID cannot reach the owner socket; retain only sanitized outcome, not credentials or private socket path.",
+      "native_manifest_check": "unrelated_uid_denied"
+    },
+    {
+      "id": "OWN-07",
+      "phase": "owner_native",
+      "required_environments": [
+        "x86_64/owner_harness",
+        "aarch64/owner_harness"
+      ],
+      "expected": "Show a sibling confined run cannot reach this socket and exact R1 cleanup leaves R2 files/process/socket intact.",
+      "native_manifest_check": "other_run_denied"
+    },
+    {
+      "id": "OWN-08",
+      "phase": "owner_native",
+      "required_environments": [
+        "x86_64/owner_harness",
+        "aarch64/owner_harness"
+      ],
+      "expected": "Verify no raw Playwright TCP listener is created; inventory expected PageController/fixture HTTP listeners separately.",
+      "native_manifest_check": "no_tcp_listener"
+    },
+    {
+      "id": "OWN-09",
+      "phase": "owner_native",
+      "required_environments": [
+        "x86_64/owner_harness",
+        "aarch64/owner_harness"
+      ],
+      "expected": "Prove exact process death and persistent state save, then reopen the disposable profile and compare synthetic state.",
+      "native_manifest_check": "stop_save"
+    },
+    {
+      "id": "API-01",
+      "phase": "session_integration",
+      "required_environments": [
+        "x86_64/local",
+        "aarch64/local",
+        "x86_64/worker",
+        "aarch64/worker"
+      ],
+      "expected": "Reject absent/wrong service authority and personal/Worker credentials; authenticated HTTP/WSS must not disclose owner endpoint, host, private path, token/grant or payload.",
+      "native_manifest_check": null
+    },
+    {
+      "id": "API-02",
+      "phase": "session_integration",
+      "required_environments": [
+        "x86_64/local",
+        "aarch64/local",
+        "x86_64/worker",
+        "aarch64/worker"
+      ],
+      "expected": "Concurrent requests admit at most one run; repeated service/request/profile returns the same session, request/profile mismatch conflicts, terminal retention is 24 hours and active/uncertain records never expire by age.",
+      "native_manifest_check": null
+    },
+    {
+      "id": "API-03",
+      "phase": "session_integration",
+      "required_environments": [
+        "x86_64/local",
+        "aarch64/local",
+        "x86_64/worker",
+        "aarch64/worker"
+      ],
+      "expected": "Admit exactly one Playwright client; second attach fails without closing the first; a disconnected session cannot reconnect or adopt a new browser.",
+      "native_manifest_check": null
+    },
+    {
+      "id": "API-04",
+      "phase": "session_integration",
+      "required_environments": [
+        "x86_64/local",
+        "aarch64/local",
+        "x86_64/worker",
+        "aarch64/worker"
+      ],
+      "expected": "Refuse an already running/manual/helper/sync/recovery/unknown-liveness profile and unsupported Chrome/identity inputs before browser effects; preserve normal read-only status/list.",
+      "native_manifest_check": null
+    },
+    {
+      "id": "API-05",
+      "phase": "session_integration",
+      "required_environments": [
+        "x86_64/local",
+        "aarch64/local",
+        "x86_64/worker",
+        "aarch64/worker"
+      ],
+      "expected": "All API/MCP/direct/UI/PageController/manual/helper/config/data/competing-sync mutations honor the same durable lease; exact-owner cleanup/save proceeds without deadlock.",
+      "native_manifest_check": null
+    },
+    {
+      "id": "API-06",
+      "phase": "session_integration",
+      "required_environments": [
+        "x86_64/local",
+        "aarch64/local",
+        "x86_64/worker",
+        "aarch64/worker"
+      ],
+      "expected": "Exercise the 60-second first-attach deadline and renew every 10 seconds; after 30 seconds without successful renew revoke input and start exact cleanup while uncertain process/save retains capacity.",
+      "native_manifest_check": null
+    },
+    {
+      "id": "API-07",
+      "phase": "session_integration",
+      "required_environments": [
+        "x86_64/local",
+        "aarch64/local",
+        "x86_64/worker",
+        "aarch64/worker"
+      ],
+      "expected": "An assigned personal principal with existing Stop permission can stop the exact automation run; repeat DELETE or a stale callback cannot stop a later run.",
+      "native_manifest_check": null
+    },
+    {
+      "id": "IO-01",
+      "phase": "session_integration",
+      "required_environments": [
+        "x86_64/local",
+        "aarch64/local",
+        "x86_64/worker",
+        "aarch64/worker"
+      ],
+      "expected": "Preserve ordered Text/NUL records across fragmented/coalesced reads and sustained backpressure; bounded buffers reject greater-than-16-MiB, binary, invalid UTF-8/JSON or literal-NUL records without payload logging.",
+      "native_manifest_check": null
+    },
+    {
+      "id": "IO-02",
+      "phase": "session_integration",
+      "required_environments": [
+        "x86_64/local",
+        "aarch64/local"
+      ],
+      "expected": "Reach only the exact local owner's private pipe through the authenticated Master WSS route; disconnect stops that run without touching another profile/run.",
+      "native_manifest_check": null
+    },
+    {
+      "id": "IO-03",
+      "phase": "session_integration",
+      "required_environments": [
+        "x86_64/worker",
+        "aarch64/worker"
+      ],
+      "expected": "Use the separate outbound Worker relay and one-use hashed grant bound to profile/run/worker/boot/generation; no public Worker listener, raw browser endpoint or alternate manager.",
+      "native_manifest_check": null
+    },
+    {
+      "id": "IO-04",
+      "phase": "session_integration",
+      "required_environments": [
+        "x86_64/worker",
+        "aarch64/worker"
+      ],
+      "expected": "A stale/replayed grant or Worker generation cannot attach; generation change fences the old relay, prevents further input and never transfers live messages to a replacement owner.",
+      "native_manifest_check": null
+    },
+    {
+      "id": "LOSS-01",
+      "phase": "session_integration",
+      "required_environments": [
+        "x86_64/local",
+        "aarch64/local",
+        "x86_64/worker",
+        "aarch64/worker"
+      ],
+      "expected": "Inject client WSS loss and owner pipe loss separately; revoke route, stop only its exact run and retain capacity until process/save proof.",
+      "native_manifest_check": null
+    },
+    {
+      "id": "LOSS-02",
+      "phase": "session_integration",
+      "required_environments": [
+        "x86_64/worker",
+        "aarch64/worker"
+      ],
+      "expected": "Lose Worker control/relay connectivity and observe watchdog stop; Master retains unknown ownership until exact stop and save outcome are established.",
+      "native_manifest_check": null
+    },
+    {
+      "id": "REC-01",
+      "phase": "session_integration",
+      "required_environments": [
+        "x86_64/local",
+        "aarch64/local",
+        "x86_64/worker",
+        "aarch64/worker"
+      ],
+      "expected": "Restart Master with live/uncertain records; reject attach/adoption and reconcile exact process/owner generations without releasing capacity from timestamp expiry alone.",
+      "native_manifest_check": null
+    },
+    {
+      "id": "REC-02",
+      "phase": "session_integration",
+      "required_environments": [
+        "x86_64/local",
+        "aarch64/local",
+        "x86_64/worker",
+        "aarch64/worker"
+      ],
+      "expected": "Delay/fail canonical save or lose its acknowledgment; keep recovering/busy until matching durable receipt/proof exists; do not repeat an uncertain write as a new job.",
+      "native_manifest_check": null
+    },
+    {
+      "id": "REC-03",
+      "phase": "session_integration",
+      "required_environments": [
+        "x86_64/local",
+        "aarch64/local",
+        "x86_64/worker",
+        "aarch64/worker"
+      ],
+      "expected": "Complete a clean save/return, confirm exact capacity release, reopen persistent state and show old cleanup/delete cannot alter a subsequent generation.",
+      "native_manifest_check": null
+    },
+    {
+      "id": "CLIENT-01",
+      "phase": "client_fixture",
+      "required_environments": [
+        "x86_64/local",
+        "aarch64/local",
+        "x86_64/worker",
+        "aarch64/worker"
+      ],
+      "expected": "Client uses firefox.connect and exactly one borrowed context, attaches Myuri once with saved identity_os and mistake_multiplier=0, checks contenteditable/Unicode, rejects partial attach and closes only client-created pages before detach/release.",
+      "native_manifest_check": null
+    },
+    {
+      "id": "CLIENT-02",
+      "phase": "client_fixture",
+      "required_environments": [
+        "x86_64/local",
+        "aarch64/local",
+        "x86_64/worker",
+        "aarch64/worker"
+      ],
+      "expected": "Upload synthetic bytes through remote Playwright set_input_files and compare received size/hash at the controlled fixture without shared filesystem or external account actions.",
+      "native_manifest_check": null
+    },
+    {
+      "id": "REG-01",
+      "phase": "regression",
+      "required_environments": [
+        "x86_64/local",
+        "aarch64/local",
+        "x86_64/worker",
+        "aarch64/worker"
+      ],
+      "expected": "After cleanup confirm ordinary personal manual/noVNC, cookie/fingerprint helpers, PageController, REST/MCP status and default Camoufox humanization still work.",
+      "native_manifest_check": null
+    },
+    {
+      "id": "REG-02",
+      "phase": "regression",
+      "required_environments": [
+        "x86_64/local",
+        "aarch64/local",
+        "x86_64/worker",
+        "aarch64/worker"
+      ],
+      "expected": "Confirm normal Chrome and Camoufox launch/stop/persistence remain functional with the pinned dependencies; Chrome automation acquisition remains unsupported.",
+      "native_manifest_check": null
+    },
+    {
+      "id": "OPS-01",
+      "phase": "recovery",
+      "required_environments": [
+        "x86_64/local",
+        "aarch64/local",
+        "x86_64/worker",
+        "aarch64/worker"
+      ],
+      "expected": "Verify matched profile/catalog/DB backups and retained application/runtime artifacts; demonstrate recovery/rollback only after confirmed exact stop/save, never by deleting uncertain ownership.",
+      "native_manifest_check": null
+    }
+  ],
+  "environments": {
+    "x86_64/owner_harness": {
+      "status": "PENDING",
+      "owner_architecture": "x86_64",
+      "execution": "owner_harness",
+      "master_deployment_receipt": null,
+      "owner_deployment_receipt": null,
+      "client_harness_revision": null,
+      "client_harness_sha256": null,
+      "command_receipt": null,
+      "private_owner_tuple_evidence_ref": null,
+      "metrics": {
+        "relay_rtt_ms": null,
+        "peak_rss_bytes": null,
+        "peak_queue_bytes": null,
+        "stop_elapsed_ms": null,
+        "save_elapsed_ms": null
+      },
+      "case_results": {
+        "ART-01": null,
+        "OWN-01": null,
+        "OWN-02": null,
+        "OWN-03": null,
+        "OWN-04": null,
+        "OWN-05": null,
+        "OWN-06": null,
+        "OWN-07": null,
+        "OWN-08": null,
+        "OWN-09": null
+      },
+      "failures_or_blockers": null,
+      "cleanup_and_save_evidence_ref": null
+    },
+    "aarch64/owner_harness": {
+      "status": "PENDING",
+      "owner_architecture": "aarch64",
+      "execution": "owner_harness",
+      "master_deployment_receipt": null,
+      "owner_deployment_receipt": null,
+      "client_harness_revision": null,
+      "client_harness_sha256": null,
+      "command_receipt": null,
+      "private_owner_tuple_evidence_ref": null,
+      "metrics": {
+        "relay_rtt_ms": null,
+        "peak_rss_bytes": null,
+        "peak_queue_bytes": null,
+        "stop_elapsed_ms": null,
+        "save_elapsed_ms": null
+      },
+      "case_results": {
+        "ART-01": null,
+        "OWN-01": null,
+        "OWN-02": null,
+        "OWN-03": null,
+        "OWN-04": null,
+        "OWN-05": null,
+        "OWN-06": null,
+        "OWN-07": null,
+        "OWN-08": null,
+        "OWN-09": null
+      },
+      "failures_or_blockers": null,
+      "cleanup_and_save_evidence_ref": null
+    },
+    "x86_64/local": {
+      "status": "PENDING",
+      "owner_architecture": "x86_64",
+      "execution": "local",
+      "master_deployment_receipt": null,
+      "owner_deployment_receipt": null,
+      "client_harness_revision": null,
+      "client_harness_sha256": null,
+      "command_receipt": null,
+      "private_owner_tuple_evidence_ref": null,
+      "metrics": {
+        "relay_rtt_ms": null,
+        "peak_rss_bytes": null,
+        "peak_queue_bytes": null,
+        "stop_elapsed_ms": null,
+        "save_elapsed_ms": null
+      },
+      "case_results": {
+        "ART-01": null,
+        "API-01": null,
+        "API-02": null,
+        "API-03": null,
+        "API-04": null,
+        "API-05": null,
+        "API-06": null,
+        "API-07": null,
+        "IO-01": null,
+        "IO-02": null,
+        "LOSS-01": null,
+        "REC-01": null,
+        "REC-02": null,
+        "REC-03": null,
+        "CLIENT-01": null,
+        "CLIENT-02": null,
+        "REG-01": null,
+        "REG-02": null,
+        "OPS-01": null
+      },
+      "failures_or_blockers": null,
+      "cleanup_and_save_evidence_ref": null
+    },
+    "aarch64/local": {
+      "status": "PENDING",
+      "owner_architecture": "aarch64",
+      "execution": "local",
+      "master_deployment_receipt": null,
+      "owner_deployment_receipt": null,
+      "client_harness_revision": null,
+      "client_harness_sha256": null,
+      "command_receipt": null,
+      "private_owner_tuple_evidence_ref": null,
+      "metrics": {
+        "relay_rtt_ms": null,
+        "peak_rss_bytes": null,
+        "peak_queue_bytes": null,
+        "stop_elapsed_ms": null,
+        "save_elapsed_ms": null
+      },
+      "case_results": {
+        "ART-01": null,
+        "API-01": null,
+        "API-02": null,
+        "API-03": null,
+        "API-04": null,
+        "API-05": null,
+        "API-06": null,
+        "API-07": null,
+        "IO-01": null,
+        "IO-02": null,
+        "LOSS-01": null,
+        "REC-01": null,
+        "REC-02": null,
+        "REC-03": null,
+        "CLIENT-01": null,
+        "CLIENT-02": null,
+        "REG-01": null,
+        "REG-02": null,
+        "OPS-01": null
+      },
+      "failures_or_blockers": null,
+      "cleanup_and_save_evidence_ref": null
+    },
+    "x86_64/worker": {
+      "status": "PENDING",
+      "owner_architecture": "x86_64",
+      "execution": "worker",
+      "master_deployment_receipt": null,
+      "owner_deployment_receipt": null,
+      "client_harness_revision": null,
+      "client_harness_sha256": null,
+      "command_receipt": null,
+      "private_owner_tuple_evidence_ref": null,
+      "metrics": {
+        "relay_rtt_ms": null,
+        "peak_rss_bytes": null,
+        "peak_queue_bytes": null,
+        "stop_elapsed_ms": null,
+        "save_elapsed_ms": null
+      },
+      "case_results": {
+        "ART-01": null,
+        "API-01": null,
+        "API-02": null,
+        "API-03": null,
+        "API-04": null,
+        "API-05": null,
+        "API-06": null,
+        "API-07": null,
+        "IO-01": null,
+        "IO-03": null,
+        "IO-04": null,
+        "LOSS-01": null,
+        "LOSS-02": null,
+        "REC-01": null,
+        "REC-02": null,
+        "REC-03": null,
+        "CLIENT-01": null,
+        "CLIENT-02": null,
+        "REG-01": null,
+        "REG-02": null,
+        "OPS-01": null
+      },
+      "failures_or_blockers": null,
+      "cleanup_and_save_evidence_ref": null
+    },
+    "aarch64/worker": {
+      "status": "PENDING",
+      "owner_architecture": "aarch64",
+      "execution": "worker",
+      "master_deployment_receipt": null,
+      "owner_deployment_receipt": null,
+      "client_harness_revision": null,
+      "client_harness_sha256": null,
+      "command_receipt": null,
+      "private_owner_tuple_evidence_ref": null,
+      "metrics": {
+        "relay_rtt_ms": null,
+        "peak_rss_bytes": null,
+        "peak_queue_bytes": null,
+        "stop_elapsed_ms": null,
+        "save_elapsed_ms": null
+      },
+      "case_results": {
+        "ART-01": null,
+        "API-01": null,
+        "API-02": null,
+        "API-03": null,
+        "API-04": null,
+        "API-05": null,
+        "API-06": null,
+        "API-07": null,
+        "IO-01": null,
+        "IO-03": null,
+        "IO-04": null,
+        "LOSS-01": null,
+        "LOSS-02": null,
+        "REC-01": null,
+        "REC-02": null,
+        "REC-03": null,
+        "CLIENT-01": null,
+        "CLIENT-02": null,
+        "REG-01": null,
+        "REG-02": null,
+        "OPS-01": null
+      },
+      "failures_or_blockers": null,
+      "cleanup_and_save_evidence_ref": null
+    }
+  },
+  "result_record_shape": {
+    "status": "PENDING",
+    "evidence_ref": null,
+    "observed": null,
+    "started_at": null,
+    "finished_at": null
+  },
+  "final_report": {
+    "status": "PENDING",
+    "completed_at": null,
+    "sanitized_report_ref": null,
+    "rollback_receipt_ref": null,
+    "remaining_owner_records_ref": null
+  },
+  "review_followups": {
+    "status": "PENDING",
+    "runbook": "../../docs/AUTOMATION_ACCEPTANCE.md#6-review-regression-checks-on-the-live-fixture",
+    "review_report": "../../openspec/changes/add-pinprofit-automation-sessions/references/code-review-cc.md",
+    "note": "Extend the existing case IDs with reviewed lifecycle/transport/placement failure barriers. Existing native result slots remain pending."
+  }
+}

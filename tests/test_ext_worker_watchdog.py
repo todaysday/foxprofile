@@ -18,6 +18,7 @@ from foxprofile_ext.runtime.registry import process_identity
 from foxprofile_ext.storage.capacity import RunStatus
 from foxprofile_ext.workers.execution import WorkerExecutionDatabase
 from foxprofile_ext.workers.watchdog import WorkerWatchdog
+from tests.test_ext_runtime_namespace_proof import opaque_host_process as opaque_host_process
 from tests.test_ext_worker_agent import _worker_owner
 
 
@@ -34,7 +35,9 @@ def test_watchdog_budgets_cannot_extend_loss_or_cleanup_contract(tmp_path):
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux Worker process supervision")
-def test_watchdog_kills_exact_owned_groups_without_event_loop_progress(tmp_path):
+def test_watchdog_kills_exact_owned_groups_without_event_loop_progress(
+    tmp_path, opaque_host_process
+):
     database = WorkerExecutionDatabase(tmp_path / "worker.sqlite")
     code_root = Path(__file__).resolve().parents[1]
     runtime = RuntimeSupervisor(

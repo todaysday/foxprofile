@@ -9,6 +9,8 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import contextmanager
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -268,12 +270,19 @@ def test_maintenance_rejects_lock_symlink_without_changing_target(installation, 
 @pytest.mark.parametrize(
     "sql",
     [
-        "INSERT INTO browser_runs (run_id, profile_id, host_id, status, pid, start_ticks, created_at) VALUES ('run', 'profile', 'host', 'running', 42, 1, 0)",
-        "INSERT INTO browser_runs (run_id, profile_id, host_id, status, pid, start_ticks, created_at) VALUES ('run', 'profile', 'host', 'reserved', NULL, NULL, 0)",
-        "INSERT INTO browser_runs (run_id, profile_id, host_id, status, pid, start_ticks, created_at) VALUES ('run', 'profile', 'host', 'cancelled', 42, 1, 0)",
+        "INSERT INTO browser_runs (run_id, profile_id, host_id, status, pid, start_ticks, created_at) "
+        "VALUES ('run', 'profile', 'host', 'running', 42, 1, 0)",
+        "INSERT INTO browser_runs (run_id, profile_id, host_id, status, pid, start_ticks, created_at) "
+        "VALUES ('run', 'profile', 'host', 'reserved', NULL, NULL, 0)",
+        "INSERT INTO browser_runs (run_id, profile_id, host_id, status, pid, start_ticks, created_at) "
+        "VALUES ('run', 'profile', 'host', 'cancelled', 42, 1, 0)",
         "UPDATE capacity_recovery SET blocked = 1",
-        "INSERT INTO manual_leases VALUES ('lease', 'owner', 'personal', 'profile', 'run', 'host', 'recovering', 0, 0, 10, 20, NULL, NULL)",
-        "INSERT INTO runtime_descriptors VALUES ('run', 'profile', 'host', 42, 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0)",
+        "INSERT INTO manual_leases (session_id, owner_user_id, personal_session_id, profile_id, "
+        "browser_run_id, host_id, state, created_at, updated_at, expires_at, cleanup_deadline, "
+        "helper_pid, helper_start_ticks) "
+        "VALUES ('lease', 'owner', 'personal', 'profile', 'run', 'host', 'recovering', 0, 0, 10, 20, NULL, NULL)",
+        "INSERT INTO runtime_descriptors (run_id, profile_id, host_id, supervisor_pid, "
+        "supervisor_start_ticks, updated_at) VALUES ('run', 'profile', 'host', 42, 1, 0)",
     ],
 )
 def test_active_or_uncertain_runtime_blocks_backup_and_migrate(installation, tmp_path, sql):
@@ -319,6 +328,44 @@ def test_closed_files_admission_barrier_does_not_block_quiescent_backup(installa
         connection.execute("INSERT INTO profile_file_run_barriers VALUES ('closed-run', 'profile')")
     backup(installation, tmp_path / "snapshot")
     assert (tmp_path / "snapshot" / "state.sqlite3").is_file()
+
+
+@pytest.mark.parametrize(
+    "state", ["starting", "ready", "attached", "stopping", "recovering", "closed", "failed"]
+)
+def test_automation_owner_must_be_terminal_even_when_browser_ledger_is_closed(
+    installation, tmp_path, state
+):
+    profile_id = migrate(installation)
+    terminal = state in {"closed", "failed"}
+    with sqlite3.connect(installation.database) as connection:
+        connection.execute(
+            "INSERT INTO browser_runs (run_id, profile_id, host_id, status, created_at, "
+            "automation_mode) VALUES ('run', ?, 'host', 'closed', 0, 1)",
+            (profile_id,),
+        )
+        connection.execute(
+            "INSERT INTO automation_sessions (session_id, service_id, request_id, client_tag, "
+            "profile_id, run_id, host_id, state, created_at, updated_at, terminal_at) "
+            "VALUES ('session', 'service', 'request', 'fixture', ?, 'run', 'host', ?, 0, 0, ?)",
+            (profile_id, state, 0 if terminal else None),
+        )
+    snapshot = tmp_path / "snapshot"
+    if terminal:
+        backup(installation, snapshot)
+        assert migrate(installation) == profile_id
+        with sqlite3.connect(snapshot / "state.sqlite3") as connection:
+            assert (
+                connection.execute("SELECT state FROM automation_sessions").fetchone()[0] == state
+            )
+    else:
+        with pytest.raises(MaintenanceError, match="active or uncertain"):
+            backup(installation, snapshot)
+        result = cli("migrate", "--installation", descriptor(installation), "--stopped-and-closed")
+        assert result.returncode == 1
+        assert not snapshot.exists()
+    with sqlite3.connect(installation.database) as connection:
+        assert connection.execute("SELECT state FROM automation_sessions").fetchone()[0] == state
 
 
 def test_invalid_saved_capacity_fails_without_reset(installation):
@@ -416,6 +463,57 @@ def test_failed_restore_preserves_empty_destination(installation, tmp_path, monk
     assert not list(tmp_path.glob(".foxprofile-restore-*"))
 
 
+@pytest.mark.parametrize("outcome", ["success", "failed-rename", "concurrent-destination"])
+def test_windows_restore_publishes_without_replacing_existing_directory(
+    installation, tmp_path, monkeypatch, outcome
+):
+    import foxprofile_ext.maintenance as maintenance
+
+    snapshot = tmp_path / "snapshot"
+    backup(installation, snapshot)
+    destination = tmp_path / "copy"
+    destination.mkdir()
+    monkeypatch.setattr(maintenance, "os", SimpleNamespace(**(os.__dict__ | {"name": "nt"})))
+    original_rename, original_replace = Path.rename, Path.replace
+
+    def windows_replace(path, target):
+        if Path(target).is_dir():
+            raise PermissionError("Windows cannot replace an existing directory")
+        return original_replace(path, target)
+
+    def windows_rename(path, target):
+        target = Path(target)
+        if path.name.startswith(".foxprofile-restore-"):
+            if outcome == "failed-rename":
+                raise OSError("controlled publication failure")
+            if outcome == "concurrent-destination":
+                target.mkdir()
+                (target / "concurrent").write_bytes(b"preserve me")
+            if target.exists():
+                raise FileExistsError("destination already exists")
+        return original_rename(path, target)
+
+    monkeypatch.setattr(Path, "replace", windows_replace)
+    monkeypatch.setattr(Path, "rename", windows_rename)
+    if outcome == "success":
+        restore(snapshot, destination)
+        assert (
+            destination / "profiles/Sample/cookies.sqlite"
+        ).read_bytes() == b"synthetic-cookie-fixture"
+        assert (destination / "installation.json").is_file()
+    else:
+        with pytest.raises(
+            OSError, match="controlled publication failure|destination already exists"
+        ):
+            restore(snapshot, destination)
+        assert destination.is_dir()
+        if outcome == "failed-rename":
+            assert list(destination.iterdir()) == []
+        else:
+            assert (destination / "concurrent").read_bytes() == b"preserve me"
+    assert not list(tmp_path.glob(".foxprofile-restore-*"))
+
+
 def test_future_schema_blocks_maintenance_without_modification(installation, tmp_path):
     migrate(installation)
     future_version = _SCHEMA_VERSION + 1
@@ -507,6 +605,40 @@ def test_catalog_lock_windows_waits_indefinitely_after_contention(tmp_path, monk
 
     assert attempts == [msvcrt.LK_NBLCK] * 3
     assert sleeps == [0.05, 0.05]
+
+
+@pytest.mark.parametrize("initial_data", [b"", b"existing lock byte"])
+def test_windows_catalog_lock_does_not_read_a_contended_byte_before_locking(
+    tmp_path, monkeypatch, initial_data
+):
+    path = tmp_path / "profiles.lock"
+    path.write_bytes(initial_data)
+    real_open = locking._open_lock_file
+    calls = []
+
+    def blocked_io(*_args):
+        raise PermissionError("another process holds this byte")
+
+    @contextmanager
+    def contended_file(path):
+        with real_open(path) as stream:
+            yield SimpleNamespace(
+                seek=stream.seek, fileno=stream.fileno, read=blocked_io, write=blocked_io
+            )
+
+    monkeypatch.setattr(locking, "_open_lock_file", contended_file)
+    monkeypatch.setattr(locking, "os", SimpleNamespace(**(os.__dict__ | {"name": "nt"})))
+    monkeypatch.setitem(
+        sys.modules,
+        "msvcrt",
+        SimpleNamespace(
+            LK_NBLCK=1, LK_UNLCK=2, locking=lambda fd, mode, length: calls.append((mode, length))
+        ),
+    )
+    with catalog_lock(path):
+        assert calls == [(1, 1)]
+    assert calls == [(1, 1), (2, 1)]
+    assert path.read_bytes() == initial_data
 
 
 def test_catalog_lock_windows_timeout_and_unrelated_errors(tmp_path, monkeypatch):

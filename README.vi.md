@@ -5,7 +5,7 @@
   <p>Mỗi profile có fingerprint thiết bị, cookie và proxy riêng · Hai engine: Camoufox (Firefox) và Chrome · Giao diện tiếng Anh và tiếng Việt · REST API và MCP cho tự động hóa</p>
 
   <p>
-    <img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="Python 3.10+" />
+    <img src="https://img.shields.io/badge/python-3.11%2B-blue" alt="Python 3.11+" />
     <a href="LICENSE"><img src="https://img.shields.io/github/license/todaysday/foxprofile" alt="MIT License" /></a>
     <a href="https://buymeacoffee.com/chienbm98"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-%E2%98%95-FFDD00?logo=buymeacoffee&logoColor=black" alt="Buy me a coffee" /></a>
   </p>
@@ -48,6 +48,7 @@ Link mời cà phê hỗ trợ maintainer upstream tại `chienbm98`. Link này 
 - [Chế độ server và web panel](#chế-độ-server-và-web-panel)
 - [Chế độ multi-user được bảo vệ](#chế-độ-multi-user-được-bảo-vệ)
 - [Worker phân tán](#worker-phân-tán)
+- [Session tự động hóa PinProfit](#session-tự-động-hóa-pinprofit)
 - [MCP: cho AI điều khiển trình duyệt](#mcp-cho-ai-điều-khiển-trình-duyệt)
 - [Engine Chrome](#engine-chrome)
 - [Cookie và fingerprint](#cookie-và-fingerprint)
@@ -78,7 +79,7 @@ Link mời cà phê hỗ trợ maintainer upstream tại `chienbm98`. Link này 
 
 ## Yêu cầu
 
-- Python 3.10 trở lên
+- Python 3.11 trở lên; dùng Python 3.12 cho runtime tự động hóa đã khóa phiên bản
 - Vài trăm MB dung lượng trống cho Camoufox và cơ sở dữ liệu GeoIP, thêm ~140-190 MB nếu dùng engine Chrome
 
 ## Bắt đầu nhanh (chế độ cơ bản)
@@ -144,6 +145,8 @@ python -m src.server --host 0.0.0.0      # mở ra mạng: BẮT BUỘC đặt t
 ```
 
 Mở `http://<địa-chỉ>:8000/` để vào **web panel**: cùng bảng profile, bộ lọc và thao tác hàng loạt như app desktop; tạo, sửa, mở/dừng profile, xuất/nhập cookie và **xem màn hình từ xa**. Bạn có thể bấm thẳng lên ảnh màn hình và gõ phím để tự đăng nhập hay giải captcha, kể cả khi trình duyệt đang chạy headless trên server.
+
+Với Camoufox Beta run thông thường, văn bản từ Viewer, REST `/page/type` và `/page/keyboard`, cùng MCP `browser_type` được Myuri gõ từng ký tự với timing mặc định. Launch thông thường bật `humanize=True`; không cần noVNC. Gõ theo selector xóa nội dung ô trước, trừ khi `clear=false`; `submit=true` nhấn Enter sau khi gõ xong. Viewer gõ vào ô đang focus; giữ focus ở đó đến khi request hoàn tất. Control request vẫn có giới hạn transport 60 giây hiện tại: gửi văn bản dài qua các request nhỏ tuần tự, dùng `clear=false` sau request gõ theo selector đầu tiên.
 
 | Web panel | Xem màn hình từ xa |
 | --- | --- |
@@ -216,6 +219,14 @@ Chế độ được bảo vệ có thể chạy browser trên Worker Ubuntu 24.
 Khi dừng bình thường, Worker trả về toàn bộ dữ liệu browser để commit một revision chuẩn mới. Nếu lưu thất bại, reservation của profile vẫn được giữ; nhấn **Dừng** lần nữa để thử lưu lại. Run mất kết nối hoặc chưa xác minh vẫn bị khóa cho đến khi có bằng chứng tiến trình đã chết đúng run hoặc admin xác minh host đã được tắt/cách ly. Nếu session lỗi không thể lưu, hàng profile hiển thị **Session chưa được lưu**; lần mở tiếp theo dùng bản profile chuẩn đã lưu trước đó. Lease manual session duy nhất hiện có cũng áp dụng cho noVNC Camoufox từ xa; **Quay lại** đóng quyền manual nhưng giữ browser chạy. Di chuyển profile không giữ nguyên IP công khai của host nếu không dùng proxy.
 
 Trước production rollout vẫn phải hoàn tất live acceptance trên hai host, đo RAM browser và kiểm chứng runtime native tương đương. Kiểm thử offline không chứng minh các điều kiện đó. Xem [chứng cứ triển khai](openspec/changes/add-distributed-browser-workers/references/implementation-evidence.md) và [danh sách việc còn mở](openspec/TODO.md); live acceptance của thay đổi manual-browser trước đó vẫn mở riêng.
+
+## Session tự động hóa PinProfit
+
+Chế độ được bảo vệ cung cấp session tự động hóa Camoufox theo contract v1 qua Master tại `/api/v1/ext/automation-sessions`. Service Bearer credential dùng để tạo session idempotent, đọc trạng thái, gia hạn lease và dừng đúng run. Một client có thể kết nối WSS vào persistent browser context hiện có, dù run nằm trên Master hay Worker. Identity và dữ liệu browser vẫn thuộc profile đó; automation dùng Myuri phía client và tắt humanization phía owner riêng cho run này.
+
+Session giữ profile và capacity browser dùng chung trong cùng một transaction. Start cạnh tranh, input thủ công, helper và thay đổi dữ liệu bị chặn cho đến khi xác nhận cleanup đúng tiến trình và lưu dữ liệu thành công. Vẫn cho phép đọc trạng thái và lệnh Dừng rõ ràng của người có quyền. Lần kết nối đầu có cửa sổ 60 giây; client đã kết nối gia hạn mỗi 10 giây với lease 30 giây. Mất kết nối hoặc hết hạn sẽ dừng run; không hỗ trợ reconnect hay handoff.
+
+Automation chưa khả dụng cho đến khi cài runtime manifest được chấp nhận riêng. Host automation hỗ trợ Linux x86-64 và ARM64; kiểm tra package chưa chứng minh tương thích browser native. Xem [cấu hình runtime](docs/AUTOMATION_RUNTIME.vi.md), [contract chung](openspec/contracts/foxprofile-pinprofit-v1.md) và [handoff live acceptance](docs/AUTOMATION_ACCEPTANCE.vi.md). Client adapter PinProfit và kiểm thử host live là công việc riêng.
 
 ## MCP: cho AI điều khiển trình duyệt
 

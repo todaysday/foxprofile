@@ -21,7 +21,7 @@ from foxprofile_ext.files.contracts import (
 )
 from foxprofile_ext.files.transfers import storage_error
 from foxprofile_ext.policy import require_personal
-from foxprofile_ext.workers.agent import _join_on_cancel
+from foxprofile_ext.workers.agent import _file_io as _owned_file_io
 
 from ..dependencies import domain_http_error, get_request_principal, require_cookie_csrf
 
@@ -40,9 +40,11 @@ def personal_files(request, principal):
 
 
 async def _file_io(function, *args, cancel=None, **kwargs):
-    return await _join_on_cancel(
-        asyncio.to_thread(function, *args, **kwargs),
+    return await _owned_file_io(
+        function,
+        *args,
         on_cancel=cancel.set if cancel is not None else None,
+        **kwargs,
     )
 
 
@@ -215,30 +217,31 @@ class _FileResponse(Response):
                 started = True
                 await send({"type": "http.response.start", "status": 200, "headers": headers})
 
-            await _file_io(self.check, cancel=operation.cancel)
-            await guarded(start_response, operation)
             count = 0
             while True:
                 await _file_io(self.check, cancel=operation.cancel)
                 chunk = await _file_io(self.source.read, CHUNK_BYTES, cancel=operation.cancel)
-                if not chunk:
-                    break
                 count += len(chunk)
                 if count > self.metadata["size_bytes"]:
                     raise FilesError(412, "file_changed")
+                await _file_io(self.check, cancel=operation.cancel)
+                final = count == self.metadata["size_bytes"]
+                if final:
+                    if await _file_io(self.source.read, 1, cancel=operation.cancel):
+                        raise FilesError(412, "file_changed")
+                    await _file_io(self.check, cancel=operation.cancel)
+                elif not chunk:
+                    raise FilesError(412, "file_changed")
+                if not started:
+                    await guarded(start_response, operation)
                 await guarded(
-                    lambda chunk=chunk: send(
-                        {"type": "http.response.body", "body": chunk, "more_body": True}
+                    lambda chunk=chunk, final=final: send(
+                        {"type": "http.response.body", "body": chunk, "more_body": not final}
                     ),
                     operation,
                 )
-            await _file_io(self.check, cancel=operation.cancel)
-            if count != self.metadata["size_bytes"]:
-                raise FilesError(412, "file_changed")
-            await guarded(
-                lambda: send({"type": "http.response.body", "body": b"", "more_body": False}),
-                operation,
-            )
+                if final:
+                    break
         except (DomainError, FilesError, OSError) as error:
             if not started and not disconnected:
                 mapped = file_http_error(

@@ -38,3 +38,18 @@ Independent batch v02 confirmed CC04, CC11, CC12 and CC13 on the original source
 Validation: `python -m pytest -q tests/test_ext_files_storage.py tests/test_ext_files_http.py tests/test_ext_files_transfers.py tests/test_ext_files_worker.py tests/test_ext_files_startup.py` — **147 passed, 3 warnings**. Log SHA-256: `cdacbd24ce2268d2c9157e9f773321eb77ba1c6975bfaca98bcb67e3fcf0f1ae`. The initial regression run reproduced all 19 targeted failures. An older mutation test now observes that file access waits for the lock; authority may be checked while waiting. It still proves stale deletion cannot remove the replacement, and always joins its thread on failure.
 
 Code Simplifier extracted cheap cancellation/deadline checks from full authority checks, reused the existing shared quiescence loop with a cleanup callback, and preserved the operation's single ownership gate. No cleanup retry closes a live owner or releases a reservation by elapsed time alone. Ruff lint/format and whitespace checks pass.
+
+### Transport progress and completion
+
+Independent batch v03 confirmed CC09, CC10, CC14 and CC15.
+
+| ID | Corrected behavior | Regression evidence |
+|---|---|---|
+| CC09 | Blocking Files work uses the existing AnyIO worker pool, leaving asyncio's default executor available for command replies, heartbeats and browser Stop. | Two Files waiters can receive replies through a two-thread control executor; both shared Worker and personal API helpers are covered. Independent verification also exercised real ProfileFiles/RemoteFiles/hub request/result handling. |
+| CC10 | Prepared upload cleanup has its own idempotent task; repeated cancellation joins it without cancelling it before startup. A failed close stays owned for a later retry. | Duplicate cancel, simultaneous drain and cancel-then-drain all close the actual anonymous stage on the first drain. |
+| CC14 | Cancellation-time join is shielded from AnyIO level cancellation while still joining the original I/O owner and preserving asyncio cancellation propagation. | Actual Worker response disconnect under ASGI 2.3 joins blocked I/O without thousands of shield retries. |
+| CC15 | Each chunk is validated after reading; the final payload is held until expected length, EOF and source version pass. Empty-file headers are also delayed until validation. | h11 client parsing proves changed empty, one-chunk and final-chunk sources cannot produce a complete 200 attachment; unchanged controls still match exactly. Buffering remains one chunk plus the EOF probe. |
+
+Validation: Files review/HTTP/Worker plus Worker agent/review selection — **103 passed, 3 warnings** (log SHA-256 `807efba2ef292c4aac40451b43d6908f6dff98cac001451e4059ff643a63a8b7`). Final new-regression selection — **12 passed, 3 warnings** (log SHA-256 `4550a4735f9e2bcab712005462237908f755c66981413db016638546890fb53f`). The same corrected test harness against the immutable pre-review runtime yields **9 failed, 3 passed**, as expected. An earlier diagnostic harness mishandled empty h11 wire fragments and was interrupted; it is not acceptance evidence.
+
+Code Simplifier reused one owned-I/O helper for both public and Worker transport, kept lifecycle shielding in the existing join helper, and folded final attachment validation into the streaming loop instead of introducing a second buffer or whole-file copy. Ruff, formatting, whitespace and compatibility checks pass (90 routes, 105 hooks, 42 launch callsites).

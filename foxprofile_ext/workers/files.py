@@ -52,6 +52,7 @@ class _Operation:
     deadline: float
     loop: object = field(repr=False)
     task: object = field(default=None, repr=False)
+    cleanup_task: object = field(default=None, repr=False)
     guard: object = field(default=None, repr=False)
     stream: object = field(default=None, repr=False)
     directory: object = field(default=None, repr=False)
@@ -196,14 +197,21 @@ class WorkerFiles:
         operation.cancel.set()
 
         def cancel_owned_task():
+            if operation.cleanup_task is not None and not operation.cleanup_task.done():
+                return
             task = operation.task
             if task is not None and not task.done():
                 task.cancel()
             elif not operation.done.is_set():
-                operation.task = asyncio.create_task(_file_io(self._close, operation))
+                operation.cleanup_task = asyncio.create_task(self._close_cancelled(operation))
 
         if not operation.loop.is_closed():
             operation.loop.call_soon_threadsafe(cancel_owned_task)
+
+    async def _close_cancelled(self, operation):
+        # A failed close stays owned; a later cancel/drain can retry this completed task.
+        with contextlib.suppress(Exception):
+            await _file_io(self._close, operation)
 
     def cancel_run(self, ref):
         with self._lock:

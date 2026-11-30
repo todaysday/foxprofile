@@ -21,10 +21,12 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any
 from weakref import WeakValueDictionary
 
+from anyio import CancelScope, to_thread
 from yarl import URL
 
 from src.models.profile import ENGINES, Profile
@@ -152,14 +154,18 @@ async def _join_on_cancel(operation, *, on_cancel=None):
         if on_cancel is not None:
             on_cancel()
         joined = asyncio.gather(task, return_exceptions=True)
-        while not joined.done():
-            with contextlib.suppress(asyncio.CancelledError):
-                await asyncio.shield(joined)
+        with CancelScope(shield=True):
+            while not joined.done():
+                with contextlib.suppress(asyncio.CancelledError):
+                    await asyncio.shield(joined)
         raise
 
 
-async def _file_io(function, *args, **kwargs):
-    return await _join_on_cancel(asyncio.to_thread(function, *args, **kwargs))
+async def _file_io(function, *args, on_cancel=None, **kwargs):
+    # Blocking Files commands must leave asyncio's control/Stop executor available.
+    return await _join_on_cancel(
+        to_thread.run_sync(partial(function, *args, **kwargs)), on_cancel=on_cancel
+    )
 
 
 def _prepare_worker_launch(profile: Profile) -> None:

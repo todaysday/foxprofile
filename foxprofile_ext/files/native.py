@@ -50,8 +50,10 @@ def firefox_download_preferences(directory: str) -> dict[str, object]:
     }
 
 
-def merge_chromium_download_preference(profile_root: Path, directory: str) -> None:
-    """Merge default directory into Chrome Preferences without following links."""
+def merge_chromium_download_preference(
+    profile_root: Path, directory: str, *, webrtc_policy: str | None = None
+) -> None:
+    """Merge native launch preferences through the owned regular-file reader."""
     root_fd = -1
     default_fd = -1
     temp_name: str | None = None
@@ -77,13 +79,11 @@ def merge_chromium_download_preference(profile_root: Path, directory: str) -> No
                 prefs_stat = os.fstat(prefs_fd)
                 if not stat.S_ISREG(prefs_stat.st_mode):
                     raise RuntimeError("Native browser Preferences path is unavailable")
-                with os.fdopen(prefs_fd, "r", encoding="utf-8") as source:
+                with os.fdopen(prefs_fd, "r", encoding="utf-8", closefd=False) as source:
                     prefs = json.load(source)
                 original_stat = prefs_stat
-            except BaseException:
-                with contextlib.suppress(OSError):
-                    os.close(prefs_fd)
-                raise
+            finally:
+                os.close(prefs_fd)
         if not isinstance(prefs, dict):
             raise RuntimeError("Native browser Preferences are invalid")
         download = prefs.get("download")
@@ -92,6 +92,11 @@ def merge_chromium_download_preference(profile_root: Path, directory: str) -> No
         if not isinstance(download, dict):
             raise RuntimeError("Native browser Preferences are invalid")
         download["default_directory"] = directory
+        if webrtc_policy is not None:
+            webrtc = prefs.get("webrtc")
+            if not isinstance(webrtc, dict):
+                webrtc = prefs["webrtc"] = {}
+            webrtc["ip_handling_policy"] = webrtc_policy
 
         temp_name = f".foxprofile-native-prefs-{os.urandom(12).hex()}"
         temp_fd = os.open(

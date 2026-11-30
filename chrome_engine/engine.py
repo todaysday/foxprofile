@@ -247,9 +247,7 @@ class ChromeEngine:
 
         self._playwright = await async_playwright().start()
         self.profile_dir.mkdir(parents=True, exist_ok=True)
-        set_webrtc_policy(
-            self.profile_dir, WEBRTC_POLICY_PROXY if self.bridge else WEBRTC_POLICY_DIRECT
-        )
+        webrtc_policy = WEBRTC_POLICY_PROXY if self.bridge else WEBRTC_POLICY_DIRECT
         options = {
             "executable_path": str(executable),
             "headless": self.headless is True,
@@ -267,11 +265,14 @@ class ChromeEngine:
             )
 
             directory = browser_download_path(self.profile_dir)
-            merge_chromium_download_preference(self.profile_dir, directory)
+            merge_chromium_download_preference(
+                self.profile_dir, directory, webrtc_policy=webrtc_policy
+            )
             self.context = await launch_persistent_context_native(
                 self._playwright.chromium, str(self.profile_dir), **options
             )
         else:
+            set_webrtc_policy(self.profile_dir, webrtc_policy)
             self.context = await self._playwright.chromium.launch_persistent_context(
                 str(self.profile_dir), **options
             )

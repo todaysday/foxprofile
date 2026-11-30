@@ -544,3 +544,8 @@ CC29/30/34: preserve verified Worker clean intent, retry exact-run completion af
 ## Profile file exchange — fixture portability review (2026-11-30)
 
 CC06: explicit Linux fixture boundaries and opt-in unrelated Container Files double; no production edits. Code Simplifier retains portable cases, splits pure preference assertions from native filesystem setup, and reuses one fail-on-unexpected-operation double. Isolated affected modules: 226 passed, 2 prerequisite skips; final trace assertion passed. Integrated absence model: 30 passed, 3 expected skips, zero unexpected native calls; log SHA-256 `88a07737d73155fc32e5752851620a3dea148a71b0f573fff744f81be3b46396`. Native Windows/macOS were not executed. Ruff/format/whitespace pass.
+
+
+## Profile file exchange — native preference review fixes (2026-11-30)
+
+CC24/28: protected Chromium uses one guarded Preferences merge for Downloads plus its existing WebRTC policy; non-native behavior remains covered. FD ownership spans construction and parsing with exactly one raw close. Code Simplifier combines native writes and cleanup in the existing helper. The compatibility register records its optional policy parameter. Native/Chromium unit selection: 45 passed, 1 warning; log SHA-256 `992999871a05fb6f5621a231de1d86cc601893650932d40b63444f040f5ad9dc`; original regressions: 2 failed, 6 controls passed. Ruff/format/whitespace and updated source contracts pass; actual native acceptance remains open.

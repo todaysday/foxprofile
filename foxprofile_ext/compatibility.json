@@ -4925,9 +4925,9 @@
     {
       "file": "foxprofile_ext/files/native.py",
       "symbol": "merge_chromium_download_preference",
-      "purpose": "Native Downloads changes only the merged directory preference under pinned no-follow profile descriptors.",
-      "contract": "Native Downloads changes only the merged directory preference under pinned no-follow profile descriptors.",
-      "covering_test": "tests/test_ext_native_downloads.py::test_chromium_preference_merge_preserves_existing_values",
+      "purpose": "Native launch merges Downloads and the existing direct/proxy WebRTC policy through one pinned regular-file Preferences reader, preserving other fields.",
+      "contract": "Native launch merges Downloads and the existing direct/proxy WebRTC policy through one pinned regular-file Preferences reader, preserving other fields.",
+      "covering_test": "tests/test_ext_native_review.py::test_chromium_launch_preserves_webrtc_and_other_preferences",
       "baseline_commit": "530b993ff3a7d211aaa0904fba0817b77c75d4c9",
       "signature": {
         "parameters": [
@@ -4944,6 +4944,13 @@
             "required": true,
             "default": null,
             "annotation": "str"
+          },
+          {
+            "name": "webrtc_policy",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "None",
+            "annotation": "str | None"
           }
         ],
         "returns": "None"

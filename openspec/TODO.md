@@ -125,3 +125,5 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 - [x] Complete verified late-exit reconciliation (CC29/30/34) and CC31 executor saturation proof. Actual Files closure resumes the retained exact Worker/local completion owner; receipts precede release and unknown ownership remains occupied. Focused lifecycle selection: 25 passed.
 
 - [x] Correct Files test fixture portability (CC06) without changing production initialization: native fixture guards plus explicit unrelated Container doubles. Affected Linux modules passed 226 tests; integrated absence model passed 30 with 3 expected skips.
+
+- [x] Correct native Preferences integration and descriptor lifetime (CC24/28): one native Downloads/WebRTC merge, bounded regular-file read before launch, and exactly one FD owner. Native/Chromium offline selection: 45 passed; deployed browser acceptance stays open.

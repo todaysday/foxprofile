@@ -105,3 +105,12 @@ Independent CC06 identified native Files construction inside otherwise portable 
 The isolated patch passed its eight affected Linux modules: **226 passed, 2 prerequisite skips**. Its final trace-path assertion passed separately. After integration with the protocol/lifecycle fixes, the absent-capability/PureWindowsPath model passed **30 tests with 3 expected native-fixture skips**, and observed zero unexpected native calls; log SHA-256 `88a07737d73155fc32e5752851620a3dea148a71b0f573fff744f81be3b46396`. This is a synthetic absence model, not native Windows/macOS acceptance. Existing Linux Files storage tests retain their real implementations.
 
 Code Simplifier keeps opt-in doubles explicit and guards mixed modules at the native fixture/case boundary, avoiding blanket module skips. Ruff lint/format and whitespace checks pass.
+
+
+### Native Chromium preference setup
+
+Independent v06 confirmed CC24 and CC28. Protected native launch now merges its Downloads directory and the existing selected WebRTC policy in the same regular-file reader; it no longer first enters the older blocking preference reader. Ordinary non-native launch keeps its previous setter. The Preferences descriptor has one raw owner encompassing fstat, fdopen construction and JSON parsing, so a parsing exception cannot double-close a reused descriptor.
+
+Validation: native review/download contracts and Chromium engine unit tests — **45 passed, 1 warning**; log SHA-256 `992999871a05fb6f5621a231de1d86cc601893650932d40b63444f040f5ad9dc`. Eight new cases first reproduced two failures and six controls: FIFO routing before any blocking read, unrelated FD survival after parse failure, descriptor cleanup on fstat/fdopen errors, and preservation of direct/proxy policies and unrelated fields in both launch modes. The FIFO integration uses a bounded assertion at the older blocking reader; independent verification also observed the actual baseline FIFO block in a killed/reaped synthetic subprocess. No native browser is launched.
+
+Code Simplifier combines the two native preference writes and gives raw-FD closure one finally block. The compatibility register records the optional policy parameter and its new coverage; source contracts pass after that intentional signature update. Ruff lint/format and whitespace checks pass.

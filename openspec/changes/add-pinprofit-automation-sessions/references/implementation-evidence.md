@@ -141,3 +141,8 @@ The locked-register compatibility and distribution selection completed with
 `b85f8a9e56157cd4f9e05a3cc19a1abe11d037a987126830bb6d6aaacf05cb4e`. It covers the explicit compatibility inventory, deliberate
 unsafe-drift rejection, wheel/sdist allowlists, sdist rebuild and isolated installed
 resources. The subsequent receipt fields add no executable, schema or hook change.
+
+
+## Subsequent xhigh review checkpoint
+
+The earlier source, test and artifact receipts above remain historical. Corrected source `f86560253e530335da29f1747c783424a7cd055f` and its definitive 1747-test regression, complete 26-candidate audit and matching artifacts are recorded in [code-review-cc.md](code-review-cc.md). Native tasks 9.1/9.2 remain pending.

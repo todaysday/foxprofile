@@ -1,8 +1,8 @@
 {
   "status": "VERIFIED_SOURCE_CHECKPOINT_ARTIFACTS",
-  "source_commit": "d275ec07c02d82185f5b5b98a4013cccdcd55117",
-  "source_tree": "c9c55fa5e519260f66c681e2e17e788943d77c97",
-  "source_date_epoch": 1795996168,
+  "source_commit": "f86560253e530335da29f1747c783424a7cd055f",
+  "source_tree": "5e485481ec6cf735e4a011caa84b8c32c366adc8",
+  "source_date_epoch": 1796006536,
   "python": "3.12.14",
   "application_version": "2.4.1",
   "requires_python": ">=3.11",
@@ -10,13 +10,13 @@
   "artifacts": [
     {
       "filename": "foxprofile-2.4.1-py3-none-any.whl",
-      "size_bytes": 1045200,
-      "sha256": "ac87d8a311b2a316d570632fd11c66e05e1a09a8c7ba8d01dd064a91b486ddc9"
+      "size_bytes": 1054576,
+      "sha256": "406b6f8323bbb781678ccaf19cd7563c3fad903d636b5115ef93594e0c018d9f"
     },
     {
       "filename": "foxprofile-2.4.1.tar.gz",
-      "size_bytes": 958596,
-      "sha256": "df1aef806d59ee176255722534e4f90891b19b6b9428d32f4803268429c6ba5d"
+      "size_bytes": 968037,
+      "sha256": "7d54edb7057ba351ead63616793e2e5dfde7d5f631a90f234912be5032c2cf84"
     }
   ],
   "verified": [

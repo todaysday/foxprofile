@@ -5,11 +5,11 @@
 **Deployment-agent work remains PENDING.** The user authorized another agent to
 perform final live acceptance. This handoff does not deploy, enable a runtime, or
 claim a passing browser test. Target browser/host checks are **NOT RUN**. In the
-implementation workspace, `socket(AF_UNIX)` returned `EPERM`. The full offline
-suite passed 1570 tests, with 67 prerequisite skips and 24 real-browser cases
+implementation workspace, `socket(AF_UNIX)` returned `EPERM`. The corrected-source offline
+suite passed 1747 tests, with 67 prerequisite skips and 24 real-browser cases
 deselected. Three of those skips are blocked native socket fixtures; run them on
 the target runtime without a TCP fallback. See the
-[implementation evidence](../openspec/changes/add-pinprofit-automation-sessions/references/implementation-evidence.md).
+[review evidence](../openspec/changes/add-pinprofit-automation-sessions/references/code-review-cc.md).
 
 Use the [acceptance matrix](../deploy/automation/acceptance-matrix.json),
 [shared contract v1](../openspec/contracts/foxprofile-pinprofit-v1.md),
@@ -23,7 +23,7 @@ action belongs to this acceptance.
 ## 1. Freeze the actual candidate
 
 The recorded runtime-source checkpoint is
-`d275ec07c02d82185f5b5b98a4013cccdcd55117`. The matrix and
+`f86560253e530335da29f1747c783424a7cd055f`. The matrix and
 [application artifact manifest](../deploy/automation/application-artifacts.json)
 bind the wheel/sdist hashes to that exact source tree. The later evidence-only
 commit changes packaged compatibility metadata and is a distinct artifact input;

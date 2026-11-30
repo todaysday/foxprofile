@@ -37,7 +37,7 @@ Focused results are recorded per finding in the audit. Overlapping selections ar
 | Accepted local/Worker placement | `044692ab56411ed5e92733e521beba108d829b4d` | 57 passed, 1 deselected, 2 dependency warnings |
 | Unchanged executable measurements | `e6c089146122354bedf176da5bd4144f0adbb573` | 19 passed, 1 dependency warning |
 
-The integrated run and refreshed source-artifact receipt are recorded below after the completed lifecycle fixes. Historical receipt `d275ec07c02d82185f5b5b98a4013cccdcd55117` remains evidence for that earlier source only.
+The definitive integrated run and refreshed source-artifact receipt are recorded below. Historical receipt `d275ec07c02d82185f5b5b98a4013cccdcd55117` remains evidence for that earlier source only.
 
 The first full run passed 1742 cases and found five test-seam mismatches. Three synthetic compatibility mutations used a now-ambiguous admission-call string; the UI status double lacked the existing coordinator method; the relay test observed a writer guard replaced by read validation. These were corrected without another production change. The respective targeted selections passed 33, 10 and 21 cases, retaining or strengthening the original denial, privacy, responsiveness and revocation assertions. The final full run uses those corrected fixtures.
 
@@ -50,3 +50,28 @@ Offline evidence uses real temporary SQLite databases, bounded writer contention
 The separate Files work, existing proxy-argument follow-up and live obligations remain in [openspec/TODO.md](../../../TODO.md). This OpenSpec change remains unarchived. No external account action or PR comment was performed.
 
 Code Simplifier was applied before each logical commit. Compatibility metadata changes cover reviewed signatures, required admission/bind calls and schema v8; drift-rejection assertions are preserved. Publication uses GitHub noreply identities, matching local/remote trees and non-forced updates against the observed branch parent under the user's push authorization.
+
+
+## Definitive integrated evidence
+
+All **25 confirmed findings are fixed**. AP19 remains refuted and requires no change. The full run used the same source tree as published checkpoint [`f86560253e530335da29f1747c783424a7cd055f`](https://github.com/todaysday/foxprofile/commit/f86560253e530335da29f1747c783424a7cd055f), tree `5e485481ec6cf735e4a011caa84b8c32c366adc8`. No production change followed the first run; the five fixture/instrumentation corrections also pass in this definitive run.
+
+| Check | Result |
+| --- | --- |
+| `python -m pytest -q -rs -m 'not browser' --maxfail=8` | 1747 passed, 67 skipped, 24 deselected, 11 warnings in 303.44s (0:05:03); log SHA-256 `29e976d36b2d0b09cc3c83b79cae78460da6fe76689fcaad80e89cd1bf573a02` |
+| `ruff check src tests chrome_engine foxprofile_ext tools` | PASS |
+| `ruff format --check src tests chrome_engine foxprofile_ext tools` | PASS; 280 files formatted |
+| Compatibility gate and disposable drift rehearsal | PASS; 90 route/method entries, 98 hooks, 42 launch callsites; the full suite includes all rejected-drift controls |
+| OpenSpec 1.16.0 strict change validation | PASS; one change, zero issues |
+| `git diff --check` | PASS |
+| Exact-source build and isolated installation | PASS; 248 runtime payload files byte-match in wheel, sdist and installed output |
+| Final locked metadata/compatibility/distribution selection | 39 passed, 3 warnings in 44.31s; log SHA-256 `02923d9ab676c747db185aab0ca387e3b116941f5382918b94ea18c3314176e9` |
+
+Artifacts were built from a fresh Git archive of `f86560253e530335da29f1747c783424a7cd055f` with `SOURCE_DATE_EPOCH=1796006536`. Python 3.12.14; setuptools 84.2.1, wheel 0.48.0, packaging 26.4.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `foxprofile-2.4.1-py3-none-any.whl` | `406b6f8323bbb781678ccaf19cd7563c3fad903d636b5115ef93594e0c018d9f` |
+| `foxprofile-2.4.1.tar.gz` | `7d54edb7057ba351ead63616793e2e5dfde7d5f631a90f234912be5032c2cf84` |
+
+The [artifact receipt](../../../../deploy/automation/application-artifacts.json) and [live matrix](../../../../deploy/automation/acceptance-matrix.json) identify that exact input. The following evidence-only commit updates packaged compatibility metadata and is a distinct artifact input; the hashes above do not describe a rebuild of the later branch tip. Historical pre-review evidence is retained in the compatibility register.

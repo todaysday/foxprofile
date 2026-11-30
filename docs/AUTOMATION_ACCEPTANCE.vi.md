@@ -6,10 +6,10 @@
 khác thực hiện live acceptance cuối cùng. Tài liệu này không deploy, không bật
 runtime, không xác nhận browser test đã pass. Browser/target host checks là
 **NOT RUN**. Trong workspace triển khai, `socket(AF_UNIX)` bị `EPERM`. Full offline
-suite có 1570 test pass, 67 prerequisite skip và 24 real-browser case bị deselect.
+suite source đã sửa có 1747 test pass, 67 prerequisite skip và 24 real-browser case bị deselect.
 Ba skip là native socket fixture bị chặn; chạy chúng trên target runtime, không
 thay bằng TCP. Xem
-[implementation evidence](../openspec/changes/add-pinprofit-automation-sessions/references/implementation-evidence.md).
+[review evidence](../openspec/changes/add-pinprofit-automation-sessions/references/code-review-cc.md).
 
 Dùng [acceptance matrix](../deploy/automation/acceptance-matrix.json),
 [contract v1](../openspec/contracts/foxprofile-pinprofit-v1.md),
@@ -22,7 +22,7 @@ localStorage, text và upload giả lập. Không publish Pinterest, sửa Googl
 ## 1. Khóa candidate thực tế
 
 Runtime-source checkpoint đã ghi là
-`d275ec07c02d82185f5b5b98a4013cccdcd55117`. Matrix và
+`f86560253e530335da29f1747c783424a7cd055f`. Matrix và
 [application artifact manifest](../deploy/automation/application-artifacts.json)
 gắn wheel/sdist hash với đúng source tree đó. Commit chỉ bổ sung evidence sau này
 thay đổi compatibility metadata trong package nên là artifact input khác; build

@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import sys
 from importlib.metadata import version
 from pathlib import Path
 
@@ -169,11 +170,15 @@ class _FakeBrowserType:
         )
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Native Downloads use Linux FDs")
 def test_protected_download_path_uses_actual_profile_mount_basename(tmp_path):
     profile = tmp_path / "mounted-profile-name"
     profile.mkdir()
     assert browser_download_path(profile) == "/profile/mounted-profile-name/Downloads"
     assert (profile / "Downloads").is_dir()
+
+
+def test_firefox_download_preferences_use_the_confined_directory():
     assert firefox_download_preferences("/profile/mounted-profile-name/Downloads") == {
         "browser.download.dir": "/profile/mounted-profile-name/Downloads",
         "browser.download.folderList": 2,
@@ -181,6 +186,7 @@ def test_protected_download_path_uses_actual_profile_mount_basename(tmp_path):
     }
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Native preferences use Linux FDs")
 def test_chromium_preference_merge_preserves_existing_values(tmp_path):
     profile = tmp_path / "profile"
     default = profile / "Default"
@@ -206,6 +212,7 @@ def test_chromium_preference_merge_preserves_existing_values(tmp_path):
     assert os.stat(prefs_path).st_mode & 0o077 == 0
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Native preferences use Linux FDs")
 def test_chromium_preferences_symlink_fails_closed(tmp_path):
     profile = tmp_path / "profile"
     default = profile / "Default"
@@ -223,6 +230,7 @@ def test_pinned_launch_helper_changes_only_prepared_accept_downloads_and_keeps_w
     browser_type = _FakeBrowserType()
     impl = browser_type._impl_obj
     before = dict(vars(impl))
+    traces_dir = Path("/private/traces")
 
     async def launch():
         return await launch_persistent_context_native(
@@ -233,7 +241,7 @@ def test_pinned_launch_helper_changes_only_prepared_accept_downloads_and_keeps_w
             timeout=1250,
             env={"FOXPROFILE_SAMPLE": "kept"},
             firefox_user_prefs={"browser.download.dir": "/profile/run-actual/Downloads"},
-            traces_dir=Path("/private/traces"),
+            traces_dir=traces_dir,
             record_har_path="/private/trace.har",
             record_har_omit_content=True,
             record_har_url_filter="https://example.test/*",
@@ -251,11 +259,11 @@ def test_pinned_launch_helper_changes_only_prepared_accept_downloads_and_keeps_w
         "timeout": 1250,
         "env": [{"name": "FOXPROFILE_SAMPLE", "value": "kept"}],
         "firefoxUserPrefs": {"browser.download.dir": "/profile/run-actual/Downloads"},
-        "tracesDir": "/private/traces",
+        "tracesDir": str(traces_dir),
         "selectorEngines": [],
         "testIdAttributeName": "data-testid",
     }
-    assert impl._channel.browser.connection == (impl, "/private/traces")
+    assert impl._channel.browser.connection == (impl, str(traces_dir))
     assert impl._channel.context.har == {
         "record_har_content": "embed",
         "record_har_mode": "full",

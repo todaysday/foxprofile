@@ -349,12 +349,22 @@ def test_protected_browser_control_uses_exact_adapter_binding(monkeypatch):
 
 @pytest.fixture
 def protected_executables(monkeypatch, tmp_path):
+    """Installed executable and namespace stand-ins for portable runner contracts."""
     monkeypatch.setenv("FOXPROFILE_EXT_ENABLED", "true")
     executable = tmp_path / "installed-browser"
     executable.write_text("stand-in, never executed", encoding="utf-8")
     executable.chmod(0o700)
     for engine in ("CAMOUFOX", "CHROME"):
         monkeypatch.setenv(f"FOXPROFILE_{engine}_EXECUTABLE", str(executable))
+
+    readlink = os.readlink
+
+    def runtime_readlink(path, **kwargs):
+        if path == "/proc/self/ns/pid":
+            return "pid:[12345]"
+        return readlink(path, **kwargs)
+
+    monkeypatch.setattr(runner.os, "readlink", runtime_readlink)
     return str(executable)
 
 
@@ -467,6 +477,11 @@ def test_runner_private_metadata_precedes_control_and_ready_with_one_display(
     monkeypatch.setattr(cache, "require_geoip_cache", lambda: None)
     displays, _ = _fake_display(monkeypatch)
     options = {}
+    download_roots = []
+
+    def download_path(profile_root):
+        download_roots.append(profile_root)
+        return "/profile/p/Downloads"
 
     class Context:
         pages = [types.SimpleNamespace(on=lambda *args: None)]
@@ -492,6 +507,7 @@ def test_runner_private_metadata_precedes_control_and_ready_with_one_display(
         return types.SimpleNamespace(cleanup=cleanup), 9001, "private-control-token"
 
     monkeypatch.setattr(native, "native_camoufox", FakeNativeCamoufox)
+    monkeypatch.setattr(native, "browser_download_path", download_path)
     monkeypatch.setattr(
         runner,
         "AsyncCamoufox",
@@ -533,7 +549,7 @@ def test_runner_private_metadata_precedes_control_and_ready_with_one_display(
         "browser.download.folderList": 2,
         "browser.download.useDownloadDir": True,
     }
-    assert (tmp_path / "p" / "Downloads").is_dir()
+    assert download_roots == [tmp_path / "p"]
     assert len(displays) == 1 and displays[0].killed == 1
 
 

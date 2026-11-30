@@ -7,6 +7,7 @@ import concurrent.futures
 import contextlib
 import hashlib
 import os
+import sys
 import tempfile
 import threading
 import time
@@ -251,6 +252,8 @@ class _Database:
 
 
 def _agent(tmp_path):
+    if not sys.platform.startswith("linux"):
+        pytest.skip("Protected Worker Files storage requires Linux FDs and O_TMPFILE")
     ref = BrowserRunRefDTO("canonical-profile", "distinct-run-directory")
     state = tmp_path / "worker"
     root = state / "profiles" / ref.run_id

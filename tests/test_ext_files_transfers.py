@@ -4,6 +4,7 @@ import contextlib
 import errno
 import os
 import sqlite3
+import sys
 import threading
 import time
 from types import SimpleNamespace
@@ -25,6 +26,8 @@ from foxprofile_ext.storage.capacity import ProcessLiveness
 
 @pytest.fixture
 def manager(tmp_path):
+    if not sys.platform.startswith("linux"):
+        pytest.skip("Protected Files transfers require Linux /proc, FDs and O_TMPFILE")
     value = TransferManager(ExtensionDatabase(tmp_path / "state.db"), tmp_path / "staging")
     yield value
     for operation in tuple(value._operations.values()):

@@ -38,7 +38,7 @@ class StopCoordinator:
 
 
 @pytest.fixture
-def ui_api(monkeypatch, tmp_path):
+def ui_api(monkeypatch, tmp_path, isolated_profile_files):
     monkeypatch.setenv("FOXPROFILE_EXT_ENABLED", "true")
     monkeypatch.setenv("FOXPROFILE_EXT_DB", str(tmp_path / "extension.sqlite3"))
     monkeypatch.setattr(manager_module, "DATA_DIR", tmp_path / "browserdata")

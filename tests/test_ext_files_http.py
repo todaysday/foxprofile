@@ -4,6 +4,7 @@ import asyncio
 import errno
 import hashlib
 import os
+import sys
 import threading
 from types import SimpleNamespace
 from urllib.parse import quote
@@ -45,6 +46,8 @@ SERVICE_TOKEN = "synthetic-service-token-for-files-tests"
 
 @pytest.fixture
 def env(tmp_path, monkeypatch, request):
+    if not sys.platform.startswith("linux"):
+        pytest.skip("Protected Files storage requires Linux /proc, FDs and O_TMPFILE")
     monkeypatch.setenv("FOXPROFILE_EXT_ENABLED", "true")
     monkeypatch.setattr(api_auth, "API_TOKEN", SERVICE_TOKEN)
     data = tmp_path / "profiles"

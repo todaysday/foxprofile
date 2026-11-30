@@ -96,3 +96,12 @@ CC31 required no additional executor change: the previously committed AnyIO File
 Validation: new exit regressions plus affected existing Worker/supervisor/runtime cases — **25 passed, 2 warnings**; log SHA-256 `225314d25bda57b3d06a16f15c56dae6b0e19d5f89f6fc2939609cd1af5143ed`. Twelve new cases include actual SQLite state, owned file handles, a synthetic child/supervisor and receipt-before-release checks; native browsers are not exercised. Initial implementation reproduced five failures and four controls. The new Worker fixture declares its Linux primitive dependency; pure protocol tests remain portable. Source compatibility contracts report no drift.
 
 Code Simplifier reuses the current supervisor, watcher, finalization lock and Files drain instead of creating another cleanup service. Completion tasks are joined on disconnect/shutdown; exact generation checks are repeated after the awaited drain. Ruff lint/format and whitespace checks pass.
+
+
+### Portable fixture boundaries
+
+Independent CC06 identified native Files construction inside otherwise portable injected-Container tests. Nine test files now guard real Linux Files fixture boundaries, model runner namespace/download-path dependencies explicitly, and use an opt-in Files double for unrelated Container/access/UI composition. Unexpected Files operations through that double fail immediately. Portable preference, capability, schema and launch-contract assertions remain active; production eager Files initialization and recovery are unchanged.
+
+The isolated patch passed its eight affected Linux modules: **226 passed, 2 prerequisite skips**. Its final trace-path assertion passed separately. After integration with the protocol/lifecycle fixes, the absent-capability/PureWindowsPath model passed **30 tests with 3 expected native-fixture skips**, and observed zero unexpected native calls; log SHA-256 `88a07737d73155fc32e5752851620a3dea148a71b0f573fff744f81be3b46396`. This is a synthetic absence model, not native Windows/macOS acceptance. Existing Linux Files storage tests retain their real implementations.
+
+Code Simplifier keeps opt-in doubles explicit and guards mixed modules at the native fixture/case boundary, avoiding blanket module skips. Ruff lint/format and whitespace checks pass.

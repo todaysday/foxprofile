@@ -580,7 +580,9 @@ def test_run_status_contract_accepts_every_ledger_state(state):
     assert RunStatusResult("profile-a", "Profile A", "run-a", state).state == state
 
 
-def test_container_composes_one_auth_service_and_protected_application(tmp_path, monkeypatch):
+def test_container_composes_one_auth_service_and_protected_application(
+    tmp_path, monkeypatch, isolated_profile_files
+):
     monkeypatch.setattr(manager_module, "DATA_DIR", tmp_path / "data")
     monkeypatch.setattr(manager_module, "PROFILES_FILE", tmp_path / "profiles.json")
     monkeypatch.setenv("FOXPROFILE_EXT_ENABLED", "true")
@@ -589,11 +591,15 @@ def test_container_composes_one_auth_service_and_protected_application(tmp_path,
 
     assert container.auth_service is container.auth_service
     assert container.protected_application is container.protected_application
+    assert isinstance(container.files, isolated_profile_files)
+    assert container.files.application is container.protected_application
+    assert container.files.coordinator is coordinator
     with pytest.raises(DomainError) as denied:
         container.protected_application.list_profiles(None)
     assert denied.value.code is ErrorCode.AUTH_REQUIRED
     container.shutdown(timeout=4)
     assert coordinator.shutdown_timeouts == [4]
+    assert container.files.closed
 
 
 def test_container_disabled_mode_keeps_upstream_and_skips_extension_state(tmp_path, monkeypatch):
@@ -610,7 +616,9 @@ def test_container_disabled_mode_keeps_upstream_and_skips_extension_state(tmp_pa
     assert denied.value.code is ErrorCode.AUTH_REQUIRED
 
 
-def test_enabled_container_recovers_before_serving_and_blocks_raw_services(tmp_path, monkeypatch):
+def test_enabled_container_recovers_before_serving_and_blocks_raw_services(
+    tmp_path, monkeypatch, isolated_profile_files
+):
     from foxprofile_ext.catalog import ProfileCatalog
 
     monkeypatch.setattr(manager_module, "DATA_DIR", tmp_path / "data")

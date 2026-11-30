@@ -463,7 +463,7 @@ def test_mcp_setup_is_personal_admin_only(api):
 
 
 @pytest.fixture
-def real_api(monkeypatch, tmp_path):
+def real_api(monkeypatch, tmp_path, isolated_profile_files):
     monkeypatch.setenv("FOXPROFILE_EXT_ENABLED", "true")
     database_path = tmp_path / "extension.sqlite3"
     monkeypatch.setenv("FOXPROFILE_EXT_DB", str(database_path))

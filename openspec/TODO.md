@@ -123,3 +123,5 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 - [x] Complete verified Worker protocol corrections (CC20/21/22): fragmented response parsing, original source-error/status propagation through aiohttp, and compatible asyncio timeout handling. Focused protocol/Worker/review selection: 55 passed.
 
 - [x] Complete verified late-exit reconciliation (CC29/30/34) and CC31 executor saturation proof. Actual Files closure resumes the retained exact Worker/local completion owner; receipts precede release and unknown ownership remains occupied. Focused lifecycle selection: 25 passed.
+
+- [x] Correct Files test fixture portability (CC06) without changing production initialization: native fixture guards plus explicit unrelated Container doubles. Affected Linux modules passed 226 tests; integrated absence model passed 30 with 3 expected skips.

@@ -1,7 +1,9 @@
 """Logical transfer admission and stop proofs use real files and SQLite."""
 
+import contextlib
 import errno
 import os
+import sqlite3
 import threading
 import time
 from types import SimpleNamespace
@@ -109,6 +111,65 @@ def test_failed_owned_handle_cleanup_retains_budget_and_occupied_run(manager):
     retry.append(True)
     operation.close()
     assert files_quiescent(manager.database, operation.owner)
+
+
+@pytest.mark.parametrize("failure", ["owned_handle", "reservation_delete"])
+@pytest.mark.parametrize("entrypoint", ["drain", "shutdown"])
+def test_management_retries_joined_cleanup_after_transient_failure(
+    manager, monkeypatch, failure, entrypoint
+):
+    operation = begin(manager)
+    failures = 0
+
+    def fail_once():
+        nonlocal failures
+        failures += 1
+        if failures == 1:
+            raise sqlite3.OperationalError("synthetic transient cleanup failure")
+
+    if failure == "owned_handle":
+        operation.own(fail_once)
+    else:
+        original_transaction = manager.database.transaction
+
+        @contextlib.contextmanager
+        def transaction():
+            with original_transaction() as connection:
+
+                def execute(sql, *args, **kwargs):
+                    if sql.startswith("DELETE FROM profile_file_transfers"):
+                        fail_once()
+                    return connection.execute(sql, *args, **kwargs)
+
+                yield SimpleNamespace(execute=execute)
+
+        monkeypatch.setattr(manager.database, "transaction", transaction)
+
+    with pytest.raises(sqlite3.OperationalError):
+        operation.close()
+    assert not operation.closed.is_set()
+    assert not files_quiescent(manager.database, operation.owner)
+    if entrypoint == "drain":
+        assert manager.drain(operation.owner, timeout=0.2)
+    else:
+        manager.shutdown()
+    assert operation.closed.is_set()
+    assert operation.stage.closed
+    assert files_quiescent(manager.database, operation.owner)
+    assert failures == 2
+
+
+def test_cleanup_retry_never_closes_a_still_pinned_leg(manager):
+    operation = begin(manager)
+    operation.pin()
+    operation.close()
+    assert not manager.drain(operation.owner, timeout=0.01)
+    manager.shutdown()
+    assert not operation.closed.is_set()
+    assert not operation.stage.closed
+    operation.unpin()
+    assert operation.closed.is_set()
+    assert manager._directory_fd is None
 
 
 def test_unknown_upload_reserves_full_cap_before_body(manager):

@@ -501,3 +501,10 @@ Code Simplifier applied before commit: kept explicit schema 8 assertions, one re
 Independent batched verification confirmed CC01/02/05/07/08. Preserve the 255-byte basename contract, share case-insensitive suffix parsing while preserving case-sensitive base names, contain disappearing-entry failures, close failed context-entry descriptors, and move shared stage storage beside the extension database so legal profile deletion cannot remove it. No existing profile data is moved or removed by the storage-location change.
 
 Code Simplifier applied before commit: one `_partial_base` parser serves listing and direct actions, named-entry disappearance maps to the existing stale error, and cleanup reuses `Downloads.close`. No new cache, daemon or public API is introduced. Focused storage/HTTP/native-helper selection: 87 passed, 3 warnings; log SHA-256 `85a46c5f76905a5b8a4de6f8f9a76dc66e82de18a6f0bfe29708da54a18bfdb8`. Ruff and whitespace checks pass. Review, final whole-source receipts and artifact binding remain in progress; live/native acceptance remains separate.
+
+
+## Profile file exchange — cancellation and joined cleanup (2026-11-30)
+
+Independent batch v02 confirmed CC04/11/12/13. Mutation lock waits now observe cancellation; directory scans stop cooperatively; publication rechecks authority after the final quota scan; drain/shutdown retry only completed-owner cleanup. Both Master and Worker use the scan checks. The existing stale-delete test retains its replacement-survival assertion while observing the file-open boundary instead of forbidding the new pre-lock cancellation check. Every owned test thread is joined on failure.
+
+Code Simplifier applied: split inexpensive cancellation/deadline checks from full database authority checks, reuse the existing quiescence loop and operation cleanup gate, and retain failed handles/reservations. Focused Files storage/HTTP/transfers/Worker/startup selection: 147 passed, 3 warnings; log SHA-256 `cdacbd24ce2268d2c9157e9f773321eb77ba1c6975bfaca98bcb67e3fcf0f1ae`. Ruff and whitespace checks pass. Full review/final artifact binding and live acceptance remain open as recorded in TODO.

@@ -538,8 +538,9 @@ def test_failed_directory_cleanup_keeps_run_and_reservation_owned(env, monkeypat
         os.fstat(directory._directory_fd)
         os.fstat(directory._root_fd)
     fail_cleanup = False
-    operation = next(iter(env.files.transfers._operations.values()))
-    operation.close()
+    run = env.runs[env.alpha.profile_id]
+    env.files.cancel_run(run)
+    assert env.files.drain(run, timeout=0.2)
     assert env.files.quiescent(env.runs[env.alpha.profile_id])
 
 

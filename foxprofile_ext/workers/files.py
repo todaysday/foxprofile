@@ -90,11 +90,15 @@ class WorkerFiles:
             raise FilesError(409, "stale_run")
         return owner, actor
 
-    def _check(self, operation):
+    @staticmethod
+    def _check_cancelled(operation):
         if operation.timed_out or time.monotonic() >= operation.deadline:
             raise FilesError(504, "transfer_timeout")
         if operation.cancel.is_set():
             raise FilesError(409, "stale_run")
+
+    def _check(self, operation):
+        self._check_cancelled(operation)
         owner = operation.owner
         ref = self._ref(operation)
         context = self.agent.database.run_context(owner.run_id)
@@ -314,7 +318,9 @@ class WorkerFiles:
     def _downloads(self, operation):
         self._check(operation)
         operation.directory = Downloads(
-            self.agent.runtime.profile_directory(operation.owner.run_id), operation.owner.run_scope
+            self.agent.runtime.profile_directory(operation.owner.run_id),
+            operation.owner.run_scope,
+            check=lambda: self._check_cancelled(operation),
         )
         operation.directory.__enter__()
         return operation.directory

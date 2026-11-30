@@ -276,7 +276,7 @@ def test_publish_enforces_profile_quota_at_commit(tmp_path):
     assert not (profile / "Downloads" / "new.bin").exists()
 
 
-def test_delayed_delete_cannot_remove_replacement_after_mutation_lock(tmp_path):
+def test_delayed_delete_cannot_remove_replacement_after_mutation_lock(tmp_path, monkeypatch):
     profile = tmp_path / "profile"
     profile.mkdir()
     item_path = profile / "Downloads" / "race.bin"
@@ -285,10 +285,18 @@ def test_delayed_delete_cannot_remove_replacement_after_mutation_lock(tmp_path):
     item_path.chmod(0o600)
     started = threading.Event()
     authorized = threading.Event()
+    opened = threading.Event()
     failures = []
 
     with _store(profile) as first, _store(profile) as delayed:
         old_version = first.metadata("race.bin")["entry_version"]
+        original_open = delayed._open_regular
+
+        def observe_open(name):
+            opened.set()
+            return original_open(name)
+
+        monkeypatch.setattr(delayed, "_open_regular", observe_open)
 
         def delete_old_version():
             started.set()
@@ -301,18 +309,20 @@ def test_delayed_delete_cannot_remove_replacement_after_mutation_lock(tmp_path):
             except FilesError as error:
                 failures.append(error.code)
 
-        with first._mutation_lock():
-            thread = threading.Thread(target=delete_old_version)
-            thread.start()
-            assert started.wait(1)
-            assert not authorized.wait(0.05)
-            item_path.unlink()
-            item_path.write_bytes(b"new")
-            item_path.chmod(0o600)
-
-        thread.join(timeout=2)
+        thread = threading.Thread(target=delete_old_version)
+        try:
+            with first._mutation_lock():
+                thread.start()
+                assert started.wait(1)
+                assert not opened.wait(0.05)
+                item_path.unlink()
+                item_path.write_bytes(b"new")
+                item_path.chmod(0o600)
+        finally:
+            thread.join(timeout=2)
         assert not thread.is_alive()
         assert authorized.is_set()
+        assert opened.is_set()
         assert failures == ["stale_entry"]
         assert item_path.read_bytes() == b"new"
 
@@ -473,3 +483,149 @@ def test_failed_initial_pin_verification_closes_both_descriptors(
     finally:
         for directory, _fds in captured:
             directory.close()
+
+
+@pytest.mark.parametrize("action", ["delete", "upload"])
+@pytest.mark.parametrize("reason", ["stale_run", "transfer_timeout"])
+def test_waiting_mutation_stops_before_other_owner_unlocks(tmp_path, monkeypatch, action, reason):
+    from foxprofile_ext.files import storage
+
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    cancelled = threading.Event()
+    entered = threading.Event()
+    finished = threading.Event()
+    errors = []
+
+    def authorize():
+        if cancelled.is_set():
+            raise FilesError(409 if reason == "stale_run" else 504, reason)
+
+    with _store(profile) as holder, _store(profile) as waiter:
+        target = profile / "Downloads" / "file.bin"
+        target.write_bytes(b"original")
+        version = holder.metadata(target.name)["entry_version"]
+        original_flock = storage.fcntl.flock
+
+        def observe_wait(fd, flags):
+            if fd == waiter._directory_fd and flags & storage.fcntl.LOCK_EX:
+                entered.set()
+            return original_flock(fd, flags)
+
+        monkeypatch.setattr(storage.fcntl, "flock", observe_wait)
+        stage_fd = os.open(tmp_path, os.O_TMPFILE | os.O_RDWR | os.O_CLOEXEC, 0o600)
+        with os.fdopen(stage_fd, "w+b") as stage:
+            stage.write(b"uploaded")
+
+            def mutate():
+                try:
+                    if action == "delete":
+                        waiter.delete(target.name, version, authorize=authorize)
+                    else:
+                        waiter.publish("new.bin", stage, authorize=authorize)
+                except FilesError as error:
+                    errors.append(error.code)
+                finally:
+                    finished.set()
+
+            thread = threading.Thread(target=mutate)
+            try:
+                with holder._mutation_lock():
+                    thread.start()
+                    assert entered.wait(1)
+                    cancelled.set()
+                    assert finished.wait(1), "cancelled mutation is still waiting for another owner"
+            finally:
+                cancelled.set()
+                thread.join(2)
+            assert not thread.is_alive()
+        assert errors == [reason]
+        assert target.read_bytes() == b"original"
+        assert not target.with_name("new.bin").exists()
+
+
+@pytest.mark.parametrize("copy_stage", [False, True])
+@pytest.mark.parametrize("reason", ["stale_run", "transfer_timeout"])
+def test_cancellation_during_final_quota_scan_prevents_publication(
+    tmp_path, monkeypatch, copy_stage, reason
+):
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    revoked = False
+
+    def authorize():
+        if revoked:
+            raise FilesError(409 if reason == "stale_run" else 504, reason)
+
+    if copy_stage:
+        stage = (tmp_path / "named-stage").open("w+b")
+        os.fchmod(stage.fileno(), 0o600)
+    else:
+        stage = os.fdopen(os.open(tmp_path, os.O_TMPFILE | os.O_RDWR | os.O_CLOEXEC, 0o600), "w+b")
+    with stage, _store(profile) as downloads:
+        stage.write(b"complete upload")
+        original_quota = downloads._check_quota
+        scans = 0
+
+        def revoke_after_final_scan(size):
+            nonlocal revoked, scans
+            original_quota(size)
+            scans += 1
+            if scans == 2:
+                revoked = True
+
+        monkeypatch.setattr(downloads, "_check_quota", revoke_after_final_scan)
+        with _code(reason):
+            downloads.publish("new.bin", stage, authorize=authorize)
+        assert scans == 2
+        assert not (profile / "Downloads" / "new.bin").exists()
+
+
+@pytest.mark.parametrize("scan", ["partials", "listing", "quota", "companion"])
+@pytest.mark.parametrize("reason", ["stale_run", "transfer_timeout"])
+def test_directory_scans_stop_cooperatively(tmp_path, monkeypatch, scan, reason):
+    from foxprofile_ext.files import storage
+
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    seen = 0
+    cancelled = False
+
+    def check():
+        if cancelled:
+            raise FilesError(409 if reason == "stale_run" else 504, reason)
+
+    with Downloads(profile, "scope", check=check) as downloads:
+        for index in range(40):
+            (profile / "Downloads" / str(index)).mkdir()
+        original_scandir = os.scandir
+
+        class Entries:
+            def __enter__(self):
+                self.entries = original_scandir(downloads._directory_fd)
+                return self
+
+            def __exit__(self, *_args):
+                self.entries.close()
+
+            def __iter__(self):
+                nonlocal seen, cancelled
+                for entry in self.entries:
+                    seen += 1
+                    if seen == 5:
+                        cancelled = True
+                    yield entry
+
+        monkeypatch.setattr(storage.os, "scandir", lambda _fd: Entries())
+        if scan == "listing":
+            monkeypatch.setattr(downloads, "_partial_names", lambda: set())
+        with _code(reason):
+            if scan == "partials":
+                downloads._partial_names()
+            elif scan == "listing":
+                downloads.list_items()
+            elif scan == "quota":
+                downloads._check_quota(1)
+            else:
+                downloads._is_partial_or_companion("absent.bin")
+        assert seen == 5

@@ -23,3 +23,18 @@ An independent verifier confirmed CC01, CC02, CC05, CC07 and CC08 on the origina
 Validation: `python -m pytest -q tests/test_ext_files_storage.py tests/test_ext_files_http.py tests/test_ext_native_downloads.py` — **87 passed, 3 warnings**. Log SHA-256: `85a46c5f76905a5b8a4de6f8f9a76dc66e82de18a6f0bfe29708da54a18bfdb8`. The new regressions reproduced the original failures before the fix; the publication test uses the same linkable anonymous-file flags as production. Ruff lint/format and `git diff --check` pass. Code Simplifier retained one suffix parser, descriptor-relative scans and existing error/ownership types; no filename-limit reduction or partial-state deletion was introduced.
 
 The pre-review whole-source and distribution receipts in `implementation-handoff.md` remain historical. They do not certify the corrected source. New exact-source receipts will be recorded after the complete review.
+
+### Cancellation and joined cleanup
+
+Independent batch v02 confirmed CC04, CC11, CC12 and CC13 on the original source.
+
+| ID | Corrected behavior | Regression evidence |
+|---|---|---|
+| CC04 | Directory mutation locks use nonblocking attempts with deadline/cancellation checks while another owner holds the lock. | Upload and delete stop before the first owner unlocks, for cancellation and timeout; original bytes remain unchanged. |
+| CC11 | Stop drain and shutdown retry failed cleanup only after the operation is closing with no live references. Failed cleanup remains charged. | Public list/upload/delete recover via cancel/drain, without manual access to private operations; transient handle and SQL-delete failures recover through drain/shutdown; a pinned leg stays open and charged. |
+| CC12 | Both link and copy publication recheck authority after the final quota scan, immediately before publication. | Cancellation and timeout at the final scan publish no file for either path. |
+| CC13 | Partial discovery, listing, quota and direct companion scans check operation cancellation/deadline on each entry. Master and Worker pass inexpensive operation checks to storage. | Deterministic cancellation/expiry at the fifth entry stops every scan there, including skipped directories; existing Worker/HTTP ownership regressions pass. |
+
+Validation: `python -m pytest -q tests/test_ext_files_storage.py tests/test_ext_files_http.py tests/test_ext_files_transfers.py tests/test_ext_files_worker.py tests/test_ext_files_startup.py` — **147 passed, 3 warnings**. Log SHA-256: `cdacbd24ce2268d2c9157e9f773321eb77ba1c6975bfaca98bcb67e3fcf0f1ae`. The initial regression run reproduced all 19 targeted failures. An older mutation test now observes that file access waits for the lock; authority may be checked while waiting. It still proves stale deletion cannot remove the replacement, and always joins its thread on failure.
+
+Code Simplifier extracted cheap cancellation/deadline checks from full authority checks, reused the existing shared quiescence loop with a cleanup callback, and preserved the operation's single ownership gate. No cleanup retry closes a live owner or releases a reservation by elapsed time alone. Ruff lint/format and whitespace checks pass.

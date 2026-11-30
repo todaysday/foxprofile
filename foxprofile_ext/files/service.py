@@ -254,7 +254,7 @@ class ProfileFiles:
 
     @staticmethod
     def _directory(target, operation):
-        directory = Downloads(target.root, target.owner.run_scope)
+        directory = Downloads(target.root, target.owner.run_scope, check=operation.check_cancelled)
         operation.own(directory.close)
         directory.__enter__()
         return directory

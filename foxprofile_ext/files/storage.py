@@ -8,6 +8,7 @@ import errno
 import json
 import os
 import stat
+import time
 import unicodedata
 from collections.abc import Callable
 from contextlib import contextmanager
@@ -26,6 +27,7 @@ from .contracts import (
     MAX_METADATA_BYTES,
     MAX_PROFILE_UPLOAD_BYTES,
     MAX_UPLOAD_BYTES,
+    TOTAL_TIMEOUT_SECONDS,
     FilesError,
     fingerprint,
 )
@@ -162,9 +164,10 @@ def _metadata(name: str, run_scope: str, info: os.stat_result) -> dict:
 class Downloads:
     """Pin profile root and its Downloads child for one file operation scope."""
 
-    def __init__(self, root: Path, run_scope: str):
+    def __init__(self, root: Path, run_scope: str, *, check: Callable[[], object] | None = None):
         self.root = Path(root)
         self.run_scope = run_scope
+        self._check = check
         self._root_fd: int | None = None
         self._directory_fd: int | None = None
         self._root_identity: tuple[int, int] | None = None
@@ -220,14 +223,24 @@ class Downloads:
             raise _storage_error(errors[0]) from errors[0]
 
     @contextmanager
-    def _mutation_lock(self):
+    def _mutation_lock(self, authorize: Callable[[], object] | None = None):
         _root_fd, directory_fd = self._require_open()
         if fcntl is None:
             raise FilesError(503, "files_unavailable")
-        try:
-            fcntl.flock(directory_fd, fcntl.LOCK_EX)
-        except OSError as error:
-            raise _storage_error(error) from error
+        deadline = time.monotonic() + TOTAL_TIMEOUT_SECONDS
+        while True:
+            self._check_progress()
+            if authorize is not None:
+                self._authorize(authorize)
+            if time.monotonic() >= deadline:
+                raise FilesError(504, "transfer_timeout")
+            try:
+                fcntl.flock(directory_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError as error:
+                if error.errno not in {errno.EAGAIN, errno.EACCES}:
+                    raise _storage_error(error) from error
+            time.sleep(0.05)
         try:
             yield
         finally:
@@ -239,8 +252,13 @@ class Downloads:
     def _require_open(self) -> tuple[int, int]:
         if self._root_fd is None or self._directory_fd is None:
             raise RuntimeError("Downloads context is not open")
+        self._check_progress()
         self._verify_pinned()
         return self._root_fd, self._directory_fd
+
+    def _check_progress(self) -> None:
+        if self._check is not None:
+            self._check()
 
     def _verify_pinned(self) -> None:
         if self._root_fd is None or self._directory_fd is None:
@@ -281,9 +299,13 @@ class Downloads:
         _root_fd, directory_fd = self._require_open()
         try:
             with os.scandir(directory_fd) as entries:
-                return any(_partial_base(entry.name) == name for entry in entries)
+                for entry in entries:
+                    self._check_progress()
+                    if _partial_base(entry.name) == name:
+                        return True
         except OSError as error:
             raise _storage_error(error) from error
+        return False
 
     def _open_regular(self, name: str) -> tuple[int, os.stat_result]:
         _root_fd, directory_fd = self._require_open()
@@ -325,6 +347,7 @@ class Downloads:
         try:
             with os.scandir(directory_fd) as entries:
                 for entry in entries:
+                    self._check_progress()
                     name = entry.name
                     base = _partial_base(name)
                     if base is not None:
@@ -346,6 +369,7 @@ class Downloads:
         try:
             with os.scandir(directory_fd) as entries:
                 for entry in entries:
+                    self._check_progress()
                     name = entry.name
                     if name in partials:
                         continue
@@ -452,7 +476,7 @@ class Downloads:
         if isinstance(name, str) and _has_partial_suffix(name):
             raise FilesError(409, "file_partial")
         validate_name(name)
-        with self._mutation_lock():
+        with self._mutation_lock(authorize):
             if authorize is not None:
                 self._authorize(authorize)
             if self._is_partial_or_companion(name):
@@ -542,6 +566,7 @@ class Downloads:
         try:
             with os.scandir(directory_fd) as entries:
                 for entry in entries:
+                    self._check_progress()
                     try:
                         info = entry.stat(follow_symlinks=False)
                     except FileNotFoundError:
@@ -565,7 +590,7 @@ class Downloads:
             raise FilesError(409, "stale_run")
 
     def _publish_link(self, source_fd: int, name: str, authorize: Callable[[], object]) -> None:
-        with self._mutation_lock():
+        with self._mutation_lock(authorize):
             _root_fd, directory_fd = self._require_open()
             self._authorize(authorize)
             if self._is_partial_or_companion(name):
@@ -574,6 +599,7 @@ class Downloads:
                 raise FilesError(409, "file_exists")
             self._check_quota(os.fstat(source_fd).st_size)
             self._verify_pinned()
+            self._authorize(authorize)
             _call_linkat(source_fd, directory_fd, name)
             try:
                 os.fsync(directory_fd)
@@ -622,7 +648,7 @@ class Downloads:
             if not stat.S_ISREG(temp_stat.st_mode) or temp_stat.st_size != initial_stat.st_size:
                 raise FilesError(412, "stale_entry")
             os.fsync(temp_fd)
-            with self._mutation_lock():
+            with self._mutation_lock(authorize):
                 self._authorize(authorize)
                 if self._is_partial_or_companion(name):
                     raise FilesError(409, "file_partial")
@@ -630,6 +656,7 @@ class Downloads:
                     raise FilesError(409, "file_exists")
                 self._check_quota(initial_stat.st_size)
                 self._verify_pinned()
+                self._authorize(authorize)
                 try:
                     _call_linkat(temp_fd, directory_fd, name)
                 except OSError as error:

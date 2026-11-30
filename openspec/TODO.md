@@ -111,3 +111,5 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 
 - [x] Complete the first independently verified Files xhigh fix batch (CC01/02/05/07/08): filename/partial consistency, disappearing entries, failed-entry FD cleanup and stage/profile namespace separation. Focused offline selection: 87 passed. Evidence: `openspec/changes/add-profile-file-exchange/references/code-review-cc.md`.
 - [ ] Finish the remaining non-security `code-review-cc -xhigh -fix` angles, batched verdicts and one gap sweep; fix survivors, then bind a fresh whole-source regression and wheel/sdist receipt. Earlier source/artifact receipts remain historical and must not certify these review fixes.
+
+- [x] Complete independently verified Files cancellation/cleanup fixes (CC04/11/12/13): cancellable mutation locks and scans, last-moment publication check and joined-owner cleanup retry via drain/shutdown. Focused Files selection: 147 passed; final whole-candidate verification remains pending.

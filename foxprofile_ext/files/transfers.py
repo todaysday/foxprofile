@@ -56,16 +56,21 @@ def files_quiescent(database, ref) -> bool:
         )
 
 
-def wait_for_file_quiescence(database, ref, timeout=STOP_DRAIN_SECONDS) -> bool:
+def wait_for_file_quiescence(
+    database, ref, timeout=STOP_DRAIN_SECONDS, *, retry_cleanup=None
+) -> bool:
     """Used by the child supervisor as well as Master; never wait in a transaction."""
     close_run_admission(database, FilesOwner(ref.profile_id, ref.run_id))
     deadline = time.monotonic() + timeout
-    while not files_quiescent(database, ref):
+    while True:
+        if retry_cleanup is not None:
+            retry_cleanup()
+        if files_quiescent(database, ref):
+            return True
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return False
         time.sleep(min(0.05, remaining))
-    return True
 
 
 class TransferOperation:
@@ -88,12 +93,15 @@ class TransferOperation:
         self.closed = threading.Event()
 
     def check(self):
+        self.check_cancelled()
+        self.authorize()
+
+    def check_cancelled(self):
         if self.cancel.is_set():
             raise FilesError(409, "stale_run")
         if time.monotonic() >= self.deadline:
             self.cancel.set()
             raise FilesError(504, "transfer_timeout")
-        self.authorize()
 
     def pin(self):
         with self.manager._condition:
@@ -128,7 +136,7 @@ class TransferOperation:
                 return
             self._cleaning = True
         try:
-            # Failed cleanup remains charged and is retried only by an explicit close.
+            # Failed cleanup remains charged; drain/shutdown retry only after all owners join.
             while self._cleanups:
                 self._cleanups[-1]()
                 self._cleanups.pop()
@@ -311,7 +319,21 @@ class TransferManager:
                 )
 
     def drain(self, owner, timeout=STOP_DRAIN_SECONDS):
-        return wait_for_file_quiescence(self.database, owner, timeout)
+        return wait_for_file_quiescence(
+            self.database, owner, timeout, retry_cleanup=lambda: self._retry_cleanup(owner)
+        )
+
+    def _retry_cleanup(self, owner=None):
+        with self._condition:
+            operations = tuple(
+                operation
+                for operation in self._operations.values()
+                if owner is None or operation.owner == owner
+            )
+        for operation in operations:
+            # The operation itself admits cleanup only when closing with no live references.
+            with contextlib.suppress(Exception):
+                operation._cleanup_if_ready()
 
     def shutdown(self):
         with self._condition:
@@ -319,6 +341,7 @@ class TransferManager:
             for operation in self._operations.values():
                 operation.cancel.set()
             self._close_directory_if_idle()
+        self._retry_cleanup()
 
     def _close_directory_if_idle(self):
         if self._closed and not self._operations and self._directory_fd is not None:

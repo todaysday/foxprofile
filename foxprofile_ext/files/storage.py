@@ -170,6 +170,7 @@ class Downloads:
         self._check = check
         self._root_fd: int | None = None
         self._directory_fd: int | None = None
+        self._companion_observation: tuple[str, os.stat_result] | None = None
 
     def __enter__(self) -> Downloads:
         if self._root_fd is not None:
@@ -197,6 +198,7 @@ class Downloads:
         self.close()
 
     def close(self) -> None:
+        self._companion_observation = None
         errors = []
         for attr in ("_directory_fd", "_root_fd"):
             fd = getattr(self, attr)
@@ -290,12 +292,25 @@ class Downloads:
             return True
         _root_fd, directory_fd = self._require_open()
         try:
+            before = os.fstat(directory_fd)
+            previous = self._companion_observation
+            if (
+                previous is not None
+                and previous[0] == name
+                and _same_file(previous[1], before, content=True)
+            ):
+                return False
+            self._companion_observation = None
             with os.scandir(directory_fd) as entries:
                 for entry in entries:
                     self._check_progress()
                     if _partial_base(entry.name) == name:
                         return True
+            # Reuse only an unchanged directory observation for this exact basename.
+            if _same_file(before, os.fstat(directory_fd), content=True):
+                self._companion_observation = (name, before)
         except OSError as error:
+            self._companion_observation = None
             raise _storage_error(error) from error
         return False
 

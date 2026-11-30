@@ -479,6 +479,10 @@ class WorkerFiles:
                 or operation.digest != payload.get("digest")
             ):
                 raise FilesError(409, "stale_run")
+            # Reject before taking ownership or entering another cleanup finally.
+            self._check_cancelled(operation)
+            if operation.cleanup_task is not None:
+                raise FilesError(409, "stale_run")
             operation.task = asyncio.current_task()
         try:
             self._check(operation)

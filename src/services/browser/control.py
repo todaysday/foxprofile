@@ -74,6 +74,7 @@ class PageController:
     def __init__(self, context: Any) -> None:
         self._context = context
         self._current: Any = None
+        self._menu: tuple[str, Any, Any, list] | None = None
 
     # --- page selection ---------------------------------------------------
 
@@ -149,11 +150,66 @@ class PageController:
             await page.keyboard.press(key)
         return await self._describe(page)
 
-    async def click_at(self, x: float, y: float) -> dict[str, Any]:
-        """Click viewport coordinates, as seen on a screenshot of the active tab."""
+    async def click_at(
+        self, x: float, y: float, viewer: bool = False,
+        menu_id: str | None = None, option_index: int | None = None,
+    ) -> dict[str, Any]:
         page = await self._page()
-        await page.mouse.click(x, y)
+        if menu_id is not None or option_index is not None:
+            await self._choose_option(page, menu_id, option_index)
+        elif viewer and (menu := await self._viewer_menu(page, x, y)):
+            return {**await self._describe(page), "menu": menu}
+        else:
+            await page.mouse.click(x, y)
         return await self._describe(page)
+
+    # Browser-native popups are outside the page screenshot. Keep the actual
+    # element on the server so a delayed choice cannot click a different field.
+    _OPTIONS = """s => Array.from(s.options, o => ({
+        label: o.label, disabled: o.matches(':disabled') || o.hidden, value: o.value
+    }))"""
+
+    async def _viewer_menu(self, page: Any, x: float, y: float) -> dict | None:
+        if self._menu:
+            previous = self._menu
+            self._menu = None
+            await previous[2].dispose()
+        handle = await page.evaluate_handle("""([x, y]) => {
+            const s = document.elementFromPoint(x, y);
+            return s instanceof HTMLSelectElement && !s.multiple && s.size <= 1
+                && !s.matches(':disabled') && s.options.length ? s : null;
+        }""", [x, y])
+        field = handle.as_element()
+        if field is None:
+            await handle.dispose()
+            return None
+        options = await field.evaluate(self._OPTIONS)
+        selected = await field.evaluate("s => s.selectedIndex")
+        key = secrets.token_hex(16)
+        self._menu = (key, page, field, options)
+        return {
+            "id": key, "selected": selected,
+            "options": [{"label": o["label"], "disabled": o["disabled"]} for o in options],
+        }
+
+    async def _choose_option(self, page: Any, key: str | None, index: int | None) -> None:
+        menu = self._menu
+        if not menu or menu[0] != key or menu[1] is not page:
+            raise ControlError("Dropdown expired. Open it again.")
+        self._menu = None
+        _, _, field, options = menu
+        try:
+            if (
+                index is None or not 0 <= index < len(options) or options[index]["disabled"]
+                or not await field.evaluate(
+                    "s => s.isConnected && !s.multiple && s.size <= 1 && !s.matches(':disabled')"
+                )
+                or await field.evaluate(self._OPTIONS) != options
+            ):
+                raise ControlError("Dropdown changed. Open it again.")
+            await field.select_option(index=index, timeout=2000)
+        finally:
+            await field.dispose()
 
     async def keyboard_type(self, text: str) -> dict[str, Any]:
         """Type into whatever element has focus."""
@@ -175,7 +231,7 @@ class PageController:
                     f"Page is {height}px tall; full-page screenshots are limited to "
                     f"{MAX_FULL_PAGE_HEIGHT}px. Scroll and take viewport screenshots instead.",
                 )
-        png = await page.screenshot(full_page=full_page, type="png")
+        png = await page.screenshot(full_page=full_page, type="png", scale="css")
         return {**await self._describe(page), "png_base64": base64.b64encode(png).decode()}
 
     async def evaluate(self, script: str) -> dict[str, Any]:

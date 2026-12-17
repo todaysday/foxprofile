@@ -1,5 +1,7 @@
 # OpenSpec TODO
 
+- [x] Viewer dropdowns (2026-12-17). Align screenshot pixels with click coordinates, handle native single selects and verify domain switching in the ordinary Viewer on Datalix.
+
 ## Camoufox Beta text input (2026-11-30)
 
 - [x] Use `fill("")` only to clear selector fields, then type text through `press_sequentially` without overriding Myuri timing; preserve focused `keyboard.type`, REST/MCP parameters, submit ordering and Viewer behavior.

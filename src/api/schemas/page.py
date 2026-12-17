@@ -29,6 +29,9 @@ class PressRequest(BaseModel):
 
 
 class ClickAtRequest(BaseModel):
+    viewer: bool = False
+    menu_id: str | None = Field(None, max_length=64)
+    option_index: int | None = Field(None, ge=0)
     x: float = Field(ge=0, description="Viewport X in CSS pixels, as on a screenshot")
     y: float = Field(ge=0, description="Viewport Y in CSS pixels, as on a screenshot")
 

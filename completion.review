@@ -879,3 +879,5 @@ runtime artifact receipt and separately assigned deployed acceptance are unchang
 Playwright sets both context and browser proxies. Juggler selects the context first, so launch credentials alone were insufficient. The runner now uses Camoufox's context authentication helper before tab restoration. Driver errors are sanitized. Code Simplifier review kept HTTP, direct and anonymous SOCKS5 outside the authenticated path.
 
 Three unit tests passed. An isolated Datalix Camoufox profile reproduced connection refusal with launch-only credentials and returned HTTP 200 for example.com and www.microsoft.com using the patched async helper. No production profile restart or release replacement.
+
+Viewer dropdown fix — CSS-pixel screenshots and native single-select choices bound to the original element. Datalix Camoufox test passed (selection, change event, stale option rejection, ordinary click). Live Viewer on pennyandporch opened the Microsoft domain menu and switched Outlook → Hotmail → Outlook without submitting. Original failure cause not isolated.

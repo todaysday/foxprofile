@@ -232,6 +232,12 @@ code { font-family: var(--data); font-size: 12.5px; background: var(--paper-sunk
 .viewer-tabs { display: flex; gap: 6px; padding: 8px 14px; overflow-x: auto; background: var(--paper); border-bottom: 1px solid var(--rule); }
 .viewer-tabs button { max-width: 220px; height: 30px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 7px; background: var(--paper-raised); color: var(--ink-2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .viewer-tabs button.active { border-color: var(--cover); color: var(--ink); font-weight: 600; }
+#viewer-options { position: fixed; margin: 0; padding: 0; border: 0; border-radius: 5px; box-shadow: 0 4px 16px #0003; }
+#viewer-options::backdrop { background: transparent; }
+#viewer-options { max-width: 90vw; max-height: 45vh; overflow: auto; }
+#viewer-options button { display: block; width: 100%; padding: 7px 14px; text-align: left; background: white; color: #222; }
+#viewer-options button:focus, #viewer-options button:hover { background: #e7efed; }
+#viewer-options button:disabled { color: #888; }
 .screen-wrap { flex: 1; overflow: auto; display: grid; place-items: start center; padding: 18px; }
 .screen-wrap img:not([src]) { display: none; }
 .screen-wrap img { max-width: 100%; border-radius: 8px; background: #fff; cursor: crosshair; box-shadow: 0 10px 30px -10px rgba(16,38,34,.35); }
@@ -1165,6 +1171,7 @@ async function openViewer(p) {
   await resumeViewer();
 }
 async function closeViewer() {
+  $("viewer-options")?.remove();
   panel?.files?.close();
   const viewer = ++viewerLifetime;
   ++viewerGeneration;
@@ -1215,7 +1222,13 @@ async function updateTabs() {
 async function act(method, path, body) {
   if (!viewing || manualActive) return;
   const viewer = viewerGeneration;
-  try { await api(method, path, body); } catch (e) { if (e.status !== 401) toast(e.message, true); }
+  try {
+    const result = await api(method, path, body);
+    if (viewer === viewerGeneration && body?.viewer && result?.menu) {
+      showViewerOptions(result.menu, body);
+      return;
+    }
+  } catch (e) { if (e.status !== 401) toast(e.message, true); }
   if (viewer === viewerGeneration) await updateScreen(true);
 }
 
@@ -1224,13 +1237,39 @@ $("v-back").onclick = () => act("POST", page("back"));
 $("v-reload").onclick = () => act("POST", page("press"), { key: "F5" });
 $("v-newtab").onclick = () => act("POST", page("tabs"), { url: null });
 $("v-nav").onsubmit = (e) => { e.preventDefault(); act("POST", page("navigate"), { url: $("v-url").value.trim() }); };
+function showViewerOptions(menu, point) {
+  $("viewer-options")?.remove();
+  const img = $("v-screen"), rect = img.getBoundingClientRect();
+  const viewer = viewerGeneration;
+  const dialog = h("dialog", { id: "viewer-options", "aria-label": "Options" });
+  menu.options.forEach((option, index) => {
+    const selected = index === menu.selected;
+    dialog.append(h("button", {
+      type: "button", disabled: option.disabled, autofocus: selected,
+      onclick: () => {
+        dialog.close();
+        if (viewer === viewerGeneration && !selected) {
+          act("POST", page("click-at"), { ...point, menu_id: menu.id, option_index: index });
+        }
+      },
+    }, (selected ? "✓ " : "") + option.label));
+  });
+  dialog.onclick = (e) => { if (e.target === dialog) dialog.close(); };
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+  const x = rect.left + point.x * rect.width / img.naturalWidth;
+  const y = rect.top + point.y * rect.height / img.naturalHeight;
+  dialog.style.left = Math.max(0, Math.min(x, innerWidth - dialog.offsetWidth)) + "px";
+  dialog.style.top = Math.max(0, Math.min(y, innerHeight - dialog.offsetHeight)) + "px";
+}
 $("v-screen").onclick = (e) => {
   if (manualActive || !viewing) return;
   const img = e.currentTarget, rect = img.getBoundingClientRect();
   if (!rect.width || !rect.height || !img.naturalWidth) return;
   const x = (e.clientX - rect.left) * (img.naturalWidth / rect.width);
   const y = (e.clientY - rect.top) * (img.naturalHeight / rect.height);
-  act("POST", page("click-at"), { x, y });
+  act("POST", page("click-at"), { x, y, viewer: true });
 };
 $("v-type").onsubmit = (e) => {
   e.preventDefault();

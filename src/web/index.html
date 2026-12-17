@@ -168,6 +168,15 @@ main { min-width: 0; padding: 26px 32px 40px; }
 .modal-head p { margin: 4px 0 0; color: var(--ink-2); font-size: 13.5px; }
 .modal-body { padding: 4px 22px 20px; }
 .modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 22px; border-top: 1px solid var(--rule); background: var(--paper); border-radius: 0 0 12px 12px; position: sticky; bottom: 0; }
+.ublock-option { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 16px; border:1px solid var(--rule); border-radius:10px; background:var(--paper); }
+.ublock-option strong { display:block; font-size:14px; }
+.ublock-option .hint { margin-top:4px; }
+.ublock-option input.ublock-switch { width:42px; height:24px; margin:0; padding:0; accent-color:var(--act); }
+.ublock-switch { appearance:none; width:42px; height:24px; flex:0 0 auto; border:1px solid var(--ink-3); border-radius:999px; background:var(--paper-sunk); cursor:pointer; position:relative; transition:background .15s,border-color .15s; }
+.ublock-switch::after { content:""; position:absolute; width:18px; height:18px; left:2px; top:2px; border-radius:50%; background:var(--paper-raised); box-shadow:0 1px 2px #0003; transition:transform .15s; }
+.ublock-switch:checked { background:var(--act); border-color:var(--act); }
+.ublock-switch:checked::after { transform:translateX(18px); }
+.ublock-switch:focus-visible { outline:2px solid var(--act); outline-offset:3px; }
 .inline-btns { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .inline-btns .btn { height: 34px; padding: 0 12px; font-size: 13px; }
 .msg { font-size: 13px; margin-top: 10px; min-height: 0; }
@@ -415,7 +424,7 @@ const I18N = {
     resolution_current_auto: "Đang dùng màn hình gốc đã lưu: {screen}",
     resolution_small: "Nhỏ ≤1440 px", resolution_medium: "Vừa 1441–1920 px",
     resolution_large: "Lớn >1920 px", resolution_current: "Đang dùng: {screen}",
-    resolution_create_hint: "Chọn chiều rộng màn hình.",
+    resolution_create_hint: "Chọn chiều rộng màn hình.", ublock: "uBlock Origin", ublock_hint: "Chặn quảng cáo và trình theo dõi trong Camoufox.", ublock_next_launch: "Thay đổi áp dụng từ lần mở trình duyệt tiếp theo.",
     resolution_edit_hint: "Chỉ đổi khi trình duyệt đã dừng. Profile đang tự động sẽ giữ màn hình gốc nếu không đổi lựa chọn.",
     proxy_label: "Proxy", proxy_hint: "user:pass@host:port, host:port:user:pass, hoặc socks5://... Để trống = kết nối trực tiếp.",
     check_proxy: "Kiểm tra proxy", cancel: "Huỷ", save: "Lưu thay đổi", checking: "Đang kiểm tra...",
@@ -474,7 +483,7 @@ const I18N = {
     resolution_current_auto: "Keeping saved original screen: {screen}",
     resolution_small: "Small ≤1440 px", resolution_medium: "Medium 1441–1920 px",
     resolution_large: "Large >1920 px", resolution_current: "Current: {screen}",
-    resolution_create_hint: "Choose a screen width.",
+    resolution_create_hint: "Choose a screen width.", ublock: "uBlock Origin", ublock_hint: "Block ads and trackers in Camoufox.", ublock_next_launch: "Changes take effect the next time the browser launches.",
     resolution_edit_hint: "Change only while the browser is stopped. Auto profiles keep their saved original if unchanged.",
     proxy_label: "Proxy", proxy_hint: "user:pass@host:port, host:port:user:pass, or socks5://... Blank = direct connection.",
     check_proxy: "Check proxy", cancel: "Cancel", save: "Save changes", checking: "Checking...",
@@ -1022,6 +1031,12 @@ async function openEditor(p) {
       [["camoufox", t("engine_camoufox")], ["chrome", t("engine_chrome")]].map(([v, label]) =>
         h("option", { value: v, selected: (p ? p.engine : "camoufox") === v }, label)));
     const resolution = h("select", { id: "f-resolution" });
+    const ublock = h("input", { id: "f-ublock", class: "ublock-switch", type: "checkbox", role: "switch",
+      "aria-label": t("ublock"), checked: p ? p.ublock_enabled !== false : true });
+    const ublockOption = h("div", { class: "ublock-option", id: "f-ublock-option" },
+      h("div", {}, h("strong", {}, t("ublock")), h("div", { class: "hint" }, t("ublock_hint")),
+        h("div", { class: "hint" }, t("ublock_next_launch"))), ublock);
+    const syncUblock = () => { ublockOption.style.display = engine.value === "camoufox" ? "flex" : "none"; };
     const syncResolution = () => {
       const previous = resolution.value || p?.resolution;
       let values;
@@ -1041,7 +1056,7 @@ async function openEditor(p) {
     const syncNote = () => { engineNote.style.display = !p && engine.value === "chrome" ? "" : "none"; };
     let osChosen = !!p;
     os.onchange = () => { osChosen = true; syncResolution(); };
-    engine.onchange = () => { if (!osChosen) os.value = engine.value === "chrome" || !panel?.personal ? "windows" : "linux"; syncNote(); syncResolution(); }; syncNote(); syncResolution();
+    engine.onchange = () => { if (!osChosen) os.value = engine.value === "chrome" || !panel?.personal ? "windows" : "linux"; syncNote(); syncResolution(); syncUblock(); }; syncNote(); syncResolution(); syncUblock();
     const proxy = h("input", { id: "f-proxy", value: p && p.proxy ? p.proxy : "", placeholder: "socks5://user:pass@host:port", autocomplete: "off", class: "data" });
     const tz = h("input", { id: "f-tz", value: p && p.timezone ? p.timezone : "", placeholder: t("tz_hint"), autocomplete: "off", class: "data" });
     const loc = h("input", { id: "f-locale", value: p && p.locale ? p.locale : "", placeholder: t("locale_hint"), autocomplete: "off", class: "data" });
@@ -1075,6 +1090,7 @@ async function openEditor(p) {
         timezone: tz.value.trim(), locale: loc.value.trim(), resolution: resolution.value };
       if (!p) body.engine = engine.value;
       else if (resolution.value === "auto") delete body.resolution;
+      if (engine.value === "camoufox") body.ublock_enabled = ublock.checked;
       try {
         if (p) { await api("PATCH", path, body); delete fingerprints[profileKey(p)]; toast(t("saved")); }
         else { await api("POST", "/profiles", body); toast(t("created", { name: body.name })); }
@@ -1088,6 +1104,7 @@ async function openEditor(p) {
         h("div", { class: "field-row" }, field(t("engine"), engine, p ? t("engine_locked") : null), field(t("os"), os)),
         engineNote,
         field(t("resolution"), resolution, t(p ? "resolution_edit_hint" : "resolution_create_hint")),
+        ublockOption,
         field(t("proxy_label"), proxy, t("proxy_hint")),
         h("div", { class: "inline-btns" }, check, checkIp),
         msg,

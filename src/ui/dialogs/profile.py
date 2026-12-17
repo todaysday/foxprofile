@@ -23,7 +23,7 @@ from .lifecycle import authorized, close_dialog, dialog_authorizer, scrub_dialog
 def open_profile_dialog(
     page: ft.Page,
     proxy_service: IProxyService,
-    on_save: Callable[[str, str, str, str, str, str, str], str | None],
+    on_save: Callable[[str, str, str, str, str, str, str, bool], str | None],
     profile: Profile | None = None,
     *,
     authorize: Callable[[], object] | None = None,
@@ -61,6 +61,11 @@ def open_profile_dialog(
         disabled=is_edit,
     )
     engine_dropdown.expand = 3
+    ublock_switch = ft.Switch(
+        label=get_string("ublock_origin"),
+        value=(getattr(profile, "ublock_enabled", True) if profile is not None else True),
+        visible=engine_dropdown.value == "camoufox",
+    )
     saved_resolution = getattr(profile, "saved_resolution", None) if profile is not None else None
     fingerprint = getattr(profile, "fingerprint", None) if profile is not None else None
     if not saved_resolution and isinstance(fingerprint, dict):
@@ -163,6 +168,9 @@ def open_profile_dialog(
         update_resolution_options()
         resolution_dropdown.disabled = is_running or engine_dropdown.value == "chrome"
         engine_note.visible = engine_dropdown.value == "chrome" and not is_edit
+        ublock_switch.visible = engine_dropdown.value == "camoufox"
+        if engine_dropdown.value == "chrome":
+            ublock_switch.value = True
         page.update()
 
     engine_dropdown.on_select = on_engine_change
@@ -246,7 +254,9 @@ def open_profile_dialog(
                 page.update()
                 return
 
-        error = on_save(name, proxy, os_type, timezone, locale, engine, resolution)
+        error = on_save(
+            name, proxy, os_type, timezone, locale, engine, resolution, ublock_switch.value
+        )
         if error:
             name_error.value = error
             name_error.visible = True
@@ -304,6 +314,7 @@ def open_profile_dialog(
                         ],
                     ),
                     engine_note,
+                    ublock_switch,
                     _field(get_string("resolution"), resolution_dropdown),
                     _field(
                         get_string("proxy_optional"), proxy_field, get_string("proxy_format_hint")

@@ -67,6 +67,7 @@ class FakeProtectedApplication:
                 locale="en-US",
                 engine="camoufox",
                 resolution="auto",
+                ublock_enabled=True,
             ),
             "profile-b": SimpleNamespace(
                 profile_id="id-b",
@@ -77,6 +78,7 @@ class FakeProtectedApplication:
                 locale="en-US",
                 engine="camoufox",
                 resolution="auto",
+                ublock_enabled=True,
             ),
         }
         self.coordinator_calls = 0
@@ -190,6 +192,7 @@ class FakeProtectedApplication:
             locale=fields.get("locale"),
             engine=fields.get("engine", "camoufox"),
             resolution=fields.get("resolution", "auto"),
+            ublock_enabled=fields.get("ublock_enabled", True),
         )
         self.profiles[profile.name] = profile
         if principal.kind is PrincipalKind.PERSONAL and principal.role is Role.USER:
@@ -1237,3 +1240,36 @@ def test_service_archive_paths_remain_pinned_across_replacement_races(
         denied = client.post(f"/api/v1/profiles/{own.profile_id}/export", json={}, headers=headers)
     assert denied.status_code == 403
     assert protected_file.read_text() == "unchanged"
+
+
+def test_real_protected_api_ublock_round_trip(real_api):
+    client, _, _, _, _ = real_api
+    headers = _mutation_headers(_login(client, "alice")["csrf_token"])
+    created = client.post("/api/v1/profiles", json={"name": "Adblock"}, headers=headers)
+    assert created.status_code == 201
+    assert created.json()["ublock_enabled"] is True
+    profile_id = created.json()["profile_id"]
+    path = f"/api/v1/profiles/id:{profile_id}"
+
+    changed = client.patch(path, json={"ublock_enabled": False}, headers=headers)
+    assert changed.status_code == 200
+    assert changed.json()["ublock_enabled"] is False
+    detail = client.get(path)
+    assert detail.status_code == 200
+    assert detail.json()["ublock_enabled"] is False
+    listing = client.get("/api/v1/profiles")
+    assert listing.status_code == 200
+    assert (
+        next(p for p in listing.json()["profiles"] if p["profile_id"] == profile_id)[
+            "ublock_enabled"
+        ]
+        is False
+    )
+
+    changed = client.patch(path, json={"proxy": ""}, headers=headers)
+    assert changed.status_code == 200
+    assert changed.json()["ublock_enabled"] is False
+    changed = client.patch(path, json={"ublock_enabled": True}, headers=headers)
+    assert changed.status_code == 200
+    assert changed.json()["ublock_enabled"] is True
+    assert client.get(path).json()["ublock_enabled"] is True

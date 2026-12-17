@@ -32,6 +32,11 @@ def runner_command(profile: Profile, *, automation: bool = False) -> list[str]:
         profile.locale or "",
         *(["--resolution", profile.resolution] if profile.engine == "camoufox" else []),
         *(["--automation"] if automation else []),
+        *(
+            ["--disable-ublock"]
+            if profile.engine == "camoufox" and not profile.ublock_enabled
+            else []
+        ),
     ]
 
 

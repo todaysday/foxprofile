@@ -566,10 +566,17 @@ class PersonalHandlers(AppHandlers):
             profile = self.binding.profile(identifier)
             profile_id = profile.profile_id
 
-            def save(name, proxy, os_type, timezone, locale, _engine, resolution):
+            def save(name, proxy, os_type, timezone, locale, _engine, resolution, ublock_enabled):
                 try:
                     self.binding.pm.update_profile(
-                        profile_id, name, proxy, os_type, timezone, locale, resolution=resolution
+                        profile_id,
+                        name,
+                        proxy,
+                        os_type,
+                        timezone,
+                        locale,
+                        resolution=resolution,
+                        ublock_enabled=ublock_enabled,
                     )
                     self.refresh()
                 except (DomainError, CatalogOperationError) as error:
@@ -587,10 +594,17 @@ class PersonalHandlers(AppHandlers):
         self.perform(effect)
 
     def open_add_dialog(self):
-        def save(name, proxy, os_type, timezone, locale, engine, resolution):
+        def save(name, proxy, os_type, timezone, locale, engine, resolution, ublock_enabled):
             try:
                 self.binding.pm.add_profile(
-                    name, proxy, os_type, timezone, locale, engine, resolution
+                    name,
+                    proxy,
+                    os_type,
+                    timezone,
+                    locale,
+                    engine,
+                    resolution,
+                    ublock_enabled=ublock_enabled,
                 )
                 self.refresh()
             except (DomainError, CatalogOperationError) as error:

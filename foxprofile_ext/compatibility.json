@@ -433,6 +433,13 @@
             "required": false,
             "default": "'auto'",
             "annotation": "str"
+          },
+          {
+            "name": "ublock_enabled",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "True",
+            "annotation": "bool"
           }
         ],
         "returns": "Profile"
@@ -5257,6 +5264,13 @@
             "required": false,
             "default": "'auto'",
             "annotation": "str"
+          },
+          {
+            "name": "ublock_enabled",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "True",
+            "annotation": "bool"
           }
         ],
         "returns": "int"

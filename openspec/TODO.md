@@ -1,5 +1,8 @@
 # OpenSpec TODO
 
+- [x] Add an enabled-by-default uBlock Origin switch to Camoufox profile creation and editing. Verify persistence and add-on exclusion at launch.
+- [ ] Confirm loaded extension state independently from launch configuration in a disposable Camoufox profile. The browser support page stalled during verification.
+
 - [x] Show pending, successful and failed clicks in the ordinary Viewer. Verify separate queued results and clear feedback when the viewer closes.
 
 - [ ] IND008: verify full TLS Worker round trip for ordinary Viewer direct typing, paste, keyboard navigation, wheel and drag-release controls with scaled coordinates. Verify native OS clipboard paste separately; the isolated Chromium fixture used synthetic Unicode paste and a local route adapter.

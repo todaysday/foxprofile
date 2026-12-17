@@ -116,7 +116,15 @@ class DesktopProfileManager:
         return list(b.application.list_profiles(b.actor()))
 
     def add_profile(
-        self, name, proxy, os_type, timezone=None, locale=None, engine="camoufox", resolution="auto"
+        self,
+        name,
+        proxy,
+        os_type,
+        timezone=None,
+        locale=None,
+        engine="camoufox",
+        resolution="auto",
+        ublock_enabled=True,
     ):
         b = self.binding
         b.application.create_profile(
@@ -128,6 +136,7 @@ class DesktopProfileManager:
             locale=locale or None,
             engine=engine,
             resolution=resolution,
+            ublock_enabled=ublock_enabled,
         )
         return True
 
@@ -140,6 +149,7 @@ class DesktopProfileManager:
         new_timezone=None,
         new_locale=None,
         resolution=None,
+        ublock_enabled=None,
     ):
         b = self.binding
         b.application.update_profile(
@@ -152,6 +162,7 @@ class DesktopProfileManager:
                 "timezone": new_timezone or None,
                 "locale": new_locale or None,
                 **({"resolution": resolution} if resolution is not None else {}),
+                **({"ublock_enabled": ublock_enabled} if ublock_enabled is not None else {}),
             },
         )
         return True

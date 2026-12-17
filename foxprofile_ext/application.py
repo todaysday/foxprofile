@@ -51,6 +51,7 @@ class VisibleProfileDTO:
     os_type: str = "linux"
     engine: str = "camoufox"
     resolution: str = "auto"
+    ublock_enabled: bool = True
     proxy: str = ""
     timezone: str | None = None
     locale: str | None = None
@@ -353,6 +354,7 @@ class ProtectedApplication:
                         os_type=profile.os_type,
                         engine=profile.engine,
                         resolution=profile.resolution,
+                        ublock_enabled=profile.ublock_enabled,
                         proxy=mask_proxy(profile.proxy),
                         timezone=profile.timezone,
                         locale=profile.locale,
@@ -414,8 +416,11 @@ class ProtectedApplication:
         locale: str | None = None,
         engine: str = "camoufox",
         resolution: str = "auto",
+        ublock_enabled: bool = True,
     ) -> Profile:
         """Create one profile and its ordinary creator grant under the catalog lock."""
+        if type(ublock_enabled) is not bool or (engine == "chrome" and not ublock_enabled):
+            raise DomainError(ErrorCode.VALIDATION_ERROR)
         if os_type is None:
             os_type = "windows" if engine == "chrome" else "linux"
         self._validate_profile_fields(
@@ -435,6 +440,7 @@ class ProtectedApplication:
                 locale=locale,
                 engine=engine,
                 resolution=resolution,
+                ublock_enabled=ublock_enabled,
             )
 
     def update_profile(
@@ -444,7 +450,7 @@ class ProtectedApplication:
         fields: Mapping[str, object],
     ) -> Profile:
         if not isinstance(fields, Mapping) or not set(fields).issubset(
-            {"name", "proxy", "os_type", "timezone", "locale", "resolution"}
+            {"name", "proxy", "os_type", "timezone", "locale", "resolution", "ublock_enabled"}
         ):
             raise DomainError(ErrorCode.VALIDATION_ERROR)
         with catalog_lock(self._catalog.lock_path):
@@ -458,6 +464,7 @@ class ProtectedApplication:
                 "timezone": profile.timezone,
                 "locale": profile.locale,
                 "resolution": profile.resolution,
+                "ublock_enabled": profile.ublock_enabled,
             }
             values.update(fields)
             name = values["name"]
@@ -466,6 +473,11 @@ class ProtectedApplication:
             timezone = values["timezone"]
             locale = values["locale"]
             resolution = values["resolution"]
+            ublock_enabled = values["ublock_enabled"]
+            if type(ublock_enabled) is not bool or (
+                profile.engine == "chrome" and not ublock_enabled
+            ):
+                raise DomainError(ErrorCode.VALIDATION_ERROR)
             self._validate_profile_fields(
                 name, proxy, os_type, timezone, locale, profile.engine, resolution
             )
@@ -490,6 +502,7 @@ class ProtectedApplication:
                 timezone=timezone,
                 locale=locale,
                 resolution=resolution,
+                ublock_enabled=ublock_enabled,
             )
 
     def delete_profile(self, principal: PrincipalDTO | None, identifier: str) -> None:

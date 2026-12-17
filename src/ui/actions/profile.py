@@ -46,6 +46,7 @@ def edit_profile(
         locale: str,
         _engine: str,
         resolution: str,
+        ublock_enabled: bool,
     ) -> str | None:
         if new_name != original and bl.is_running(original):
             return get_string("stop_before_rename")
@@ -59,6 +60,7 @@ def edit_profile(
                 timezone,
                 locale,
                 resolution=resolution,
+                ublock_enabled=ublock_enabled,
             )
 
         if resolution != getattr(profile, "resolution", "auto"):
@@ -93,10 +95,20 @@ def add_profile(
         locale: str,
         engine: str,
         resolution: str,
+        ublock_enabled: bool,
     ) -> str | None:
         if engine == "chrome" and (reason := chrome_prefetch.unsupported_reason()):
             return get_string("chrome_engine_unsupported", reason=reason)
-        if pm.add_profile(name, proxy, os_type, timezone, locale, engine, resolution):
+        if pm.add_profile(
+            name,
+            proxy,
+            os_type,
+            timezone,
+            locale,
+            engine,
+            resolution,
+            ublock_enabled=ublock_enabled,
+        ):
             log(get_string("created_profile", name=name))
             if engine == "chrome":
                 chrome_prefetch.start(log)

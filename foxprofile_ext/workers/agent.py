@@ -1978,11 +1978,14 @@ def _profile_from_payload(value: object, profile_id: str, run_id: str) -> Profil
     timezone = profile.get("timezone")
     locale = profile.get("locale")
     resolution = profile.get("resolution", "auto")
+    ublock_enabled = profile.get("ublock_enabled", True)
     if (
         supplied_id != profile_id
         or not isinstance(original_name, str)
         or not original_name.strip()
         or engine not in ENGINES
+        or type(ublock_enabled) is not bool
+        or (engine == "chrome" and not ublock_enabled)
         or not isinstance(resolution, str)
         or resolution not in RESOLUTIONS
         or (engine == "chrome" and resolution != "auto")
@@ -2002,7 +2005,9 @@ def _profile_from_payload(value: object, profile_id: str, run_id: str) -> Profil
         raise DomainError(ErrorCode.VALIDATION_ERROR)
     # The run ID is a private per-run data-directory alias. The canonical
     # profile_id remains unchanged for identity and Master authorization.
-    return Profile(run_id, proxy, os_type, timezone, locale, engine, profile_id, resolution)
+    return Profile(
+        run_id, proxy, os_type, timezone, locale, engine, profile_id, resolution, ublock_enabled
+    )
 
 
 def _request_signature(message: dict[str, Any]) -> str:

@@ -87,6 +87,7 @@ class ProfileManager:
                                 or p_data.get("resolution") == "auto"
                             )
                             else "auto",
+                            "ublock_enabled": p_data.get("ublock_enabled", True),
                             "profile_id": p_data.get("profile_id") or str(uuid.uuid4()),
                         }
                         self.profiles[name] = Profile(**clean_data)
@@ -151,10 +152,13 @@ class ProfileManager:
         engine: str = "camoufox",
         resolution: str = "auto",
         profile_id: str | None = None,
+        ublock_enabled: bool = True,
     ) -> bool:
         with self._lock:
             if self._find_by_casefold(name) is not None:
                 return False
+            if type(ublock_enabled) is not bool or (engine == "chrome" and not ublock_enabled):
+                raise ValueError("Invalid ublock_enabled for engine")
             resolution = resolve_resolution(resolution, engine, os_type)
             # Create directory before touching profiles.json so a mkdir failure
             # does not leave an entry with no data dir on disk.
@@ -171,6 +175,7 @@ class ProfileManager:
                 locale=locale or None,
                 engine=engine,
                 resolution=resolution,
+                ublock_enabled=ublock_enabled,
                 profile_id=profile_id or str(uuid.uuid4()),
             )
             self.profiles[name] = profile
@@ -193,12 +198,18 @@ class ProfileManager:
         new_timezone: str | None = None,
         new_locale: str | None = None,
         resolution: str | None = None,
+        ublock_enabled: bool | None = None,
     ) -> bool:
         """Replace every field; a None/empty timezone or locale means automatic."""
         with self._lock:
             if original_name not in self.profiles:
                 return False
             current = self.profiles[original_name]
+            if ublock_enabled is not None and (
+                type(ublock_enabled) is not bool
+                or (current.engine == "chrome" and not ublock_enabled)
+            ):
+                raise ValueError("Invalid ublock_enabled for engine")
             if resolution is not None and (
                 resolution not in RESOLUTIONS
                 or (current.engine == "chrome" and resolution != "auto")
@@ -250,6 +261,7 @@ class ProfileManager:
                 profile.timezone,
                 profile.locale,
                 profile.resolution,
+                profile.ublock_enabled,
             )
             profile.name = new_name
             profile.proxy = new_proxy or None
@@ -258,6 +270,8 @@ class ProfileManager:
             profile.locale = new_locale or None
             if resolution is not None:
                 profile.resolution = resolution
+            if ublock_enabled is not None:
+                profile.ublock_enabled = ublock_enabled
 
             if new_name != original_name:
                 del self.profiles[original_name]
@@ -280,6 +294,7 @@ class ProfileManager:
                     profile.timezone,
                     profile.locale,
                     profile.resolution,
+                    profile.ublock_enabled,
                 ) = previous
                 raise
             logger.info("Updated profile: %s -> %s", original_name, new_name)

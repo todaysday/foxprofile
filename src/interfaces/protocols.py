@@ -17,6 +17,7 @@ class IProfileManager(Protocol):
         locale: str | None = None,
         engine: str = "camoufox",
         resolution: str = "auto",
+        ublock_enabled: bool = True,
     ) -> bool: ...
 
     def update_profile(
@@ -28,6 +29,7 @@ class IProfileManager(Protocol):
         new_timezone: str | None = None,
         new_locale: str | None = None,
         resolution: str | None = None,
+        ublock_enabled: bool | None = None,
     ) -> bool: ...
 
     def delete_profile(self, name: str) -> bool: ...

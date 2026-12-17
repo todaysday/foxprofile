@@ -392,6 +392,7 @@ async def run_browser(
     *,
     automation: bool = False,
     resolution: str = "auto",
+    ublock_enabled: bool = True,
 ) -> int:
     profile_dir = os.path.join(os.getcwd(), DATA_DIR, profile_name)
 
@@ -438,6 +439,10 @@ async def run_browser(
 
             prepare_owner_registry()
         launch_config.update(camoufox_runtime_options(HEADLESS, automation=automation))
+        if not ublock_enabled:
+            from camoufox.addons import DefaultAddons
+
+            launch_config["exclude_addons"] = [DefaultAddons.UBO]
         from foxprofile_ext.config import extension_enabled
 
         if extension_enabled():
@@ -567,6 +572,9 @@ async def _async_main() -> int:
     automation = "--automation" in options
     if automation:
         options.remove("--automation")
+    ublock_enabled = "--disable-ublock" not in options
+    if not ublock_enabled:
+        options.remove("--disable-ublock")
     if not options:
         resolution = "auto"
     elif len(options) == 2 and options[0] == "--resolution" and options[1] in RESOLUTIONS:
@@ -574,7 +582,9 @@ async def _async_main() -> int:
     else:
         _safe_print("LAUNCH_FAILED: Invalid runner mode")
         return 1
-    return await run_browser(*sys.argv[1:6], automation=automation, resolution=resolution)
+    return await run_browser(
+        *sys.argv[1:6], automation=automation, resolution=resolution, ublock_enabled=ublock_enabled
+    )
 
 
 if __name__ == "__main__":

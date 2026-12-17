@@ -1,5 +1,9 @@
 # Completion review
 
+## Camoufox uBlock Origin preference
+
+Code Simplifier review retained the protected profile busy check and corrected the switch styling. Protected API, archive, desktop and web tests cover the enabled default and saved false value. The installed Camoufox launch configuration included, excluded and included the bundled extension path across three isolated checks. The browser support page did not respond, so this verifies configuration only.
+
 ## Ordinary Viewer click feedback
 
 Code Simplifier review replaced continuous position polling with a single position calculation and cleanup when the Viewer changes. Two isolated Chromium tests passed. Controlled responses verified scaled placement, two queued clicks, success and HTTP failure, timed removal and a late response after closing. The check mark confirms command completion only.

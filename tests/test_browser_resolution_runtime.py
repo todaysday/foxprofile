@@ -12,7 +12,10 @@ from src.services.browser import process, runner
 
 @pytest.mark.parametrize("resolution", RESOLUTIONS[1:])
 @pytest.mark.parametrize("protected", [False, True])
-def test_resolution_launch_geometry_and_display(monkeypatch, tmp_path, resolution, protected):
+@pytest.mark.parametrize("ublock_enabled", [False, True])
+def test_resolution_launch_geometry_and_display(
+    monkeypatch, tmp_path, resolution, protected, ublock_enabled
+):
     from foxprofile_ext import config
     from foxprofile_ext.files import native
     from foxprofile_ext.runtime import cache
@@ -63,11 +66,25 @@ def test_resolution_launch_geometry_and_display(monkeypatch, tmp_path, resolutio
     monkeypatch.setattr(runner.xvfb, "clear", lambda: None)
 
     assert (
-        asyncio.run(runner.run_browser("p", "None", "linux", locale="en-US", resolution=resolution))
+        asyncio.run(
+            runner.run_browser(
+                "p",
+                "None",
+                "linux",
+                locale="en-US",
+                resolution=resolution,
+                ublock_enabled=ublock_enabled,
+            )
+        )
         == 1
     )
     width, height = map(int, resolution.split("x"))
     assert seen["display"] == {"screen": f"{resolution}x24"}
+    from camoufox.addons import DefaultAddons
+
+    assert seen["launch"].get("exclude_addons", []) == (
+        [] if ublock_enabled else [DefaultAddons.UBO]
+    )
     geometry = seen["launch"]["config"]
     assert (geometry["screen.width"], geometry["screen.height"]) == (width, height)
     assert (geometry["window.outerWidth"], geometry["window.outerHeight"]) == (width, height)
@@ -106,3 +123,15 @@ def test_auto_uses_original_display_policy(monkeypatch):
     monkeypatch.setattr(runner, "VirtualDisplay", Display)
     runner.start_virtual_display({"headless": "virtual", "fingerprint": {}})
     assert seen == {}
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+@pytest.mark.parametrize("automation", [True, False])
+def test_ublock_command_preserves_launch_options(enabled, automation):
+    profile = Profile(name="p", resolution="1280x720", ublock_enabled=enabled)
+    command = process.runner_command(profile, automation=automation)
+    assert ("--disable-ublock" in command) is not enabled
+    assert ("--automation" in command) is automation
+    assert command[command.index("--resolution") + 1] == "1280x720"
+    chrome = Profile(name="c", engine="chrome", ublock_enabled=enabled)
+    assert "--disable-ublock" not in process.runner_command(chrome)

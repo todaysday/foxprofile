@@ -20,6 +20,7 @@ class ProfileCreate(BaseModel):
     )
 
     resolution: StrictStr = "auto"
+    ublock_enabled: StrictBool = True
 
 
 class ProfileUpdate(BaseModel):
@@ -34,6 +35,7 @@ class ProfileUpdate(BaseModel):
     locale: StrictStr | None = Field(None, description='"" switches back to automatic')
     engine: StrictStr | None = Field(None, description="Cannot be changed; only the current value")
     resolution: StrictStr | None = None
+    ublock_enabled: StrictBool | None = None
 
 
 class ProfileResponse(BaseModel):
@@ -44,6 +46,7 @@ class ProfileResponse(BaseModel):
     locale: str | None = None
     engine: str = "camoufox"
     resolution: str = "auto"
+    ublock_enabled: bool = True
     data_dir: str
     is_running: bool
 

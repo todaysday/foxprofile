@@ -42,6 +42,7 @@ def profile_response(profile: Profile, bl: IBrowserLauncher) -> ProfileResponse:
         locale=profile.locale,
         engine=profile.engine,
         resolution=profile.resolution,
+        ublock_enabled=profile.ublock_enabled,
         data_dir=os.path.join(os.getcwd(), DATA_DIR, profile.name),
         is_running=bl.is_running(profile.name),
     )

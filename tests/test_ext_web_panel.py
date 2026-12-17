@@ -852,6 +852,36 @@ def test_resolution_editor_card_and_engine_running_guards(panel_page):
     )
 
 
+def test_ublock_switch_defaults_edits_and_hides_for_chrome(panel_page):
+    page, state = panel_page
+    camoufox, chrome = state.profiles
+    camoufox.update(ublock_enabled=False, state="stopped", is_running=False)
+    chrome.update(ublock_enabled=True, state="stopped", is_running=False)
+    login(page)
+
+    page.get_by_role("button", name="Edit: Fixture A", exact=True).click()
+    switch = page.get_by_role("switch", name="uBlock Origin")
+    assert not switch.is_checked()
+    switch.check()
+    page.locator(".modal").get_by_role("button", name="Save changes", exact=True).click()
+    assert any(req[0] == "PATCH" and req[2].get("ublock_enabled") is True for req in state.requests)
+
+    page.get_by_role("button", name="Edit: Fixture B", exact=True).click()
+    assert page.locator("#f-ublock-option").is_hidden()
+    page.locator(".modal").get_by_role("button", name="Close", exact=True).click()
+
+    page.locator("#new-btn").click()
+    switch = page.get_by_role("switch", name="uBlock Origin")
+    assert switch.is_checked()
+    page.locator("#f-engine").select_option("chrome")
+    assert page.locator("#f-ublock-option").is_hidden()
+    page.locator("#f-engine").select_option("camoufox")
+    assert switch.is_checked()
+    page.locator("#f-name").fill("Fixture uBlock default")
+    page.locator(".modal").get_by_role("button", name="Create profile", exact=True).click()
+    assert any(req[0] == "POST" and req[2].get("ublock_enabled") is True for req in state.requests)
+
+
 def test_late_profile_detail_cannot_open_editor_for_next_actor(panel_page):
     page, state = panel_page
     login(page)

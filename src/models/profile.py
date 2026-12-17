@@ -159,6 +159,7 @@ class Profile:
     # Local catalog identity. Portable profile archives deliberately omit it.
     profile_id: str = ""
     resolution: str = "auto"
+    ublock_enabled: bool = True
 
     def __post_init__(self) -> None:
         if not self.profile_id:

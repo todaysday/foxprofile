@@ -112,6 +112,7 @@ def _protected_profile_response(profile, is_running: bool) -> dict[str, object]:
         "locale": profile.locale,
         "engine": profile.engine,
         "resolution": profile.resolution,
+        "ublock_enabled": profile.ublock_enabled,
         "is_running": is_running,
     }
 
@@ -138,6 +139,7 @@ def list_profiles(
                         "os_type": profile.os_type,
                         "engine": profile.engine,
                         "resolution": profile.resolution,
+                        "ublock_enabled": profile.ublock_enabled,
                         "proxy": profile.proxy,
                         "timezone": profile.timezone,
                         "locale": profile.locale,
@@ -181,6 +183,8 @@ def create_profile(
         os_type = "windows" if body.engine == "chrome" or principal is None else "linux"
     _require_os(os_type)
     _require_engine(body.engine)
+    if body.engine == "chrome" and not body.ublock_enabled:
+        raise HTTPException(status_code=400, detail="uBlock is unavailable for Chrome")
     _require_resolution(body.resolution, body.engine, os_type, creating=True)
     _require_geo(body.timezone, body.locale)
 
@@ -200,6 +204,7 @@ def create_profile(
                 locale=body.locale or None,
                 engine=body.engine,
                 resolution=body.resolution,
+                ublock_enabled=body.ublock_enabled,
             )
         except DomainError as error:
             raise domain_http_error(error) from error
@@ -220,6 +225,7 @@ def create_profile(
         body.locale or None,
         body.engine,
         body.resolution,
+        ublock_enabled=body.ublock_enabled,
     ):
         raise HTTPException(status_code=409, detail="Profile already exists")
 
@@ -286,6 +292,11 @@ def update_profile(
                 status_code=400,
                 detail="A profile's engine cannot be changed; create a new profile instead",
             )
+        if "ublock_enabled" in supplied and (
+            supplied["ublock_enabled"] is None
+            or (current == "chrome" and not supplied["ublock_enabled"])
+        ):
+            raise HTTPException(status_code=400, detail="Invalid ublock_enabled for engine")
         if "resolution" in supplied:
             _require_resolution(supplied["resolution"], current, current_os)
         if "os_type" in supplied:
@@ -328,6 +339,9 @@ def update_profile(
     new_timezone = supplied.get("timezone", profile.timezone)
     new_locale = supplied.get("locale", profile.locale)
     new_resolution = supplied.get("resolution", profile.resolution)
+    new_ublock = supplied.get("ublock_enabled", profile.ublock_enabled)
+    if new_ublock is None or (profile.engine == "chrome" and not new_ublock):
+        raise HTTPException(status_code=400, detail="Invalid ublock_enabled for engine")
     _require_resolution(new_resolution, profile.engine, profile.os_type)
     if new_resolution == "auto" and profile.resolution != "auto":
         raise HTTPException(status_code=400, detail="Cannot switch resolution to auto")
@@ -367,6 +381,7 @@ def update_profile(
                 new_timezone or None,
                 new_locale or None,
                 new_resolution,
+                ublock_enabled=new_ublock,
             ):
                 raise HTTPException(status_code=409, detail="Update failed (name conflict?)")
     except ProfileBusyError as error:

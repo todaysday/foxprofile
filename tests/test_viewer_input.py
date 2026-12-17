@@ -88,3 +88,44 @@ def test_viewer_input_orders_actions_and_preserves_local_fields(viewer):
         "requests.find(r => r.action === 'gesture' && r.body.kind === 'drag').body"
     )
     assert drag["endX"] > drag["x"] and drag["endY"] > drag["y"]
+
+
+def test_click_feedback_tracks_queued_results_and_viewer_close(viewer):
+    page = viewer
+    page.evaluate("""() => {
+      const original = window.fetch;
+      window.resolvers = [];
+      window.fetch = (url, options) => url.endsWith('/click-at')
+        ? new Promise(resolve => resolvers.push(resolve)) : original(url, options);
+    }""")
+    screen = page.locator("#v-screen")
+    screen.click(position={"x": 40, "y": 50})
+    screen.click(position={"x": 100, "y": 110})
+    markers = page.locator(".click-feedback")
+    assert markers.count() == 2
+    box = screen.bounding_box()
+    marker = markers.nth(0).bounding_box()
+    assert abs(marker["x"] + marker["width"] / 2 - box["x"] - 40) < 2
+    assert abs(marker["y"] + marker["height"] / 2 - box["y"] - 50) < 2
+    assert markers.nth(0).inner_text() == ""
+    page.wait_for_function("resolvers.length === 1")
+    page.evaluate(
+        "resolvers[0](new Response('{}', {headers: {'Content-Type': 'application/json'}}))"
+    )
+    page.wait_for_function("document.querySelector('.click-feedback.success')")
+    page.wait_for_function("resolvers.length === 2")
+    page.evaluate(
+        "resolvers[1](new Response(JSON.stringify({detail:'failed'}), {status: 500, headers: {'Content-Type': 'application/json'}}))"
+    )
+    page.wait_for_function("document.querySelector('.click-feedback.failure')")
+    assert markers.nth(0).inner_text() == "✓"
+    assert markers.nth(1).inner_text() == "×"
+    page.wait_for_function("!document.querySelector('.click-feedback')")
+    screen.click(position={"x": 40, "y": 50})
+    page.wait_for_function("resolvers.length === 3")
+    page.evaluate("closeViewer()")
+    page.wait_for_function("!document.querySelector('.click-feedback')")
+    page.evaluate(
+        "resolvers[2](new Response('{}', {headers: {'Content-Type': 'application/json'}}))"
+    )
+    assert markers.count() == 0

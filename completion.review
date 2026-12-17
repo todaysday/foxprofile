@@ -1,5 +1,9 @@
 # Completion review
 
+## Ordinary Viewer click feedback
+
+Code Simplifier review replaced continuous position polling with a single position calculation and cleanup when the Viewer changes. Two isolated Chromium tests passed. Controlled responses verified scaled placement, two queued clicks, success and HTTP failure, timed removal and a late response after closing. The check mark confirms command completion only.
+
 ## Stage 5 — source-fidelity re-review
 
 - Finding: MB-11/N06 did not explicitly cover cleanup after tab closure or connection expiry; gateway failure cleanup was also untested. Source: `openspec/changes/add-multi-user-manual-browser-workflow/references/inputs/FoxProfile_noVNC_Manual_Handoff.md`, §8 and §12/#6.

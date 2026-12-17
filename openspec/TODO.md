@@ -1,5 +1,7 @@
 # OpenSpec TODO
 
+- [x] Show pending, successful and failed clicks in the ordinary Viewer. Verify separate queued results and clear feedback when the viewer closes.
+
 - [ ] IND008: verify full TLS Worker round trip for ordinary Viewer direct typing, paste, keyboard navigation, wheel and drag-release controls with scaled coordinates. Verify native OS clipboard paste separately; the isolated Chromium fixture used synthetic Unicode paste and a local route adapter.
 
 - [x] Viewer dropdowns (2026-12-17). Align screenshot pixels with click coordinates, handle native single selects and verify domain switching in the ordinary Viewer on Datalix.

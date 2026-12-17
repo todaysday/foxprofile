@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Changed / Thay đổi
+- The Viewer marks each click with a ring while waiting, then a check or cross when the command succeeds or fails. / Viewer đánh dấu từng cú nhấp bằng vòng tròn khi chờ, sau đó hiện dấu tích hoặc dấu nhân khi lệnh thành công hoặc thất bại.
 - New Camoufox profiles use screen width to select a size. Small is the default on all operating systems (up to 1440 px), Medium covers 1441–1920 px and Large starts at 1921 px. Each profile keeps its exact resolution until edited. / Profile Camoufox mới chọn kích thước theo chiều rộng màn hình. Nhỏ là mặc định trên mọi hệ điều hành (tối đa 1440 px), Vừa từ 1441 đến 1920 px và Lớn từ 1921 px. Profile giữ nguyên độ phân giải cho đến khi chỉnh sửa.
 - The ordinary Viewer now supports direct typing, paste, keyboard navigation, wheel scrolling and drag on release, with screenshot-scaled coordinates. / Viewer thông thường hiện hỗ trợ gõ trực tiếp, dán, điều hướng bàn phím, cuộn bánh xe và kéo-thả khi nhả chuột, với tọa độ được scale theo ảnh chụp.
 - Raised the Python minimum to 3.11 (initial automation runtime 3.12) and pinned Playwright/driver 1.62.0, Camoufox 0.5.10b2, source-built Myuri 5.1.0 and Cursory 2.1.0. / Nâng Python tối thiểu lên 3.11 (runtime automation ban đầu 3.12), khóa Playwright/driver 1.62.0, Camoufox 0.5.10b2, Myuri 5.1.0 build từ source và Cursory 2.1.0.

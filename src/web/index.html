@@ -238,7 +238,10 @@ code { font-family: var(--data); font-size: 12.5px; background: var(--paper-sunk
 #viewer-options button { display: block; width: 100%; padding: 7px 14px; text-align: left; background: white; color: #222; }
 #viewer-options button:focus, #viewer-options button:hover { background: #e7efed; }
 #viewer-options button:disabled { color: #888; }
-.screen-wrap { flex: 1; overflow: auto; display: grid; place-items: start center; padding: 18px; }
+.screen-wrap { position: relative; flex: 1; overflow: auto; display: grid; place-items: start center; padding: 18px; }
+.click-feedback { position: absolute; z-index: 2; width: 26px; height: 26px; border: 3px solid currentColor; border-radius: 50%; background: var(--paper-raised); color: var(--warn); display: grid; place-items: center; font: bold 18px sans-serif; transform: translate(-50%, -50%); pointer-events: none; }
+.click-feedback.success { color: var(--ok); }
+.click-feedback.failure { color: var(--err); }
 .screen-wrap img:not([src]) { display: none; }
 .screen-wrap img { max-width: 100%; border-radius: 8px; background: #fff; cursor: crosshair; box-shadow: 0 10px 30px -10px rgba(16,38,34,.35); }
 .viewer-type { display: flex; gap: 8px; padding: 10px 14px; background: var(--paper); border-top: 1px solid var(--rule); }
@@ -1286,7 +1289,7 @@ async function openViewer(p) {
     await closeViewer();
     if (viewerLifetime !== previous + 1) return;
   }
-  ++viewerLifetime; ++viewerGeneration;
+  ++viewerLifetime; advanceViewerGeneration();
   viewing = profileLocator(p);
   $("v-name").textContent = p.name;
   $("viewer").classList.remove("hidden");
@@ -1296,7 +1299,7 @@ async function closeViewer() {
   $("viewer-options")?.remove();
   panel?.files?.close();
   const viewer = ++viewerLifetime;
-  ++viewerGeneration;
+  advanceViewerGeneration();
   if (manualActive) await panel?.manual?.close(false);
   if (viewer !== viewerLifetime) return;
   clearInterval(viewTimer); viewTimer = null; viewing = null;
@@ -1339,10 +1342,10 @@ async function updateTabs() {
   const active = tabs.find((x) => x.active);
   if (active && document.activeElement !== $("v-url")) $("v-url").value = active.url;
   $("v-tabs").replaceChildren(...tabs.map((x) => h("button", { class: x.active ? "active" : "", title: x.url,
-    onclick: () => { if (viewer === viewerGeneration) { ++viewerGeneration; act("POST", page(`tabs/${x.index}/select`)); } } }, x.title || x.url)));
+    onclick: () => { if (viewer === viewerGeneration) { advanceViewerGeneration(); act("POST", page(`tabs/${x.index}/select`)); } } }, x.title || x.url)));
 }
 let actionQueue = Promise.resolve(), pendingText = null, refreshTimer = null;
-function act(method, path, body) {
+function act(method, path, body, feedback = null) {
   flushWheel();
   const viewer = viewerGeneration, actor = actorGeneration;
   if (path.endsWith("/keyboard") && pendingText?.viewer === viewer && pendingText.actor === actor && pendingText.body.text.length + body.text.length <= 20000) {
@@ -1353,14 +1356,15 @@ function act(method, path, body) {
   const text = pendingText;
   actionQueue = actionQueue.then(async () => {
     if (pendingText === text) pendingText = null;
-    if (!viewing || manualActive || viewer !== viewerGeneration || actor !== actorGeneration) return;
+    if (!viewing || manualActive || viewer !== viewerGeneration || actor !== actorGeneration) { feedback?.remove(); return; }
     try {
       const result = await api(method, path, body);
+      finishClickFeedback(feedback, true, viewer, actor);
       if (viewer === viewerGeneration && body?.viewer && result?.menu) {
         showViewerOptions(result.menu, body);
         return;
       }
-    } catch (e) { if (e.status !== 401) toast(e.message, true); }
+    } catch (e) { finishClickFeedback(feedback, false, viewer, actor); if (e.status !== 401) toast(e.message, true); }
     if (viewer === viewerGeneration) {
       clearTimeout(refreshTimer);
       refreshTimer = setTimeout(() => { if (viewer === viewerGeneration) updateScreen(true); }, 80);
@@ -1372,7 +1376,7 @@ function act(method, path, body) {
 $("v-close").onclick = closeViewer;
 $("v-back").onclick = () => act("POST", page("back"));
 $("v-reload").onclick = () => act("POST", page("press"), { key: "F5" });
-$("v-newtab").onclick = () => { ++viewerGeneration; act("POST", page("tabs"), { url: null }); };
+$("v-newtab").onclick = () => { advanceViewerGeneration(); act("POST", page("tabs"), { url: null }); };
 $("v-nav").onsubmit = (e) => { e.preventDefault(); act("POST", page("navigate"), { url: $("v-url").value.trim() }); };
 function showViewerOptions(menu, point) {
   $("viewer-options")?.remove();
@@ -1401,6 +1405,27 @@ function showViewerOptions(menu, point) {
   dialog.style.top = Math.max(0, Math.min(y, innerHeight - dialog.offsetHeight)) + "px";
 }
 const screen = $("v-screen");
+function advanceViewerGeneration() {
+  document.querySelectorAll(".click-feedback").forEach((marker) => marker.remove());
+  return ++viewerGeneration;
+}
+function clickFeedback(point) {
+  const marker = document.createElement("span");
+  marker.className = "click-feedback";
+  const wrap = screen.parentElement;
+  wrap.append(marker);
+  const rect = screen.getBoundingClientRect(), parent = wrap.getBoundingClientRect();
+  marker.style.left = `${rect.left - parent.left + wrap.scrollLeft + point.x * rect.width / screen.naturalWidth}px`;
+  marker.style.top = `${rect.top - parent.top + wrap.scrollTop + point.y * rect.height / screen.naturalHeight}px`;
+  return marker;
+}
+function finishClickFeedback(marker, success, viewer, actor) {
+  if (!marker) return;
+  if (!viewing || manualActive || viewer !== viewerGeneration || actor !== actorGeneration) { marker.remove(); return; }
+  marker.classList.add(success ? "success" : "failure");
+  marker.textContent = success ? "✓" : "×";
+  setTimeout(() => marker.remove(), 900);
+}
 let pointerStart = null, wheelPending = null, wheelTimer = null;
 function screenPoint(e) {
   const rect = screen.getBoundingClientRect();
@@ -1433,7 +1458,7 @@ screen.addEventListener("pointerup", (e) => {
   if (Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) >= 4) {
     act("POST", page("gesture"), { kind: "drag", ...start.point, endX: end.x, endY: end.y });
   } else {
-    act("POST", page("click-at"), { ...start.point, viewer: true });
+    act("POST", page("click-at"), { ...start.point, viewer: true }, clickFeedback(start.point));
   }
 });
 screen.addEventListener("pointercancel", () => { pointerStart = null; });
@@ -1485,7 +1510,7 @@ document.querySelectorAll("[data-key]").forEach((b) => { b.onclick = () => act("
 // --- Boot ----------------------------------------------------------------------
 let listTimer = null;
 function resetActor() {
-  ++actorGeneration; ++viewerGeneration; ++viewerLifetime; ++privateGeneration;
+  ++actorGeneration; advanceViewerGeneration(); ++viewerLifetime; ++privateGeneration;
   clearInterval(viewTimer); viewTimer = null; viewing = null; manualActive = false;
   if (shotUrl) URL.revokeObjectURL(shotUrl); shotUrl = null;
   $("v-screen").removeAttribute("src"); $("v-tabs").replaceChildren();
@@ -1541,7 +1566,7 @@ document.addEventListener("keydown", (e) => {
       profiles: () => profiles, profile: () => profiles.find((p) => profileLocator(p) === viewing),
       removeServiceToken: () => { token = ""; store.set("foxprofile.token", null); $("token").value = ""; },
       suspend: (active) => {
-        manualActive = active; ++viewerGeneration;
+        manualActive = active; advanceViewerGeneration();
         clearInterval(viewTimer); viewTimer = null;
         if (active) {
           if (shotUrl) URL.revokeObjectURL(shotUrl); shotUrl = null;

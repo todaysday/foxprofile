@@ -4,10 +4,10 @@ from types import SimpleNamespace
 import flet as ft
 
 from src.core.strings import get_string
-from src.models.profile import RESOLUTIONS_BY_OS
+from src.models.profile import RESOLUTION_PRESETS, RESOLUTIONS_BY_OS
 from src.ui.actions.profile import edit_profile
 from src.ui.components.profile_card import _device
-from src.ui.dialogs.profile import _largest_preset_size, open_profile_dialog
+from src.ui.dialogs.profile import open_profile_dialog
 
 
 class FakePage:
@@ -54,7 +54,7 @@ def test_create_uses_only_ranges_and_saves_selected_preset():
     assert saved[0][-1] == "large"
 
 
-def test_create_resolution_ranges_follow_os_and_macos_defaults_to_medium():
+def test_create_resolution_ranges_all_os_default_to_small():
     page = FakePage()
     open_profile_dialog(page, SimpleNamespace(), lambda *_: None)
     dialog = page.dialogs[0]
@@ -62,26 +62,11 @@ def test_create_resolution_ranges_follow_os_and_macos_defaults_to_medium():
     os_dropdown = next(c for c in dropdowns if c.value == "windows")
     resolution = next(c for c in dropdowns if c.value == "small")
 
-    os_dropdown.value = "macos"
-    os_dropdown.on_select(None)
-    assert resolution.value == "medium"
-    assert tuple(option.key for option in resolution.options) == ("medium", "large")
-
-    os_dropdown.value = "linux"
-    os_dropdown.on_select(None)
-    assert resolution.value == "medium"
-    assert tuple(option.key for option in resolution.options) == ("small", "medium", "large")
-
-    resolution.value = "small"
-    os_dropdown.value = "macos"
-    os_dropdown.on_select(None)
-    assert resolution.value == "medium"
-
-
-def test_large_range_label_uses_widest_os_supported_resolution():
-    assert _largest_preset_size("large", "windows") == "7680×2160"
-    assert _largest_preset_size("large", "linux") == "5120×1440"
-    assert _largest_preset_size("large", "macos") == "3840×2160"
+    for os_type in ("macos", "linux"):
+        os_dropdown.value = os_type
+        os_dropdown.on_select(None)
+        assert resolution.value == "small"
+        assert tuple(option.key for option in resolution.options) == tuple(RESOLUTION_PRESETS)
 
 
 def test_resolution_dropdown_disabled_for_running_or_chrome_profile():

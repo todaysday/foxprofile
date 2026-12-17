@@ -837,8 +837,9 @@ def test_resolution_editor_card_and_engine_running_guards(panel_page):
         "large",
     ]
     page.locator("#f-os").select_option("macos")
-    assert resolution.input_value() == "medium"
+    assert resolution.input_value() == "small"
     assert resolution.locator("option").evaluate_all("els => els.map(el => el.value)") == [
+        "small",
         "medium",
         "large",
     ]

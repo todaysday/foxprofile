@@ -410,9 +410,9 @@ const I18N = {
     engine_note: "Engine Chromium (fingerprint-chromium). Lần đầu dùng sẽ tự tải về máy chạy FoxProfile (~150 MB). Nên chọn đúng hệ điều hành của máy đó, chọn hệ khác sẽ lộ font. Không đổi được engine sau khi tạo.",
     resolution: "Kích thước màn hình", resolution_auto: "Tự động (màn hình gốc đã lưu)", resolution_auto_short: "Tự động (màn hình gốc)",
     resolution_current_auto: "Đang dùng màn hình gốc đã lưu: {screen}",
-    resolution_small: "Nhỏ (1280×720–1366×768)", resolution_medium: "Vừa (1440×810–1600×900)",
-    resolution_large: "Lớn (1920×1080–{max})", resolution_current: "Đang dùng: {screen}",
-    resolution_create_hint: "Chọn khoảng kích thước; hệ thống chọn kích thước được hỗ trợ cho hệ điều hành này.",
+    resolution_small: "Nhỏ ≤1440 px", resolution_medium: "Vừa 1441–1920 px",
+    resolution_large: "Lớn >1920 px", resolution_current: "Đang dùng: {screen}",
+    resolution_create_hint: "Chọn chiều rộng màn hình.",
     resolution_edit_hint: "Chỉ đổi khi trình duyệt đã dừng. Profile đang tự động sẽ giữ màn hình gốc nếu không đổi lựa chọn.",
     proxy_label: "Proxy", proxy_hint: "user:pass@host:port, host:port:user:pass, hoặc socks5://... Để trống = kết nối trực tiếp.",
     check_proxy: "Kiểm tra proxy", cancel: "Huỷ", save: "Lưu thay đổi", checking: "Đang kiểm tra...",
@@ -469,9 +469,9 @@ const I18N = {
     engine_note: "Chromium engine (fingerprint-chromium). It is downloaded automatically to the FoxProfile machine the first time (~150 MB). Pick that machine's OS: other OSes leak its fonts. The engine cannot be changed later.",
     resolution: "Screen size", resolution_auto: "Auto (saved original screen)", resolution_auto_short: "Auto (original screen)",
     resolution_current_auto: "Keeping saved original screen: {screen}",
-    resolution_small: "Small (1280×720–1366×768)", resolution_medium: "Medium (1440×810–1600×900)",
-    resolution_large: "Large (1920×1080–{max})", resolution_current: "Current: {screen}",
-    resolution_create_hint: "Choose a size range; FoxProfile picks a supported size for this operating system.",
+    resolution_small: "Small ≤1440 px", resolution_medium: "Medium 1441–1920 px",
+    resolution_large: "Large >1920 px", resolution_current: "Current: {screen}",
+    resolution_create_hint: "Choose a screen width.",
     resolution_edit_hint: "Change only while the browser is stopped. Auto profiles keep their saved original if unchanged.",
     proxy_label: "Proxy", proxy_hint: "user:pass@host:port, host:port:user:pass, or socks5://... Blank = direct connection.",
     check_proxy: "Check proxy", cancel: "Cancel", save: "Save changes", checking: "Checking...",
@@ -599,28 +599,6 @@ const RESOLUTIONS_BY_OS = {
     "3840x2160",
   ],
 };
-const RESOLUTION_PRESETS = {
-  small: { minWidth: 1280, minHeight: 720, maxWidth: 1366, maxHeight: 768 },
-  medium: { minWidth: 1440, minHeight: 810, maxWidth: 1600, maxHeight: 900 },
-  large: { minWidth: 1920, minHeight: 1080, maxWidth: 7680, maxHeight: 2160 },
-};
-function presetResolutions(osType, preset) {
-  const bounds = RESOLUTION_PRESETS[preset];
-  return RESOLUTIONS_BY_OS[osType].filter((size) => {
-    const [width, height] = size.split("x").map(Number);
-    return width >= bounds.minWidth && height >= bounds.minHeight
-      && (bounds.maxWidth === undefined || width <= bounds.maxWidth)
-      && (bounds.maxHeight === undefined || height <= bounds.maxHeight);
-  });
-}
-function presetLabel(preset, osType) {
-  if (preset !== "large") return t("resolution_" + preset);
-  const widest = presetResolutions(osType, preset).sort((a, b) => {
-    const [aw, ah] = a.split("x").map(Number), [bw, bh] = b.split("x").map(Number);
-    return bw - aw || bh - ah;
-  })[0];
-  return t("resolution_large", { max: widest.replace("x", "×") });
-}
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} },
@@ -1046,12 +1024,12 @@ async function openEditor(p) {
       let values;
       if (engine.value === "chrome") values = ["auto"];
       else if (p) values = RESOLUTIONS_BY_OS[os.value];
-      else values = ["small", "medium", "large"].filter((v) => presetResolutions(os.value, v).length);
+      else values = ["small", "medium", "large"];
       if (p && engine.value !== "chrome" && previous && !values.includes(previous)) values = [previous, ...values];
       resolution.replaceChildren(...values.map((v) => h("option", {
         value: v, disabled: !!p && engine.value !== "chrome" && !RESOLUTIONS_BY_OS[os.value].includes(v),
         selected: v === previous,
-      }, v === "auto" ? t("resolution_auto") : (!p && engine.value !== "chrome" ? presetLabel(v, os.value) : v))));
+      }, v === "auto" ? t("resolution_auto") : (!p && engine.value !== "chrome" ? t("resolution_" + v) : v))));
       if (values.includes(previous)) resolution.value = previous;
       const activeStates = ["running", "reserved", "transferring", "starting", "stopping", "syncing", "uncertain", "recovering"];
       resolution.disabled = engine.value === "chrome" || (!!p && (running.has(profileKey(p)) || p.is_running || busy.has(profileKey(p)) || activeStates.includes(p.state)));

@@ -3,7 +3,13 @@ import pytest
 from foxprofile_ext.errors import DomainError
 from foxprofile_ext.storage import CapacityLedger
 from foxprofile_ext.workers.agent import _profile_from_payload
-from src.models.profile import Profile
+from src.models.profile import (
+    RESOLUTIONS,
+    RESOLUTIONS_BY_OS,
+    Profile,
+    preset_resolutions,
+    resolve_resolution,
+)
 from tests.test_ext_api_access import _login, _mutation_headers
 
 pytest_plugins = ("tests.test_ext_api_access",)
@@ -105,20 +111,17 @@ def test_creation_preset_persists_generated_screen_once(real_api, monkeypatch):
         == 422
     )
     assert len(calls) == 1
-    assert (
-        client.post(
-            "/api/v1/profiles",
-            headers=headers,
-            json={"name": "Mac", "os_type": "macos", "resolution": "small"},
-        ).status_code
-        == 400
+    mac = client.post(
+        "/api/v1/profiles",
+        headers=headers,
+        json={"name": "Mac", "os_type": "macos", "resolution": "small"},
     )
+    assert mac.status_code == 201
+    assert mac.json()["resolution"] in {"1280x800", "1280x832", "1296x810", "1440x900"}
 
 
-def test_preset_fallback_checks_both_axes_and_os(monkeypatch):
+def test_preset_fallback_checks_width_and_os(monkeypatch):
     import camoufox.fingerprints
-
-    from src.models.profile import preset_resolutions, resolve_resolution
 
     monkeypatch.setattr(
         camoufox.fingerprints,
@@ -131,8 +134,22 @@ def test_preset_fallback_checks_both_axes_and_os(monkeypatch):
         "generate_fingerprint",
         lambda **_: (_ for _ in ()).throw(RuntimeError("unavailable")),
     )
-    assert resolve_resolution("medium", "camoufox", "macos") == "1440x900"
+    assert resolve_resolution("medium", "camoufox", "macos") in preset_resolutions(
+        "medium", "macos"
+    )
     assert "7680x2160" in preset_resolutions("large", "windows")
-    assert "4096x3072" not in preset_resolutions("large", "windows")
-    with pytest.raises(ValueError):
-        resolve_resolution("small", "camoufox", "macos")
+    assert "4096x3072" in preset_resolutions("large", "windows")
+    assert "1440x960" in preset_resolutions("small", "windows")
+
+
+def test_resolution_presets_partition_all_os_sizes_once():
+    assert len(RESOLUTIONS) - 1 == 64
+    for os_type, sizes in RESOLUTIONS_BY_OS.items():
+        small = preset_resolutions("small", os_type)
+        medium = preset_resolutions("medium", os_type)
+        large = preset_resolutions("large", os_type)
+        assert small and medium and large
+        assert sorted(small + medium + large) == sorted(sizes)
+        assert all(int(size.split("x")[0]) <= 1440 for size in small)
+        assert all(1441 <= int(size.split("x")[0]) <= 1920 for size in medium)
+        assert all(int(size.split("x")[0]) > 1920 for size in large)

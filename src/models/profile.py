@@ -101,18 +101,18 @@ RESOLUTIONS_BY_OS = {
 }
 RESOLUTIONS = ("auto", *sorted({size for sizes in RESOLUTIONS_BY_OS.values() for size in sizes}))
 RESOLUTION_PRESETS = {
-    "small": (1280, 720, 1366, 768),
-    "medium": (1440, 810, 1600, 900),
-    "large": (1920, 1080, 7680, 2160),
+    "small": (None, 1440),
+    "medium": (1441, 1920),
+    "large": (1921, None),
 }
 
 
 def preset_resolutions(preset: str, os_type: str) -> tuple[str, ...]:
-    min_w, min_h, max_w, max_h = RESOLUTION_PRESETS[preset]
+    min_w, max_w = RESOLUTION_PRESETS[preset]
 
     def within_bounds(size: str) -> bool:
-        width, height = map(int, size.split("x"))
-        return min_w <= width <= max_w and min_h <= height <= max_h
+        width = int(size.split("x", maxsplit=1)[0])
+        return (min_w is None or width >= min_w) and (max_w is None or width <= max_w)
 
     return tuple(size for size in RESOLUTIONS_BY_OS[os_type] if within_bounds(size))
 
@@ -130,13 +130,13 @@ def resolve_resolution(resolution: str, engine: str, os_type: str) -> str:
     candidates = preset_resolutions(resolution, os_type)
     if not candidates:
         raise ValueError("No supported resolution for preset and OS")
-    min_w, min_h, max_w, max_h = RESOLUTION_PRESETS[resolution]
+    min_w, max_w = RESOLUTION_PRESETS[resolution]
     try:
         from camoufox.fingerprints import Screen, generate_fingerprint
 
         fingerprint = generate_fingerprint(
             os=os_type,
-            screen=Screen(min_width=min_w, min_height=min_h, max_width=max_w, max_height=max_h),
+            screen=Screen(min_width=min_w, max_width=max_w),
         )
         screen = fingerprint["screen"]
         selected = f"{screen['width']}x{screen['height']}"

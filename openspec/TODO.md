@@ -219,5 +219,7 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 
 ## Viewer OS screen tiers
 
+- [x] Group supported Camoufox screens by width alone and offer Small by default on Windows, Linux and macOS. Keep the selected width and height together.
+
 - [ ] On each fpgen update, verify the stopped-profile exact-size pools still match pinned fpgen data (Windows 44, Linux 21, macOS 19), and update the documented counts only with evidence.
 - [ ] Verify PageUp/PageDown in live Chrome Viewer; current verification covers isolated Camoufox only.

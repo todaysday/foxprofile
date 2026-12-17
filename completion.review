@@ -902,3 +902,7 @@ Isolated Camoufox matched screen and outer-window dimensions at 1088Ã—612, 1280Ã
 Code Simplifier review found two protected API fixtures missing the resolution field. Both tests passed after the fixture correction. All eight desktop resolution tests passed.
 
 The web editor initially exposed exact sizes during creation. It now shows only supported presets at creation and exact sizes when editing. Both focused Chromium checks passed, including parity with the Windows, Linux and macOS model lists.
+
+## Width-only Camoufox presets
+
+Code Simplifier review removed redundant OS-specific preset filters. The partition test checks each OS separately because several operating systems share the same screen sizes. All 64 distinct resolutions are covered. All 14 focused API, desktop and web checks passed. Ruff passed. The installed generator returned an eligible size for each of the nine OS and preset combinations with fallback disabled. Compatibility checks and drift rehearsal passed.

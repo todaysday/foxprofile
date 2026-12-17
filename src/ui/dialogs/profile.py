@@ -65,7 +65,7 @@ def open_profile_dialog(
     fingerprint = getattr(profile, "fingerprint", None) if profile is not None else None
     if not saved_resolution and isinstance(fingerprint, dict):
         saved_resolution = fingerprint.get("screen")
-    initial_resolution = profile.resolution if profile is not None else _default_preset(default_os)
+    initial_resolution = profile.resolution if profile is not None else "small"
     resolution_dropdown = ft.Dropdown(
         value=initial_resolution,
         disabled=is_running or (profile.engine == "chrome" if profile is not None else False),
@@ -108,12 +108,9 @@ def open_profile_dialog(
             options = [
                 ft.dropdown.Option(
                     preset,
-                    get_string(
-                        f"resolution_{preset}_range",
-                        maximum=_largest_preset_size("large", os_type),
-                    ),
+                    get_string(f"resolution_{preset}_range"),
                 )
-                for preset in _available_presets(os_type)
+                for preset in RESOLUTION_PRESETS
             ]
         resolution_dropdown.options = options
 
@@ -143,10 +140,12 @@ def open_profile_dialog(
     def on_os_change(_: ft.ControlEvent) -> None:
         nonlocal os_explicit
         os_explicit = True
-        if not is_edit and engine_dropdown.value != "chrome":
-            allowed = _available_presets(os_dropdown.value or default_os)
-            if resolution_dropdown.value not in allowed:
-                resolution_dropdown.value = _default_preset(os_dropdown.value or default_os)
+        if (
+            not is_edit
+            and engine_dropdown.value != "chrome"
+            and resolution_dropdown.value not in RESOLUTION_PRESETS
+        ):
+            resolution_dropdown.value = "small"
         update_resolution_options()
         page.update()
 
@@ -160,7 +159,7 @@ def open_profile_dialog(
         if engine_dropdown.value == "chrome":
             resolution_dropdown.value = "auto"
         elif not is_edit:
-            resolution_dropdown.value = _default_preset(os_dropdown.value or default_os)
+            resolution_dropdown.value = "small"
         update_resolution_options()
         resolution_dropdown.disabled = is_running or engine_dropdown.value == "chrome"
         engine_note.visible = engine_dropdown.value == "chrome" and not is_edit
@@ -353,40 +352,6 @@ def open_profile_dialog(
 
 _DATA = ft.TextStyle(font_family=FONT_DATA, size=13)
 _WARN_TINT = COLORS["warn_tint"]
-
-
-def _available_presets(os_type: str) -> tuple[str, ...]:
-    supported = RESOLUTIONS_BY_OS[os_type]
-    available = []
-    for preset, (min_width, min_height, max_width, max_height) in RESOLUTION_PRESETS.items():
-        if any(
-            min_width <= int(width) <= max_width and min_height <= int(height) <= max_height
-            for width, height in (size.split("x") for size in supported)
-        ):
-            available.append(preset)
-    return tuple(available)
-
-
-def _largest_preset_size(preset: str, os_type: str) -> str:
-    min_width, min_height, max_width, max_height = RESOLUTION_PRESETS[preset]
-    candidates = [
-        size
-        for size in RESOLUTIONS_BY_OS[os_type]
-        if min_width <= int(size.split("x")[0]) <= max_width
-        and min_height <= int(size.split("x")[1]) <= max_height
-    ]
-    width, height = max(
-        (tuple(map(int, size.split("x"))) for size in candidates),
-        key=lambda size: (size[0], size[1]),
-    )
-    return f"{width}×{height}"
-
-
-def _default_preset(os_type: str) -> str:
-    available = _available_presets(os_type)
-    if os_type == "macos" and "medium" in available:
-        return "medium"
-    return "small" if "small" in available else available[0]
 
 
 def _field(label: str, control: ft.Control, hint: str | None = None) -> ft.Column:

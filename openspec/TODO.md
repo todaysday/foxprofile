@@ -207,3 +207,8 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 
 - [x] Verify the mount-only fixture on GitHub: 113 browser/native/package tests and the separate confined-container case pass on `bf94d18`. Keep the complete final-head PR matrix as the merge gate.
 - [x] Correct the remaining Windows fixture boundaries without production changes: lifetime-scoped Worker directory preparation, exact-path manual service metadata and completed real heartbeat samples. The same dependency model changes from 19 failed to 19 passed; all 90 affected tests and independent correctness/Code Simplifier review pass. Native Windows confirmation remains in final PR CI.
+
+## Camoufox persistent SOCKS5 (2026-12-17)
+
+- [x] Reproduce the missing context credentials, supply them before restoring tabs and verify the patched helper with an isolated persistent browser on Datalix.
+- [ ] Roll out the new FoxProfile revision through the normal release process and recheck a manual profile after restart. Preserve any active manual work.

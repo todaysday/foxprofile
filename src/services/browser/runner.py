@@ -364,6 +364,21 @@ def pin_geoip_locale(locale: str) -> None:
     SELECTOR.from_region = lambda region: pinned
 
 
+async def _configure_persistent_proxy(context, proxy: dict | None) -> None:
+    """Playwright's persistent context proxy takes precedence over the browser proxy."""
+    if not proxy or not proxy["server"].startswith("socks5://"):
+        return
+    from camoufox.ip import proxy_auth_init_script, socks5_auth
+
+    _, auth = socks5_auth(proxy)
+    if auth:
+        try:
+            await context.add_init_script(script=proxy_auth_init_script(auth))
+        except Exception:
+            # Playwright errors can include the full script and credentials.
+            raise RuntimeError("Could not configure SOCKS5 authentication") from None
+
+
 async def run_browser(
     profile_name: str,
     proxy_str: str,
@@ -434,6 +449,7 @@ async def run_browser(
             context_manager = AsyncCamoufox(**launch_config)
 
         async with context_manager as context:
+            await _configure_persistent_proxy(context, proxy_config)
             _emit_runtime_metadata(
                 launch_config.get("virtual_display"),
                 browser_process=browser_process_metadata("camoufox"),

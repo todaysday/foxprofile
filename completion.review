@@ -873,3 +873,9 @@ separate confined-container case passed in 4.08s. Log SHA-256:
 `a2cffc4eefdb61aa108354ba5bc221709a34d6d646a6cb441d36dc900fdd18ab`.
 All eight final-head PR jobs must still pass before merge. The exact b613f38
 runtime artifact receipt and separately assigned deployed acceptance are unchanged.
+
+## 2026-12-17 — Camoufox persistent SOCKS5 authentication
+
+Playwright sets both context and browser proxies. Juggler selects the context first, so launch credentials alone were insufficient. The runner now uses Camoufox's context authentication helper before tab restoration. Driver errors are sanitized. Code Simplifier review kept HTTP, direct and anonymous SOCKS5 outside the authenticated path.
+
+Three unit tests passed. An isolated Datalix Camoufox profile reproduced connection refusal with launch-only credentials and returned HTTP 200 for example.com and www.microsoft.com using the patched async helper. No production profile restart or release replacement.

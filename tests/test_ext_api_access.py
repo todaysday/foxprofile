@@ -39,6 +39,7 @@ ORIGIN = "https://panel.example.test"
 class FakeLauncher:
     def __init__(self):
         self.control_calls: list[tuple[str, str]] = []
+        self.control_params: list[dict] = []
 
     def is_running(self, name: str) -> bool:
         return name == "profile-a"
@@ -48,6 +49,7 @@ class FakeLauncher:
 
     def control(self, name: str, action: str, params: dict) -> dict:
         self.control_calls.append((name, action))
+        self.control_params.append(params)
         return {"png_base64": "eA==", "action": action}
 
 
@@ -64,6 +66,7 @@ class FakeProtectedApplication:
                 timezone="UTC",
                 locale="en-US",
                 engine="camoufox",
+                resolution="auto",
             ),
             "profile-b": SimpleNamespace(
                 profile_id="id-b",
@@ -73,6 +76,7 @@ class FakeProtectedApplication:
                 timezone="UTC",
                 locale="en-US",
                 engine="camoufox",
+                resolution="auto",
             ),
         }
         self.coordinator_calls = 0
@@ -185,6 +189,7 @@ class FakeProtectedApplication:
             timezone=fields.get("timezone"),
             locale=fields.get("locale"),
             engine=fields.get("engine", "camoufox"),
+            resolution=fields.get("resolution", "auto"),
         )
         self.profiles[profile.name] = profile
         if principal.kind is PrincipalKind.PERSONAL and principal.role is Role.USER:
@@ -407,6 +412,48 @@ def test_screenshot_and_control_recheck_revoked_profile_assignment(api):
 
     assert screenshot_after_revoke.status_code == 404
     assert control_after_revoke.status_code == 404
+    assert len(launcher.control_calls) == 1
+
+
+def test_personal_profile_gesture_route_validates_and_forwards_control(api):
+    client, _, assignments, _, launcher = api
+    auth = _login(client, "alice")
+    endpoint = "/api/v1/browser/profile-a/page/gesture"
+    headers = _mutation_headers(auth["csrf_token"])
+
+    response = client.post(
+        endpoint,
+        json={"kind": "wheel", "x": 10, "y": 20, "deltaX": 0, "deltaY": -120},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert launcher.control_calls == [("profile-a", "gesture")]
+    assert launcher.control_params == [
+        {
+            "kind": "wheel",
+            "x": 10,
+            "y": 20,
+            "delta_x": 0,
+            "delta_y": -120,
+        }
+    ]
+
+    invalid = client.post(
+        endpoint,
+        json={"kind": "wheel", "x": 10, "y": 20, "deltaX": 0, "deltaY": 10001},
+        headers=headers,
+    )
+    assert invalid.status_code == 422
+    assert len(launcher.control_calls) == 1
+
+    assignments.revoke("user-a", "id-a")
+    forbidden = client.post(
+        endpoint,
+        json={"kind": "drag", "x": 10, "y": 20, "endX": 30, "endY": 40},
+        headers=headers,
+    )
+    assert forbidden.status_code == 404
     assert len(launcher.control_calls) == 1
 
 

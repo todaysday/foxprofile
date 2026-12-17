@@ -566,25 +566,32 @@ class PersonalHandlers(AppHandlers):
             profile = self.binding.profile(identifier)
             profile_id = profile.profile_id
 
-            def save(name, proxy, os_type, timezone, locale, _engine):
+            def save(name, proxy, os_type, timezone, locale, _engine, resolution):
                 try:
                     self.binding.pm.update_profile(
-                        profile_id, name, proxy, os_type, timezone, locale
+                        profile_id, name, proxy, os_type, timezone, locale, resolution=resolution
                     )
                     self.refresh()
                 except (DomainError, CatalogOperationError) as error:
                     return error_text(error)
 
             open_profile_dialog(
-                self._get_page(), self.binding.ps, save, profile, authorize=authorize
+                self._get_page(),
+                self.binding.ps,
+                save,
+                profile,
+                authorize=authorize,
+                is_running=profile_id in self.run_snapshot(),
             )
 
         self.perform(effect)
 
     def open_add_dialog(self):
-        def save(name, proxy, os_type, timezone, locale, engine):
+        def save(name, proxy, os_type, timezone, locale, engine, resolution):
             try:
-                self.binding.pm.add_profile(name, proxy, os_type, timezone, locale, engine)
+                self.binding.pm.add_profile(
+                    name, proxy, os_type, timezone, locale, engine, resolution
+                )
                 self.refresh()
             except (DomainError, CatalogOperationError) as error:
                 return error_text(error)

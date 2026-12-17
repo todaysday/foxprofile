@@ -29,7 +29,7 @@ from weakref import WeakValueDictionary
 from anyio import CancelScope, to_thread
 from yarl import URL
 
-from src.models.profile import ENGINES, Profile
+from src.models.profile import ENGINES, RESOLUTIONS, Profile
 from src.services.browser.launcher import BrowserLauncher
 from src.utils.validation import validate_locale, validate_proxy_format, validate_timezone
 
@@ -1977,11 +1977,15 @@ def _profile_from_payload(value: object, profile_id: str, run_id: str) -> Profil
     os_type = profile.get("os_type", "windows")
     timezone = profile.get("timezone")
     locale = profile.get("locale")
+    resolution = profile.get("resolution", "auto")
     if (
         supplied_id != profile_id
         or not isinstance(original_name, str)
         or not original_name.strip()
         or engine not in ENGINES
+        or not isinstance(resolution, str)
+        or resolution not in RESOLUTIONS
+        or (engine == "chrome" and resolution != "auto")
         or not isinstance(os_type, str)
         or os_type not in {"windows", "macos", "linux"}
         or (
@@ -1998,7 +2002,7 @@ def _profile_from_payload(value: object, profile_id: str, run_id: str) -> Profil
         raise DomainError(ErrorCode.VALIDATION_ERROR)
     # The run ID is a private per-run data-directory alias. The canonical
     # profile_id remains unchanged for identity and Master authorization.
-    return Profile(run_id, proxy, os_type, timezone, locale, engine, profile_id)
+    return Profile(run_id, proxy, os_type, timezone, locale, engine, profile_id, resolution)
 
 
 def _request_signature(message: dict[str, Any]) -> str:

@@ -8,6 +8,7 @@ stdout as "CONTROL:<port>:<token>" so the launcher can forward API calls.
 from __future__ import annotations
 
 import base64
+import math
 import re
 import secrets
 from typing import Any
@@ -163,6 +164,42 @@ class PageController:
             await page.mouse.click(x, y)
         return await self._describe(page)
 
+    async def gesture(
+        self,
+        kind: str,
+        x: float,
+        y: float,
+        delta_x: float | None = None,
+        delta_y: float | None = None,
+        end_x: float | None = None,
+        end_y: float | None = None,
+    ) -> dict[str, Any]:
+        values = (x, y, delta_x, delta_y, end_x, end_y)
+        if any(value is not None and not math.isfinite(value) for value in values):
+            raise ControlError("Gesture coordinates and deltas must be finite")
+        if x < 0 or y < 0:
+            raise ControlError("Gesture coordinates must be nonnegative")
+        page = await self._page()
+        if kind == "wheel" and delta_x is not None and delta_y is not None:
+            if abs(delta_x) > 10_000 or abs(delta_y) > 10_000:
+                raise ControlError("Wheel deltas must be between -10000 and 10000")
+            await page.mouse.move(x, y)
+            await page.mouse.wheel(delta_x, delta_y)
+        elif kind == "drag" and end_x is not None and end_y is not None:
+            if end_x < 0 or end_y < 0:
+                raise ControlError("Gesture coordinates must be nonnegative")
+            await page.mouse.move(x, y)
+            await page.mouse.down()
+            try:
+                for step in range(1, 11):
+                    ratio = step / 10
+                    await page.mouse.move(x + (end_x - x) * ratio, y + (end_y - y) * ratio)
+            finally:
+                await page.mouse.up()
+        else:
+            raise ControlError("Invalid gesture parameters")
+        return await self._describe(page)
+
     # Browser-native popups are outside the page screenshot. Keep the actual
     # element on the server so a delayed choice cannot click a different field.
     _OPTIONS = """s => Array.from(s.options, o => ({
@@ -282,6 +319,7 @@ class PageController:
         "type",
         "press",
         "click_at",
+        "gesture",
         "keyboard_type",
         "wait_for",
         "screenshot",

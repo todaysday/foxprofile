@@ -426,6 +426,13 @@
             "required": false,
             "default": "'camoufox'",
             "annotation": "str"
+          },
+          {
+            "name": "resolution",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "'auto'",
+            "annotation": "str"
           }
         ],
         "returns": "Profile"
@@ -5243,6 +5250,13 @@
             "required": false,
             "default": "False",
             "annotation": "bool"
+          },
+          {
+            "name": "resolution",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "'auto'",
+            "annotation": "str"
           }
         ],
         "returns": "int"
@@ -5932,6 +5946,21 @@
       "covering_test": "tests/test_ext_compatibility_gate.py::test_baseline_route_and_source_contracts"
     },
     {
+      "key": "HTTP POST /api/v1/browser/{name}/page/gesture",
+      "endpoint": "src.api.routes.page.gesture",
+      "dependencies": [
+        "src.api.dependencies._container",
+        "src.api.dependencies.get_browser_launcher",
+        "src.api.dependencies.get_optional_principal",
+        "src.api.dependencies.get_profile_manager",
+        "src.api.dependencies.get_request_principal",
+        "src.api.dependencies.require_cookie_csrf"
+      ],
+      "classification": "protected",
+      "purpose": "Current personal/service principal; per-profile facade authorization and CSRF on cookie mutations.",
+      "covering_test": "tests/test_ext_compatibility_gate.py::test_baseline_route_and_source_contracts"
+    },
+    {
       "key": "HTTP POST /api/v1/browser/{name}/page/keyboard",
       "endpoint": "src.api.routes.page.keyboard_type",
       "dependencies": [
@@ -6472,6 +6501,7 @@
     "src/api/routes/page.py:click:router.post('/click')",
     "src/api/routes/page.py:click_at:router.post('/click-at')",
     "src/api/routes/page.py:evaluate:router.post('/evaluate')",
+    "src/api/routes/page.py:gesture:router.post('/gesture')",
     "src/api/routes/page.py:keyboard_type:router.post('/keyboard')",
     "src/api/routes/page.py:navigate:router.post('/navigate')",
     "src/api/routes/page.py:press:router.post('/press')",

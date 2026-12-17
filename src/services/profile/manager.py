@@ -10,7 +10,7 @@ import uuid
 
 from ...core.config import DATA_DIR, PROFILES_FILE
 from ...core.logging import get_logger
-from ...models.profile import ENGINES, Profile
+from ...models.profile import ENGINES, RESOLUTIONS, Profile, resolve_resolution
 from ...utils.validation import (
     valid_or_none,
     validate_locale,
@@ -80,6 +80,13 @@ class ProfileManager:
                             "timezone": valid_or_none(p_data.get("timezone"), validate_timezone),
                             "locale": valid_or_none(p_data.get("locale"), validate_locale),
                             "engine": _engine_or_default(p_data.get("engine")),
+                            "resolution": p_data.get("resolution")
+                            if p_data.get("resolution") in RESOLUTIONS
+                            and (
+                                p_data.get("engine") != "chrome"
+                                or p_data.get("resolution") == "auto"
+                            )
+                            else "auto",
                             "profile_id": p_data.get("profile_id") or str(uuid.uuid4()),
                         }
                         self.profiles[name] = Profile(**clean_data)
@@ -142,11 +149,13 @@ class ProfileManager:
         timezone: str | None = None,
         locale: str | None = None,
         engine: str = "camoufox",
+        resolution: str = "auto",
         profile_id: str | None = None,
     ) -> bool:
         with self._lock:
             if self._find_by_casefold(name) is not None:
                 return False
+            resolution = resolve_resolution(resolution, engine, os_type)
             # Create directory before touching profiles.json so a mkdir failure
             # does not leave an entry with no data dir on disk.
             try:
@@ -161,6 +170,7 @@ class ProfileManager:
                 timezone=timezone or None,
                 locale=locale or None,
                 engine=engine,
+                resolution=resolution,
                 profile_id=profile_id or str(uuid.uuid4()),
             )
             self.profiles[name] = profile
@@ -182,11 +192,19 @@ class ProfileManager:
         new_os: str,
         new_timezone: str | None = None,
         new_locale: str | None = None,
+        resolution: str | None = None,
     ) -> bool:
         """Replace every field; a None/empty timezone or locale means automatic."""
         with self._lock:
             if original_name not in self.profiles:
                 return False
+            current = self.profiles[original_name]
+            if resolution is not None and (
+                resolution not in RESOLUTIONS
+                or (current.engine == "chrome" and resolution != "auto")
+                or (resolution == "auto" and current.resolution != "auto")
+            ):
+                raise ValueError("Invalid resolution for update")
 
             if new_name != original_name:
                 # Case-insensitive uniqueness: a case-only rename of the profile
@@ -231,12 +249,15 @@ class ProfileManager:
                 profile.os_type,
                 profile.timezone,
                 profile.locale,
+                profile.resolution,
             )
             profile.name = new_name
             profile.proxy = new_proxy or None
             profile.os_type = new_os
             profile.timezone = new_timezone or None
             profile.locale = new_locale or None
+            if resolution is not None:
+                profile.resolution = resolution
 
             if new_name != original_name:
                 del self.profiles[original_name]
@@ -258,6 +279,7 @@ class ProfileManager:
                     profile.os_type,
                     profile.timezone,
                     profile.locale,
+                    profile.resolution,
                 ) = previous
                 raise
             logger.info("Updated profile: %s -> %s", original_name, new_name)

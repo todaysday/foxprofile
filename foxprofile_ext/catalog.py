@@ -97,6 +97,7 @@ class ProfileCatalog:
                 fields.get("locale") if isinstance(fields.get("locale"), str) else None,
                 str(fields.get("engine") or "camoufox"),
                 profile_id=profile_id,
+                resolution=str(fields.get("resolution", "auto")),
             )
             if not created:
                 self.operations.finish(record.operation_id, "failed", time.time())
@@ -123,6 +124,7 @@ class ProfileCatalog:
                 str(fields.get("os_type", profile.os_type)),
                 fields.get("timezone", profile.timezone),
                 fields.get("locale", profile.locale),
+                fields.get("resolution", profile.resolution),
             )
             if not updated:
                 self.operations.finish(record.operation_id, "failed", time.time())

@@ -397,3 +397,21 @@ def test_export_skips_profile_data_root_symlink(tmp_path, include_data):
     with zipfile.ZipFile(archive_path) as archive:
         assert "data/Cookies" not in archive.namelist()
         assert "data/fingerprint.json" not in archive.namelist()
+
+
+def test_resolution_portable_roundtrip_and_invalid_metadata(tmp_path):
+    from src.models.profile import Profile
+    from src.services.profile.transfer import export_to_zip, read_profile_meta
+
+    profile = Profile(name="screen", resolution="1440x900")
+    ok, archive = export_to_zip(profile, str(tmp_path / "empty"), str(tmp_path), False)
+    assert ok
+    ok, imported = import_from_zip(archive, str(tmp_path / "data"))
+    assert ok and imported.resolution == "1440x900"
+    for engine, resolution in (("chrome", "1440x900"), ("camoufox", "invalid")):
+        with zipfile.ZipFile(archive, "w") as zipped:
+            zipped.writestr(
+                "profile.json",
+                json.dumps({"name": "bad", "engine": engine, "resolution": resolution}),
+            )
+        assert read_profile_meta(archive) is None

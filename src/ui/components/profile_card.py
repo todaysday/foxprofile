@@ -211,6 +211,7 @@ def _stack(*lines: ft.Control) -> ft.Column:
 
 def _device(profile: Profile, device: str) -> ft.Row:
     chrome = profile.engine == "chrome"
+    resolution = getattr(profile, "resolution", "auto")
     engine = ft.Text(
         "Chrome" if chrome else "Camoufox",
         size=13,
@@ -241,8 +242,11 @@ def _device(profile: Profile, device: str) -> ft.Row:
                 # Every row keeps two lines, so heights and baselines match.
                 content=_stack(
                     engine,
-                    _minor(device, data=True)
-                    if device
+                    _minor(
+                        resolution if resolution != "auto" else device,
+                        data=True,
+                    )
+                    if resolution != "auto" or device
                     else _minor(get_string("no_fingerprint_short")),
                 ),
             ),

@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -34,6 +34,25 @@ class ClickAtRequest(BaseModel):
     option_index: int | None = Field(None, ge=0)
     x: float = Field(ge=0, description="Viewport X in CSS pixels, as on a screenshot")
     y: float = Field(ge=0, description="Viewport Y in CSS pixels, as on a screenshot")
+
+
+class WheelGestureRequest(BaseModel):
+    kind: Literal["wheel"]
+    x: float = Field(ge=0, allow_inf_nan=False)
+    y: float = Field(ge=0, allow_inf_nan=False)
+    delta_x: float = Field(alias="deltaX", allow_inf_nan=False, ge=-10_000, le=10_000)
+    delta_y: float = Field(alias="deltaY", allow_inf_nan=False, ge=-10_000, le=10_000)
+
+
+class DragGestureRequest(BaseModel):
+    kind: Literal["drag"]
+    x: float = Field(ge=0, allow_inf_nan=False)
+    y: float = Field(ge=0, allow_inf_nan=False)
+    end_x: float = Field(alias="endX", ge=0, allow_inf_nan=False)
+    end_y: float = Field(alias="endY", ge=0, allow_inf_nan=False)
+
+
+GestureRequest = Annotated[WheelGestureRequest | DragGestureRequest, Field(discriminator="kind")]
 
 
 class KeyboardTypeRequest(BaseModel):

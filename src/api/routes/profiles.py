@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import pathlib
+from contextlib import nullcontext
 from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -13,7 +14,7 @@ from foxprofile_ext.errors import DomainError
 
 from ...core.config import DATA_DIR
 from ...core.logging import get_logger
-from ...models.profile import ENGINES
+from ...models.profile import ENGINES, RESOLUTION_PRESETS, RESOLUTIONS, preset_resolutions
 from ...services.browser import chrome_prefetch, cookies, fingerprint
 from ...services.browser.launcher import ProfileBusyError
 from ...services.proxy.geo_check import check_geo
@@ -78,6 +79,21 @@ def _require_engine(engine: str) -> None:
         raise HTTPException(status_code=400, detail=f"Chrome engine unavailable here: {reason}")
 
 
+def _require_resolution(
+    resolution: str, engine: str, os_type: str, *, creating: bool = False
+) -> None:
+    if (
+        resolution not in RESOLUTIONS
+        and creating
+        and resolution in RESOLUTION_PRESETS
+        and engine == "camoufox"
+        and preset_resolutions(resolution, os_type)
+    ):
+        return
+    if resolution not in RESOLUTIONS or (engine == "chrome" and resolution != "auto"):
+        raise HTTPException(status_code=400, detail="Invalid resolution for engine")
+
+
 def _require_geo(timezone: str | None, locale: str | None) -> None:
     for validate, value in ((validate_timezone, timezone), (validate_locale, locale)):
         valid, msg = validate(value or "")
@@ -95,6 +111,7 @@ def _protected_profile_response(profile, is_running: bool) -> dict[str, object]:
         "timezone": profile.timezone,
         "locale": profile.locale,
         "engine": profile.engine,
+        "resolution": profile.resolution,
         "is_running": is_running,
     }
 
@@ -120,6 +137,7 @@ def list_profiles(
                         "name": profile.name,
                         "os_type": profile.os_type,
                         "engine": profile.engine,
+                        "resolution": profile.resolution,
                         "proxy": profile.proxy,
                         "timezone": profile.timezone,
                         "locale": profile.locale,
@@ -163,6 +181,7 @@ def create_profile(
         os_type = "windows" if body.engine == "chrome" or principal is None else "linux"
     _require_os(os_type)
     _require_engine(body.engine)
+    _require_resolution(body.resolution, body.engine, os_type, creating=True)
     _require_geo(body.timezone, body.locale)
 
     if body.proxy:
@@ -180,6 +199,7 @@ def create_profile(
                 timezone=body.timezone or None,
                 locale=body.locale or None,
                 engine=body.engine,
+                resolution=body.resolution,
             )
         except DomainError as error:
             raise domain_http_error(error) from error
@@ -199,6 +219,7 @@ def create_profile(
         body.timezone or None,
         body.locale or None,
         body.engine,
+        body.resolution,
     ):
         raise HTTPException(status_code=409, detail="Profile already exists")
 
@@ -251,8 +272,8 @@ def update_profile(
     if principal is not None:
         supplied = body.model_dump(exclude_unset=True)
         try:
-            current = request.app.state.container.protected_application.perform_profile(
-                principal, name, lambda profile: profile.engine
+            current, current_os = request.app.state.container.protected_application.perform_profile(
+                principal, name, lambda profile: (profile.engine, profile.os_type)
             )
         except DomainError as error:
             raise domain_http_error(error) from error
@@ -265,6 +286,8 @@ def update_profile(
                 status_code=400,
                 detail="A profile's engine cannot be changed; create a new profile instead",
             )
+        if "resolution" in supplied:
+            _require_resolution(supplied["resolution"], current, current_os)
         if "os_type" in supplied:
             _require_os(supplied["os_type"])
         for field_name in ("timezone", "locale"):
@@ -304,6 +327,10 @@ def update_profile(
     new_os = supplied.get("os_type", profile.os_type)
     new_timezone = supplied.get("timezone", profile.timezone)
     new_locale = supplied.get("locale", profile.locale)
+    new_resolution = supplied.get("resolution", profile.resolution)
+    _require_resolution(new_resolution, profile.engine, profile.os_type)
+    if new_resolution == "auto" and profile.resolution != "auto":
+        raise HTTPException(status_code=400, detail="Cannot switch resolution to auto")
 
     if "name" in supplied:
         valid, msg = validate_profile_name(new_name)
@@ -329,10 +356,23 @@ def update_profile(
         if not valid:
             raise HTTPException(status_code=400, detail=msg)
 
-    if not pm.update_profile(
-        name, new_name, new_proxy or "", new_os, new_timezone or None, new_locale or None
-    ):
-        raise HTTPException(status_code=409, detail="Update failed (name conflict?)")
+    try:
+        guard = bl.exclusive(name) if new_resolution != profile.resolution else nullcontext()
+        with guard:
+            if not pm.update_profile(
+                name,
+                new_name,
+                new_proxy or "",
+                new_os,
+                new_timezone or None,
+                new_locale or None,
+                new_resolution,
+            ):
+                raise HTTPException(status_code=409, detail="Update failed (name conflict?)")
+    except ProfileBusyError as error:
+        raise HTTPException(
+            status_code=409, detail="Stop the browser before changing resolution"
+        ) from error
 
     logger.info("API updated profile: %s -> %s", name, new_name)
     bus.emit()

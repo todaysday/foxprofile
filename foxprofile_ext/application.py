@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import BinaryIO, TypeVar
 
-from src.models.profile import ENGINES, Profile
+from src.models.profile import ENGINES, RESOLUTION_PRESETS, RESOLUTIONS, Profile, preset_resolutions
 from src.services.browser import fingerprint
 from src.services.profile.transfer import export_to_zip, read_profile_meta
 from src.utils.proxy_parser import mask_proxy
@@ -50,6 +50,7 @@ class VisibleProfileDTO:
     name: str
     os_type: str = "linux"
     engine: str = "camoufox"
+    resolution: str = "auto"
     proxy: str = ""
     timezone: str | None = None
     locale: str | None = None
@@ -351,6 +352,7 @@ class ProtectedApplication:
                         name=profile.name,
                         os_type=profile.os_type,
                         engine=profile.engine,
+                        resolution=profile.resolution,
                         proxy=mask_proxy(profile.proxy),
                         timezone=profile.timezone,
                         locale=profile.locale,
@@ -411,11 +413,16 @@ class ProtectedApplication:
         timezone: str | None = None,
         locale: str | None = None,
         engine: str = "camoufox",
+        resolution: str = "auto",
     ) -> Profile:
         """Create one profile and its ordinary creator grant under the catalog lock."""
         if os_type is None:
             os_type = "windows" if engine == "chrome" else "linux"
-        self._validate_profile_fields(name, proxy, os_type, timezone, locale, engine)
+        self._validate_profile_fields(
+            name, proxy, os_type, timezone, locale, engine, resolution, creating=True
+        )
+        if resolution in RESOLUTION_PRESETS and not preset_resolutions(resolution, os_type):
+            raise DomainError(ErrorCode.VALIDATION_ERROR)
         with catalog_lock(self._catalog.lock_path):
             actor = self.current_principal(principal)
             creator_id = actor.subject_id if actor.kind is PrincipalKind.PERSONAL else None
@@ -427,6 +434,7 @@ class ProtectedApplication:
                 timezone=timezone,
                 locale=locale,
                 engine=engine,
+                resolution=resolution,
             )
 
     def update_profile(
@@ -436,7 +444,7 @@ class ProtectedApplication:
         fields: Mapping[str, object],
     ) -> Profile:
         if not isinstance(fields, Mapping) or not set(fields).issubset(
-            {"name", "proxy", "os_type", "timezone", "locale"}
+            {"name", "proxy", "os_type", "timezone", "locale", "resolution"}
         ):
             raise DomainError(ErrorCode.VALIDATION_ERROR)
         with catalog_lock(self._catalog.lock_path):
@@ -449,6 +457,7 @@ class ProtectedApplication:
                 "os_type": profile.os_type,
                 "timezone": profile.timezone,
                 "locale": profile.locale,
+                "resolution": profile.resolution,
             }
             values.update(fields)
             name = values["name"]
@@ -456,7 +465,14 @@ class ProtectedApplication:
             os_type = values["os_type"]
             timezone = values["timezone"]
             locale = values["locale"]
-            self._validate_profile_fields(name, proxy, os_type, timezone, locale, profile.engine)
+            resolution = values["resolution"]
+            self._validate_profile_fields(
+                name, proxy, os_type, timezone, locale, profile.engine, resolution
+            )
+            if resolution == "auto" and profile.resolution != "auto":
+                raise DomainError(ErrorCode.VALIDATION_ERROR)
+            if resolution != profile.resolution:
+                self._require_stopped(profile.profile_id)
             if name != profile.name:
                 self._require_stopped(profile.profile_id)
             if os_type != profile.os_type and any(
@@ -473,6 +489,7 @@ class ProtectedApplication:
                 os_type=os_type,
                 timezone=timezone,
                 locale=locale,
+                resolution=resolution,
             )
 
     def delete_profile(self, principal: PrincipalDTO | None, identifier: str) -> None:
@@ -517,6 +534,9 @@ class ProtectedApplication:
         timezone: object,
         locale: object,
         engine: object,
+        resolution: object,
+        *,
+        creating: bool = False,
     ) -> None:
         if (
             not isinstance(name, str)
@@ -531,6 +551,12 @@ class ProtectedApplication:
             or not validate_locale(locale or "")[0]
             or not isinstance(engine, str)
             or engine not in ENGINES
+            or not isinstance(resolution, str)
+            or (
+                resolution not in RESOLUTIONS
+                and not (creating and resolution in RESOLUTION_PRESETS)
+            )
+            or (engine == "chrome" and resolution != "auto")
         ):
             raise DomainError(ErrorCode.VALIDATION_ERROR)
 

@@ -115,7 +115,9 @@ class DesktopProfileManager:
         b = self.binding
         return list(b.application.list_profiles(b.actor()))
 
-    def add_profile(self, name, proxy, os_type, timezone=None, locale=None, engine="camoufox"):
+    def add_profile(
+        self, name, proxy, os_type, timezone=None, locale=None, engine="camoufox", resolution="auto"
+    ):
         b = self.binding
         b.application.create_profile(
             b.actor(),
@@ -125,11 +127,19 @@ class DesktopProfileManager:
             timezone=timezone or None,
             locale=locale or None,
             engine=engine,
+            resolution=resolution,
         )
         return True
 
     def update_profile(
-        self, identifier, new_name, new_proxy, new_os, new_timezone=None, new_locale=None
+        self,
+        identifier,
+        new_name,
+        new_proxy,
+        new_os,
+        new_timezone=None,
+        new_locale=None,
+        resolution=None,
     ):
         b = self.binding
         b.application.update_profile(
@@ -141,6 +151,7 @@ class DesktopProfileManager:
                 "os_type": new_os,
                 "timezone": new_timezone or None,
                 "locale": new_locale or None,
+                **({"resolution": resolution} if resolution is not None else {}),
             },
         )
         return True

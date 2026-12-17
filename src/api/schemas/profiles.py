@@ -19,6 +19,8 @@ class ProfileCreate(BaseModel):
         "Fixed once the profile is created",
     )
 
+    resolution: StrictStr = "auto"
+
 
 class ProfileUpdate(BaseModel):
     """All fields optional — only supplied fields are changed."""
@@ -31,6 +33,7 @@ class ProfileUpdate(BaseModel):
     timezone: StrictStr | None = Field(None, description='"" switches back to automatic')
     locale: StrictStr | None = Field(None, description='"" switches back to automatic')
     engine: StrictStr | None = Field(None, description="Cannot be changed; only the current value")
+    resolution: StrictStr | None = None
 
 
 class ProfileResponse(BaseModel):
@@ -40,6 +43,7 @@ class ProfileResponse(BaseModel):
     timezone: str | None = None
     locale: str | None = None
     engine: str = "camoufox"
+    resolution: str = "auto"
     data_dir: str
     is_running: bool
 

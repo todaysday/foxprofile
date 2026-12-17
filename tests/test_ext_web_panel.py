@@ -140,6 +140,8 @@ def panel_server():
             profile = next(
                 p for p in profiles if path.split("/")[1] in {p["name"], "id:" + p["profile_id"]}
             )
+            if request.method == "PATCH":
+                profile.update(body)
             return JSONResponse({**profile, "proxy": "http://user:pass@192.0.2.1:8080"})
         if path.endswith("/screenshot"):
             if state.block_screenshot:
@@ -768,6 +770,85 @@ def test_create_defaults_explicit_os_and_admin_account_controls(panel_page):
     assert page.locator("#admin-btn").inner_text() == "Quản trị"
     page.locator("#admin-btn").click()
     assert "Đang chiếm: 2" in page.locator("#admin-occupancy").inner_text()
+
+
+def test_resolution_editor_card_and_engine_running_guards(panel_page):
+    page, state = panel_page
+    camoufox, chrome = state.profiles
+    camoufox.update(
+        resolution="1600x900",
+        state="stopped",
+        is_running=False,
+        fingerprint={"exists": True, "screen": "1366x768", "hardware_concurrency": 8},
+    )
+    chrome.update(resolution="auto", state="stopped", is_running=False)
+    login(page)
+
+    row = page.locator(".row.body").first
+    assert "1600x900" in row.locator(".c-device").inner_text()
+    camoufox["resolution"] = "auto"
+    page.evaluate("refresh()")
+    assert "1366x768" in row.locator(".c-device").inner_text()
+    camoufox["resolution"] = "1600x900"
+    page.evaluate("refresh()")
+
+    page.get_by_role("button", name="Edit: Fixture A", exact=True).click()
+    resolution = page.locator("#f-resolution")
+    assert resolution.input_value() == "1600x900"
+    from src.models.profile import RESOLUTIONS_BY_OS
+
+    assert page.evaluate("RESOLUTIONS_BY_OS") == {k: list(v) for k, v in RESOLUTIONS_BY_OS.items()}
+    assert resolution.locator("option").evaluate_all("els => els.map(el => el.value)") == list(
+        RESOLUTIONS_BY_OS[camoufox["os_type"]]
+    )
+    resolution.select_option("1920x1080")
+    page.locator(".modal").get_by_role("button", name="Save changes", exact=True).click()
+    page.locator(".modal").wait_for(state="detached")
+    assert any(
+        req[0] == "PATCH"
+        and req[1] == "profiles/id:profile-a"
+        and req[2]["resolution"] == "1920x1080"
+        for req in state.requests
+    )
+
+    camoufox.update(resolution="auto", state="running", is_running=True)
+    page.evaluate("refresh()")
+    page.get_by_role("button", name="Edit: Fixture A", exact=True).click()
+    assert page.locator("#f-resolution").is_disabled()
+    page.locator(".modal").get_by_role("button", name="Close", exact=True).click()
+
+    page.get_by_role("button", name="Edit: Fixture B", exact=True).click()
+    assert page.locator("#f-resolution").input_value() == "auto"
+    assert page.locator("#f-resolution").is_disabled()
+    page.locator(".modal").get_by_role("button", name="Close", exact=True).click()
+
+    page.locator("#new-btn").click()
+    resolution = page.locator("#f-resolution")
+    page.locator("#f-engine").select_option("chrome")
+    assert resolution.is_disabled()
+    assert resolution.input_value() == "auto"
+    page.locator("#f-engine").select_option("camoufox")
+    assert not resolution.is_disabled()
+    page.locator("#f-name").fill("Fixture resolution create")
+    assert resolution.input_value() == "small"
+    assert resolution.locator("option").evaluate_all("els => els.map(el => el.value)") == [
+        "small",
+        "medium",
+        "large",
+    ]
+    page.locator("#f-os").select_option("macos")
+    assert resolution.input_value() == "medium"
+    assert resolution.locator("option").evaluate_all("els => els.map(el => el.value)") == [
+        "medium",
+        "large",
+    ]
+    resolution.select_option("large")
+    page.locator(".modal").get_by_role("button", name="Create profile", exact=True).click()
+    page.locator(".modal").wait_for(state="detached")
+    assert any(
+        req[0] == "POST" and req[1] == "profiles" and req[2]["resolution"] == "large"
+        for req in state.requests
+    )
 
 
 def test_late_profile_detail_cannot_open_editor_for_next_actor(panel_page):

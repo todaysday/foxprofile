@@ -7,7 +7,7 @@ import zipfile
 from datetime import datetime
 
 from ...core.logging import get_logger
-from ...models.profile import ENGINES, Profile
+from ...models.profile import ENGINES, RESOLUTIONS, Profile
 from ...utils.validation import (
     valid_or_none,
     validate_locale,
@@ -44,6 +44,13 @@ def _read_profile_meta(zipf: zipfile.ZipFile) -> dict:
     engine = metadata.get("engine", "camoufox")
     if not isinstance(engine, str) or engine not in ENGINES:
         raise ValueError("Invalid engine in archive")
+    resolution = metadata.get("resolution", "auto")
+    if (
+        not isinstance(resolution, str)
+        or resolution not in RESOLUTIONS
+        or (engine == "chrome" and resolution != "auto")
+    ):
+        raise ValueError("Invalid resolution in archive")
     for field in ("timezone", "locale"):
         value = metadata.get(field)
         if value is not None and not isinstance(value, str):
@@ -361,6 +368,7 @@ def import_from_zip(
                 os_type=profile_data.get("os_type", "windows"),
                 timezone=valid_or_none(profile_data.get("timezone"), validate_timezone),
                 locale=valid_or_none(profile_data.get("locale"), validate_locale),
+                resolution=profile_data.get("resolution", "auto"),
                 engine=profile_data.get("engine")
                 if profile_data.get("engine") in ENGINES
                 else "camoufox",

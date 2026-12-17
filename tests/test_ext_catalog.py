@@ -295,3 +295,15 @@ def test_unknown_human_actor_fails_before_catalog_mutation(tmp_path, monkeypatch
         catalog.create("missing-user", name="unowned", os_type="windows")
     assert not (manager.data_dir / "unowned").exists()
     assert operations.pending() == ()
+
+
+def test_resolution_survives_catalog_updates_and_reload(tmp_path, monkeypatch):
+    catalog, manager, _, _ = _catalog(tmp_path, monkeypatch)
+    created = catalog.create("alice", name="screen", os_type="linux", resolution="1440x900")
+    assert created.resolution == "1440x900"
+    renamed = catalog.rename("alice", created.profile_id, "renamed")
+    assert renamed.resolution == "1440x900"
+    manager.reload_profiles()
+    assert manager.profiles["renamed"].resolution == "1440x900"
+    changed = catalog.rename("alice", created.profile_id, "renamed", resolution="1280x720")
+    assert changed.resolution == "1280x720"

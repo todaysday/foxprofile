@@ -1,0 +1,138 @@
+import pytest
+
+from foxprofile_ext.errors import DomainError
+from foxprofile_ext.storage import CapacityLedger
+from foxprofile_ext.workers.agent import _profile_from_payload
+from src.models.profile import Profile
+from tests.test_ext_api_access import _login, _mutation_headers
+
+pytest_plugins = ("tests.test_ext_api_access",)
+
+
+def test_protected_resolution_create_read_edit_and_active_lock(real_api):
+    client, _, database, _, _ = real_api
+    headers = _mutation_headers(_login(client, "alice")["csrf_token"])
+    created = client.post(
+        "/api/v1/profiles", headers=headers, json={"name": "Screen", "resolution": "1440x900"}
+    )
+    assert created.status_code == 201
+    profile_id = created.json()["profile_id"]
+    assert created.json()["resolution"] == "1440x900"
+    invalid_chrome = client.post(
+        "/api/v1/profiles",
+        headers=headers,
+        json={"name": "Chrome", "engine": "chrome", "resolution": "1440x900"},
+    )
+    assert invalid_chrome.status_code == 400
+    assert client.get(f"/api/v1/profiles/{profile_id}").json()["resolution"] == "1440x900"
+    assert (
+        next(
+            p
+            for p in client.get("/api/v1/profiles").json()["profiles"]
+            if p["profile_id"] == profile_id
+        )["resolution"]
+        == "1440x900"
+    )
+    changed = client.patch(
+        f"/api/v1/profiles/{profile_id}", headers=headers, json={"resolution": "1280x720"}
+    )
+    assert changed.status_code == 200 and changed.json()["resolution"] == "1280x720"
+    assert (
+        client.patch(
+            f"/api/v1/profiles/{profile_id}", headers=headers, json={"resolution": "bad"}
+        ).status_code
+        == 400
+    )
+    unrelated = client.patch(
+        f"/api/v1/profiles/{profile_id}", headers=headers, json={"name": "Renamed"}
+    )
+    assert unrelated.status_code == 200 and unrelated.json()["resolution"] == "1280x720"
+    CapacityLedger(database).reserve((profile_id,), "test-host")
+    assert (
+        client.patch(
+            f"/api/v1/profiles/{profile_id}", headers=headers, json={"resolution": "1920x1080"}
+        ).status_code
+        == 409
+    )
+    assert client.get(f"/api/v1/profiles/{profile_id}").json()["resolution"] == "1280x720"
+
+
+def test_worker_profile_resolution_and_identity_roundtrip():
+    profile = Profile(name="Screen", profile_id="profile-id", resolution="1440x900")
+    restored = _profile_from_payload(profile.to_dict(), "profile-id", "run-id")
+    assert restored.profile_id == "profile-id"
+    assert restored.resolution == "1440x900"
+    with pytest.raises(DomainError):
+        _profile_from_payload({**profile.to_dict(), "engine": "chrome"}, "profile-id", "run-id")
+
+
+def test_creation_preset_persists_generated_screen_once(real_api, monkeypatch):
+    import camoufox.fingerprints
+
+    calls = []
+
+    def generate(*, os, screen):
+        calls.append((os, screen))
+        return {"screen": {"width": 1366, "height": 768}}
+
+    monkeypatch.setattr(camoufox.fingerprints, "generate_fingerprint", generate)
+    client, _, _, _, _ = real_api
+    headers = _mutation_headers(_login(client, "alice")["csrf_token"])
+    existing = real_api[3]
+    unchanged = client.patch(
+        f"/api/v1/profiles/{existing.profile_id}", headers=headers, json={"resolution": "auto"}
+    )
+    assert unchanged.status_code == 200 and unchanged.json()["resolution"] == "auto"
+    response = client.post(
+        "/api/v1/profiles",
+        headers=headers,
+        json={"name": "Preset", "os_type": "linux", "resolution": "small"},
+    )
+    assert response.status_code == 201
+    assert response.json()["resolution"] == "1366x768"
+    identifier = response.json()["profile_id"]
+    assert client.get(f"/api/v1/profiles/{identifier}").json()["resolution"] == "1366x768"
+    assert (
+        client.patch(
+            f"/api/v1/profiles/{identifier}", headers=headers, json={"resolution": "small"}
+        ).status_code
+        == 400
+    )
+    assert (
+        client.patch(
+            f"/api/v1/profiles/{identifier}", headers=headers, json={"resolution": "auto"}
+        ).status_code
+        == 422
+    )
+    assert len(calls) == 1
+    assert (
+        client.post(
+            "/api/v1/profiles",
+            headers=headers,
+            json={"name": "Mac", "os_type": "macos", "resolution": "small"},
+        ).status_code
+        == 400
+    )
+
+
+def test_preset_fallback_checks_both_axes_and_os(monkeypatch):
+    import camoufox.fingerprints
+
+    from src.models.profile import preset_resolutions, resolve_resolution
+
+    monkeypatch.setattr(
+        camoufox.fingerprints,
+        "generate_fingerprint",
+        lambda **_: {"screen": {"width": 1366, "height": 900}},
+    )
+    assert resolve_resolution("small", "camoufox", "linux") in preset_resolutions("small", "linux")
+    monkeypatch.setattr(
+        camoufox.fingerprints,
+        "generate_fingerprint",
+        lambda **_: (_ for _ in ()).throw(RuntimeError("unavailable")),
+    )
+    assert resolve_resolution("medium", "camoufox", "macos") == "1440x900"
+    assert "7680x2160" in preset_resolutions("large", "windows")
+    assert "4096x3072" not in preset_resolutions("large", "windows")
+    with pytest.raises(ValueError):
+        resolve_resolution("small", "camoufox", "macos")

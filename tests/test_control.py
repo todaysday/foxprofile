@@ -88,6 +88,76 @@ def test_navigate_uses_active_tab():
     assert ctx.pages[-1].url == "https://example.com"
 
 
+def test_gesture_wheel_uses_viewport_position_and_delta():
+    controller = PageController(FakeContext())
+    page = controller._context.pages[0]
+    page.mouse = Mock(move=AsyncMock(), wheel=AsyncMock())
+
+    result = run(
+        controller.dispatch(
+            "gesture",
+            {
+                "kind": "wheel",
+                "x": 12,
+                "y": 34,
+                "delta_x": -2,
+                "delta_y": 120,
+            },
+        )
+    )
+
+    assert page.mouse.mock_calls == [call.move(12, 34), call.wheel(-2, 120)]
+    assert result == {"url": page.url, "title": "T"}
+
+
+def test_gesture_drag_interpolates_and_releases_mouse():
+    controller = PageController(FakeContext())
+    page = controller._context.pages[0]
+    page.mouse = Mock(move=AsyncMock(), down=AsyncMock(), up=AsyncMock())
+
+    run(
+        controller.dispatch(
+            "gesture",
+            {
+                "kind": "drag",
+                "x": 10,
+                "y": 20,
+                "end_x": 30,
+                "end_y": 40,
+            },
+        )
+    )
+
+    assert page.mouse.down.await_count == 1
+    assert page.mouse.move.await_count == 11
+    assert page.mouse.move.await_args_list[0] == call(10, 20)
+    assert page.mouse.move.await_args_list[-1] == call(30, 40)
+    page.mouse.up.assert_awaited_once()
+
+
+def test_gesture_drag_releases_mouse_when_interpolation_fails():
+    controller = PageController(FakeContext())
+    page = controller._context.pages[0]
+    page.mouse = Mock(move=AsyncMock(), down=AsyncMock(), up=AsyncMock())
+    page.mouse.move.side_effect = [None, RuntimeError("move failed")]
+
+    with pytest.raises(RuntimeError, match="move failed"):
+        run(
+            controller.dispatch(
+                "gesture",
+                {
+                    "kind": "drag",
+                    "x": 10,
+                    "y": 20,
+                    "end_x": 30,
+                    "end_y": 40,
+                },
+            )
+        )
+
+    page.mouse.up.assert_awaited_once()
+
+
 def test_tabs_select_and_close():
     ctx = FakeContext(2)
     c = PageController(ctx)

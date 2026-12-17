@@ -6,7 +6,7 @@ import flet as ft
 
 from ...core.strings import get_string
 from ...interfaces.protocols import IProxyService
-from ...models.profile import Profile
+from ...models.profile import RESOLUTION_PRESETS, RESOLUTIONS_BY_OS, Profile
 from ...services.proxy.geo_check import GeoCheckResult, check_geo
 from ...utils.validation import (
     validate_locale,
@@ -23,10 +23,11 @@ from .lifecycle import authorized, close_dialog, dialog_authorizer, scrub_dialog
 def open_profile_dialog(
     page: ft.Page,
     proxy_service: IProxyService,
-    on_save: Callable[[str, str, str, str, str, str], str | None],
+    on_save: Callable[[str, str, str, str, str, str, str], str | None],
     profile: Profile | None = None,
     *,
     authorize: Callable[[], object] | None = None,
+    is_running: bool = False,
 ) -> None:
     if authorize:
         authorize()
@@ -60,6 +61,63 @@ def open_profile_dialog(
         disabled=is_edit,
     )
     engine_dropdown.expand = 3
+    saved_resolution = getattr(profile, "saved_resolution", None) if profile is not None else None
+    fingerprint = getattr(profile, "fingerprint", None) if profile is not None else None
+    if not saved_resolution and isinstance(fingerprint, dict):
+        saved_resolution = fingerprint.get("screen")
+    initial_resolution = profile.resolution if profile is not None else _default_preset(default_os)
+    resolution_dropdown = ft.Dropdown(
+        value=initial_resolution,
+        disabled=is_running or (profile.engine == "chrome" if profile is not None else False),
+        bgcolor=COLORS["input_bg"],
+        color=COLORS["text_main"],
+        border_color=COLORS["rule_strong"],
+        focused_border_color=COLORS["sidebar"],
+        border_radius=8,
+        options=[],
+    )
+
+    def update_resolution_options() -> None:
+        os_type = os_dropdown.value or default_os
+        if is_edit:
+            if (
+                resolution_dropdown.value != initial_resolution
+                and resolution_dropdown.value not in RESOLUTIONS_BY_OS[os_type]
+            ):
+                resolution_dropdown.value = initial_resolution
+            options = [ft.dropdown.Option(value) for value in RESOLUTIONS_BY_OS[os_type]]
+            if initial_resolution == "auto":
+                label = (
+                    get_string("resolution_auto_saved", value=saved_resolution)
+                    if saved_resolution
+                    else get_string("resolution_auto_edit")
+                )
+                options.insert(0, ft.dropdown.Option("auto", label, disabled=True))
+            elif initial_resolution not in RESOLUTIONS_BY_OS[os_type]:
+                options.insert(
+                    0,
+                    ft.dropdown.Option(
+                        initial_resolution,
+                        get_string("resolution_saved", value=initial_resolution),
+                        disabled=True,
+                    ),
+                )
+        elif engine_dropdown.value == "chrome":
+            options = [ft.dropdown.Option("auto", get_string("resolution_chrome"), disabled=True)]
+        else:
+            options = [
+                ft.dropdown.Option(
+                    preset,
+                    get_string(
+                        f"resolution_{preset}_range",
+                        maximum=_largest_preset_size("large", os_type),
+                    ),
+                )
+                for preset in _available_presets(os_type)
+            ]
+        resolution_dropdown.options = options
+
+    update_resolution_options()
     engine_note = ft.Container(
         visible=engine_dropdown.value == "chrome" and not is_edit,
         padding=ft.Padding.symmetric(horizontal=12, vertical=10),
@@ -85,6 +143,12 @@ def open_profile_dialog(
     def on_os_change(_: ft.ControlEvent) -> None:
         nonlocal os_explicit
         os_explicit = True
+        if not is_edit and engine_dropdown.value != "chrome":
+            allowed = _available_presets(os_dropdown.value or default_os)
+            if resolution_dropdown.value not in allowed:
+                resolution_dropdown.value = _default_preset(os_dropdown.value or default_os)
+        update_resolution_options()
+        page.update()
 
     os_dropdown.on_select = on_os_change
 
@@ -93,6 +157,12 @@ def open_profile_dialog(
             return
         if authorize and not is_edit and not os_explicit:
             os_dropdown.value = "windows" if engine_dropdown.value == "chrome" else "linux"
+        if engine_dropdown.value == "chrome":
+            resolution_dropdown.value = "auto"
+        elif not is_edit:
+            resolution_dropdown.value = _default_preset(os_dropdown.value or default_os)
+        update_resolution_options()
+        resolution_dropdown.disabled = is_running or engine_dropdown.value == "chrome"
         engine_note.visible = engine_dropdown.value == "chrome" and not is_edit
         page.update()
 
@@ -148,6 +218,9 @@ def open_profile_dialog(
         proxy = (proxy_field.value or "").strip()
         os_type = os_dropdown.value or "windows"
         engine = engine_dropdown.value or "camoufox"
+        resolution = resolution_dropdown.value or "auto"
+        if is_edit and profile.resolution == "auto" and resolution == "auto":
+            resolution = "auto"
         timezone = (timezone_field.value or "").strip()
         locale = (locale_field.value or "").strip()
         name_error.visible = proxy_error.visible = geo_error.visible = False
@@ -174,7 +247,7 @@ def open_profile_dialog(
                 page.update()
                 return
 
-        error = on_save(name, proxy, os_type, timezone, locale, engine)
+        error = on_save(name, proxy, os_type, timezone, locale, engine, resolution)
         if error:
             name_error.value = error
             name_error.visible = True
@@ -184,7 +257,7 @@ def open_profile_dialog(
 
     engine_dropdown.label = None
     os_dropdown.label = None
-    for dropdown in (engine_dropdown, os_dropdown):
+    for dropdown in (engine_dropdown, os_dropdown, resolution_dropdown):
         # Text fields keep Material's 48px height so rows of fields and
         # dropdowns (which cannot go below 48px) line up.
         dropdown.text_size = 14
@@ -232,6 +305,7 @@ def open_profile_dialog(
                         ],
                     ),
                     engine_note,
+                    _field(get_string("resolution"), resolution_dropdown),
                     _field(
                         get_string("proxy_optional"), proxy_field, get_string("proxy_format_hint")
                     ),
@@ -279,6 +353,40 @@ def open_profile_dialog(
 
 _DATA = ft.TextStyle(font_family=FONT_DATA, size=13)
 _WARN_TINT = COLORS["warn_tint"]
+
+
+def _available_presets(os_type: str) -> tuple[str, ...]:
+    supported = RESOLUTIONS_BY_OS[os_type]
+    available = []
+    for preset, (min_width, min_height, max_width, max_height) in RESOLUTION_PRESETS.items():
+        if any(
+            min_width <= int(width) <= max_width and min_height <= int(height) <= max_height
+            for width, height in (size.split("x") for size in supported)
+        ):
+            available.append(preset)
+    return tuple(available)
+
+
+def _largest_preset_size(preset: str, os_type: str) -> str:
+    min_width, min_height, max_width, max_height = RESOLUTION_PRESETS[preset]
+    candidates = [
+        size
+        for size in RESOLUTIONS_BY_OS[os_type]
+        if min_width <= int(size.split("x")[0]) <= max_width
+        and min_height <= int(size.split("x")[1]) <= max_height
+    ]
+    width, height = max(
+        (tuple(map(int, size.split("x"))) for size in candidates),
+        key=lambda size: (size[0], size[1]),
+    )
+    return f"{width}×{height}"
+
+
+def _default_preset(os_type: str) -> str:
+    available = _available_presets(os_type)
+    if os_type == "macos" and "medium" in available:
+        return "medium"
+    return "small" if "small" in available else available[0]
 
 
 def _field(label: str, control: ft.Control, hint: str | None = None) -> ft.Column:

@@ -370,7 +370,7 @@ code { font-family: var(--data); font-size: 12.5px; background: var(--paper-sunk
     <button class="btn btn-line" id="v-newtab"><svg class="i s"><use href="#i-tab"/></svg><span data-t="new_tab"></span></button>
   </div>
   <div class="viewer-tabs" id="v-tabs"></div>
-  <div class="screen-wrap"><img id="v-screen" alt=""></div>
+  <div class="screen-wrap"><img id="v-screen" alt="" tabindex="0" draggable="false"></div>
   <form class="viewer-type" id="v-type">
     <input id="v-text" autocomplete="off">
     <button class="btn btn-ink" type="submit" data-t="type"></button>
@@ -408,6 +408,12 @@ const I18N = {
     name: "Tên profile", os: "Hệ điều hành", engine: "Engine",
     engine_camoufox: "Camoufox (Firefox)", engine_chrome: "Chrome (Chromium)", engine_locked: "Engine không đổi được sau khi tạo.",
     engine_note: "Engine Chromium (fingerprint-chromium). Lần đầu dùng sẽ tự tải về máy chạy FoxProfile (~150 MB). Nên chọn đúng hệ điều hành của máy đó, chọn hệ khác sẽ lộ font. Không đổi được engine sau khi tạo.",
+    resolution: "Kích thước màn hình", resolution_auto: "Tự động (màn hình gốc đã lưu)", resolution_auto_short: "Tự động (màn hình gốc)",
+    resolution_current_auto: "Đang dùng màn hình gốc đã lưu: {screen}",
+    resolution_small: "Nhỏ (1280×720–1366×768)", resolution_medium: "Vừa (1440×810–1600×900)",
+    resolution_large: "Lớn (1920×1080–{max})", resolution_current: "Đang dùng: {screen}",
+    resolution_create_hint: "Chọn khoảng kích thước; hệ thống chọn kích thước được hỗ trợ cho hệ điều hành này.",
+    resolution_edit_hint: "Chỉ đổi khi trình duyệt đã dừng. Profile đang tự động sẽ giữ màn hình gốc nếu không đổi lựa chọn.",
     proxy_label: "Proxy", proxy_hint: "user:pass@host:port, host:port:user:pass, hoặc socks5://... Để trống = kết nối trực tiếp.",
     check_proxy: "Kiểm tra proxy", cancel: "Huỷ", save: "Lưu thay đổi", checking: "Đang kiểm tra...",
     confirm_delete: "Xoá profile “{name}”? Cookie và dữ liệu của profile sẽ mất vĩnh viễn.", confirm_title: "Xác nhận", stop_first: "Hãy dừng trình duyệt trước",
@@ -461,6 +467,12 @@ const I18N = {
     name: "Profile name", os: "Operating system", engine: "Engine",
     engine_camoufox: "Camoufox (Firefox)", engine_chrome: "Chrome (Chromium)", engine_locked: "The engine cannot be changed after creation.",
     engine_note: "Chromium engine (fingerprint-chromium). It is downloaded automatically to the FoxProfile machine the first time (~150 MB). Pick that machine's OS: other OSes leak its fonts. The engine cannot be changed later.",
+    resolution: "Screen size", resolution_auto: "Auto (saved original screen)", resolution_auto_short: "Auto (original screen)",
+    resolution_current_auto: "Keeping saved original screen: {screen}",
+    resolution_small: "Small (1280×720–1366×768)", resolution_medium: "Medium (1440×810–1600×900)",
+    resolution_large: "Large (1920×1080–{max})", resolution_current: "Current: {screen}",
+    resolution_create_hint: "Choose a size range; FoxProfile picks a supported size for this operating system.",
+    resolution_edit_hint: "Change only while the browser is stopped. Auto profiles keep their saved original if unchanged.",
     proxy_label: "Proxy", proxy_hint: "user:pass@host:port, host:port:user:pass, or socks5://... Blank = direct connection.",
     check_proxy: "Check proxy", cancel: "Cancel", save: "Save changes", checking: "Checking...",
     confirm_delete: "Delete profile “{name}”? Its cookies and data are removed permanently.", confirm_title: "Confirm", stop_first: "Stop the browser first",
@@ -495,6 +507,120 @@ const I18N = {
   },
 };
 
+const RESOLUTIONS_BY_OS = {
+  "windows": [
+    "1088x612",
+    "1280x720",
+    "1280x800",
+    "1280x1024",
+    "1344x756",
+    "1366x768",
+    "1382x864",
+    "1440x810",
+    "1440x900",
+    "1440x960",
+    "1488x930",
+    "1536x864",
+    "1536x960",
+    "1568x882",
+    "1600x900",
+    "1600x1200",
+    "1632x1020",
+    "1680x1050",
+    "1707x960",
+    "1707x1067",
+    "1760x990",
+    "1824x1026",
+    "1920x955",
+    "1920x1080",
+    "1920x1200",
+    "1984x1116",
+    "2048x1152",
+    "2133x1200",
+    "2176x1224",
+    "2240x1260",
+    "2560x1067",
+    "2560x1080",
+    "2560x1440",
+    "2560x1600",
+    "2637x1104",
+    "2752x1152",
+    "3072x1728",
+    "3440x1440",
+    "3638x1919",
+    "3840x1600",
+    "3840x2160",
+    "4096x3072",
+    "5120x1440",
+    "7680x2160",
+  ],
+  "linux": [
+    "1200x800",
+    "1280x720",
+    "1360x768",
+    "1366x768",
+    "1440x900",
+    "1600x900",
+    "1621x912",
+    "1835x1147",
+    "1920x1080",
+    "1920x1200",
+    "2048x1080",
+    "2048x1152",
+    "2133x1333",
+    "2304x1296",
+    "2458x1536",
+    "2560x1440",
+    "2944x1656",
+    "3440x1440",
+    "3840x2160",
+    "4096x1152",
+    "5120x1440",
+  ],
+  "macos": [
+    "1280x800",
+    "1280x832",
+    "1296x810",
+    "1440x900",
+    "1470x956",
+    "1512x982",
+    "1536x960",
+    "1710x1107",
+    "1710x1112",
+    "1728x1117",
+    "1792x1120",
+    "1800x1169",
+    "1920x1080",
+    "2048x1080",
+    "2056x1329",
+    "2304x1296",
+    "2560x1440",
+    "3440x1440",
+    "3840x2160",
+  ],
+};
+const RESOLUTION_PRESETS = {
+  small: { minWidth: 1280, minHeight: 720, maxWidth: 1366, maxHeight: 768 },
+  medium: { minWidth: 1440, minHeight: 810, maxWidth: 1600, maxHeight: 900 },
+  large: { minWidth: 1920, minHeight: 1080, maxWidth: 7680, maxHeight: 2160 },
+};
+function presetResolutions(osType, preset) {
+  const bounds = RESOLUTION_PRESETS[preset];
+  return RESOLUTIONS_BY_OS[osType].filter((size) => {
+    const [width, height] = size.split("x").map(Number);
+    return width >= bounds.minWidth && height >= bounds.minHeight
+      && (bounds.maxWidth === undefined || width <= bounds.maxWidth)
+      && (bounds.maxHeight === undefined || height <= bounds.maxHeight);
+  });
+}
+function presetLabel(preset, osType) {
+  if (preset !== "large") return t("resolution_" + preset);
+  const widest = presetResolutions(osType, preset).sort((a, b) => {
+    const [aw, ah] = a.split("x").map(Number), [bw, bh] = b.split("x").map(Number);
+    return bw - aw || bh - ah;
+  })[0];
+  return t("resolution_large", { max: widest.replace("x", "×") });
+}
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} },
@@ -736,6 +862,7 @@ function row(p) {
   const isBusy = busy.has(key) || ["reserved", "transferring", "starting", "stopping", "syncing", "uncertain", "recovering"].includes(p.state);
   const os = { windows: "WIN", macos: "MAC", linux: "LIN" }[p.os_type] || "OS";
   const engine = p.engine === "chrome" ? "Chrome" : "Camoufox";
+  const screen = p.resolution === "auto" ? fp?.screen || t("resolution_auto_short") : p.resolution;
   const box = h("input", { type: "checkbox", "aria-label": t("select_row", { name: p.name }),
     onchange: current((e) => { e.target.checked ? selected.add(key) : selected.delete(key); render(); }) });
   box.checked = selected.has(key);
@@ -752,8 +879,7 @@ function row(p) {
       h("span", { class: "minor" }, engine)),
     h("div", { class: "c-device device", role: "cell" }, h("span", { class: "os", title: p.os_type }, os),
       h("div", { class: "stack" }, h("span", { class: p.engine === "chrome" ? "engine chrome" : "engine" }, engine),
-        fp && fp.exists ? h("span", { class: "data minor" }, [fp.screen, `${fp.hardware_concurrency || "?"} CPU`].filter(Boolean).join(" · "))
-          : h("span", { class: "minor" }, t("no_fp_short")))),
+        h("span", { class: "data minor" }, [screen, fp?.exists ? `${fp.hardware_concurrency || "?"} CPU` : t("no_fp_short")].filter(Boolean).join(" · ")))),
     h("div", { class: "c-proxy stack", role: "cell" }, proxy
       ? [h("span", { class: "data", title: proxy }, proxy.split("://")[1]), h("span", { class: "minor" }, proxy.split("://")[0].toUpperCase())]
       : [h("span", { class: "direct" }, t("direct")), h("span", { class: "minor" }, t("no_proxy_short"))],
@@ -914,11 +1040,27 @@ async function openEditor(p) {
     const engine = h("select", { id: "f-engine", disabled: !!p },
       [["camoufox", t("engine_camoufox")], ["chrome", t("engine_chrome")]].map(([v, label]) =>
         h("option", { value: v, selected: (p ? p.engine : "camoufox") === v }, label)));
+    const resolution = h("select", { id: "f-resolution" });
+    const syncResolution = () => {
+      const previous = resolution.value || p?.resolution;
+      let values;
+      if (engine.value === "chrome") values = ["auto"];
+      else if (p) values = RESOLUTIONS_BY_OS[os.value];
+      else values = ["small", "medium", "large"].filter((v) => presetResolutions(os.value, v).length);
+      if (p && engine.value !== "chrome" && previous && !values.includes(previous)) values = [previous, ...values];
+      resolution.replaceChildren(...values.map((v) => h("option", {
+        value: v, disabled: !!p && engine.value !== "chrome" && !RESOLUTIONS_BY_OS[os.value].includes(v),
+        selected: v === previous,
+      }, v === "auto" ? t("resolution_auto") : (!p && engine.value !== "chrome" ? presetLabel(v, os.value) : v))));
+      if (values.includes(previous)) resolution.value = previous;
+      const activeStates = ["running", "reserved", "transferring", "starting", "stopping", "syncing", "uncertain", "recovering"];
+      resolution.disabled = engine.value === "chrome" || (!!p && (running.has(profileKey(p)) || p.is_running || busy.has(profileKey(p)) || activeStates.includes(p.state)));
+    };
     const engineNote = h("div", { class: "note" }, icon("alert", true), h("span", {}, t("engine_note")));
     const syncNote = () => { engineNote.style.display = !p && engine.value === "chrome" ? "" : "none"; };
     let osChosen = !!p;
-    os.onchange = () => { osChosen = true; };
-    engine.onchange = () => { if (!osChosen) os.value = engine.value === "chrome" || !panel?.personal ? "windows" : "linux"; syncNote(); }; syncNote();
+    os.onchange = () => { osChosen = true; syncResolution(); };
+    engine.onchange = () => { if (!osChosen) os.value = engine.value === "chrome" || !panel?.personal ? "windows" : "linux"; syncNote(); syncResolution(); }; syncNote(); syncResolution();
     const proxy = h("input", { id: "f-proxy", value: p && p.proxy ? p.proxy : "", placeholder: "socks5://user:pass@host:port", autocomplete: "off", class: "data" });
     const tz = h("input", { id: "f-tz", value: p && p.timezone ? p.timezone : "", placeholder: t("tz_hint"), autocomplete: "off", class: "data" });
     const loc = h("input", { id: "f-locale", value: p && p.locale ? p.locale : "", placeholder: t("locale_hint"), autocomplete: "off", class: "data" });
@@ -949,8 +1091,9 @@ async function openEditor(p) {
       const submitBtn = e.currentTarget.querySelector(".modal-foot .btn-act");
       if (submitBtn) submitBtn.disabled = true;
       const body = { name: name.value.trim(), os_type: os.value, proxy: proxy.value.trim() || null,
-        timezone: tz.value.trim(), locale: loc.value.trim() };
+        timezone: tz.value.trim(), locale: loc.value.trim(), resolution: resolution.value };
       if (!p) body.engine = engine.value;
+      else if (resolution.value === "auto") delete body.resolution;
       try {
         if (p) { await api("PATCH", path, body); delete fingerprints[profileKey(p)]; toast(t("saved")); }
         else { await api("POST", "/profiles", body); toast(t("created", { name: body.name })); }
@@ -963,6 +1106,7 @@ async function openEditor(p) {
         field(t("name"), name),
         h("div", { class: "field-row" }, field(t("engine"), engine, p ? t("engine_locked") : null), field(t("os"), os)),
         engineNote,
+        field(t("resolution"), resolution, t(p ? "resolution_edit_hint" : "resolution_create_hint")),
         field(t("proxy_label"), proxy, t("proxy_hint")),
         h("div", { class: "inline-btns" }, check, checkIp),
         msg,
@@ -1217,25 +1361,40 @@ async function updateTabs() {
   const active = tabs.find((x) => x.active);
   if (active && document.activeElement !== $("v-url")) $("v-url").value = active.url;
   $("v-tabs").replaceChildren(...tabs.map((x) => h("button", { class: x.active ? "active" : "", title: x.url,
-    onclick: () => { if (viewer === viewerGeneration) act("POST", page(`tabs/${x.index}/select`)); } }, x.title || x.url)));
+    onclick: () => { if (viewer === viewerGeneration) { ++viewerGeneration; act("POST", page(`tabs/${x.index}/select`)); } } }, x.title || x.url)));
 }
-async function act(method, path, body) {
-  if (!viewing || manualActive) return;
-  const viewer = viewerGeneration;
-  try {
-    const result = await api(method, path, body);
-    if (viewer === viewerGeneration && body?.viewer && result?.menu) {
-      showViewerOptions(result.menu, body);
-      return;
+let actionQueue = Promise.resolve(), pendingText = null, refreshTimer = null;
+function act(method, path, body) {
+  flushWheel();
+  const viewer = viewerGeneration, actor = actorGeneration;
+  if (path.endsWith("/keyboard") && pendingText?.viewer === viewer && pendingText.actor === actor && pendingText.body.text.length + body.text.length <= 20000) {
+    pendingText.body.text += body.text;
+    return actionQueue;
+  }
+  pendingText = path.endsWith("/keyboard") ? { viewer, actor, body } : null;
+  const text = pendingText;
+  actionQueue = actionQueue.then(async () => {
+    if (pendingText === text) pendingText = null;
+    if (!viewing || manualActive || viewer !== viewerGeneration || actor !== actorGeneration) return;
+    try {
+      const result = await api(method, path, body);
+      if (viewer === viewerGeneration && body?.viewer && result?.menu) {
+        showViewerOptions(result.menu, body);
+        return;
+      }
+    } catch (e) { if (e.status !== 401) toast(e.message, true); }
+    if (viewer === viewerGeneration) {
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => { if (viewer === viewerGeneration) updateScreen(true); }, 80);
     }
-  } catch (e) { if (e.status !== 401) toast(e.message, true); }
-  if (viewer === viewerGeneration) await updateScreen(true);
+  });
+  return actionQueue;
 }
 
 $("v-close").onclick = closeViewer;
 $("v-back").onclick = () => act("POST", page("back"));
 $("v-reload").onclick = () => act("POST", page("press"), { key: "F5" });
-$("v-newtab").onclick = () => act("POST", page("tabs"), { url: null });
+$("v-newtab").onclick = () => { ++viewerGeneration; act("POST", page("tabs"), { url: null }); };
 $("v-nav").onsubmit = (e) => { e.preventDefault(); act("POST", page("navigate"), { url: $("v-url").value.trim() }); };
 function showViewerOptions(menu, point) {
   $("viewer-options")?.remove();
@@ -1263,14 +1422,78 @@ function showViewerOptions(menu, point) {
   dialog.style.left = Math.max(0, Math.min(x, innerWidth - dialog.offsetWidth)) + "px";
   dialog.style.top = Math.max(0, Math.min(y, innerHeight - dialog.offsetHeight)) + "px";
 }
-$("v-screen").onclick = (e) => {
+const screen = $("v-screen");
+let pointerStart = null, wheelPending = null, wheelTimer = null;
+function screenPoint(e) {
+  const rect = screen.getBoundingClientRect();
+  if (!rect.width || !rect.height || !screen.naturalWidth || !screen.naturalHeight) return null;
+  return {
+    x: Math.max(0, Math.min(screen.naturalWidth - 1, (e.clientX - rect.left) * screen.naturalWidth / rect.width)),
+    y: Math.max(0, Math.min(screen.naturalHeight - 1, (e.clientY - rect.top) * screen.naturalHeight / rect.height)),
+  };
+}
+function flushWheel() {
+  clearTimeout(wheelTimer); wheelTimer = null;
+  const pending = wheelPending; wheelPending = null;
+  if (pending && pending.viewer === viewerGeneration && !manualActive && viewing) {
+    act("POST", pending.path, pending.body);
+  }
+}
+screen.addEventListener("dragstart", (e) => e.preventDefault());
+screen.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0 || manualActive || !viewing) return;
+  const point = screenPoint(e);
+  if (!point) return;
+  e.preventDefault(); screen.focus(); screen.setPointerCapture(e.pointerId);
+  pointerStart = { point, clientX: e.clientX, clientY: e.clientY, viewer: viewerGeneration, id: e.pointerId };
+});
+screen.addEventListener("pointerup", (e) => {
+  const start = pointerStart; pointerStart = null;
+  if (!start || start.id !== e.pointerId || start.viewer !== viewerGeneration || manualActive || !viewing) return;
+  const end = screenPoint(e);
+  if (!end) return;
+  if (Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) >= 4) {
+    act("POST", page("gesture"), { kind: "drag", ...start.point, endX: end.x, endY: end.y });
+  } else {
+    act("POST", page("click-at"), { ...start.point, viewer: true });
+  }
+});
+screen.addEventListener("pointercancel", () => { pointerStart = null; });
+screen.addEventListener("wheel", (e) => {
+  if (manualActive || !viewing || e.ctrlKey || e.metaKey) return;
+  const point = screenPoint(e);
+  if (!point) return;
+  e.preventDefault();
+  if (wheelPending && wheelPending.viewer !== viewerGeneration) flushWheel();
+  const rect = screen.getBoundingClientRect();
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? rect.height : 1;
+  if (!wheelPending) wheelPending = { viewer: viewerGeneration, path: page("gesture"), body: { kind: "wheel", ...point, deltaX: 0, deltaY: 0 } };
+  wheelPending.body.deltaX = Math.max(-10000, Math.min(10000, wheelPending.body.deltaX + e.deltaX * unit * screen.naturalWidth / rect.width));
+  wheelPending.body.deltaY = Math.max(-10000, Math.min(10000, wheelPending.body.deltaY + e.deltaY * unit * screen.naturalHeight / rect.height));
+  if (!wheelTimer) wheelTimer = setTimeout(flushWheel, 40);
+}, { passive: false });
+screen.addEventListener("keydown", (e) => {
+  if (manualActive || !viewing || e.isComposing) return;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "a") {
+    e.preventDefault(); e.stopPropagation();
+    act("POST", page("press"), { key: "ControlOrMeta+A" });
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const keys = ["Enter", "Tab", "Escape", "Backspace", "Delete", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"];
+  if (keys.includes(e.key)) {
+    e.preventDefault(); e.stopPropagation();
+    act("POST", page("press"), { key: (e.shiftKey ? "Shift+" : "") + e.key });
+  } else if (Array.from(e.key).length === 1) {
+    e.preventDefault(); e.stopPropagation();
+    act("POST", page("keyboard"), { text: e.key });
+  }
+});
+screen.addEventListener("paste", (e) => {
   if (manualActive || !viewing) return;
-  const img = e.currentTarget, rect = img.getBoundingClientRect();
-  if (!rect.width || !rect.height || !img.naturalWidth) return;
-  const x = (e.clientX - rect.left) * (img.naturalWidth / rect.width);
-  const y = (e.clientY - rect.top) * (img.naturalHeight / rect.height);
-  act("POST", page("click-at"), { x, y, viewer: true });
-};
+  const text = e.clipboardData?.getData("text/plain");
+  if (text) { e.preventDefault(); act("POST", page("keyboard"), { text }); }
+});
 $("v-type").onsubmit = (e) => {
   e.preventDefault();
   if (manualActive || !viewing) return;

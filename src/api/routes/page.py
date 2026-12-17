@@ -22,6 +22,7 @@ from ..schemas.page import (
     ClickAtRequest,
     ClickRequest,
     EvaluateRequest,
+    GestureRequest,
     KeyboardTypeRequest,
     NavigateRequest,
     PressRequest,
@@ -177,6 +178,19 @@ def click_at(
 ) -> dict:
     """Click viewport coordinates (as on a non-full-page screenshot)."""
     return _run(name, pm, bl, "click_at", body.model_dump(), request, principal)
+
+
+@router.post("/gesture")
+def gesture(
+    name: str,
+    body: GestureRequest,
+    request: Request,
+    pm=_PM,
+    bl=_BL,
+    principal: PrincipalDTO | None = _PRINCIPAL,
+) -> dict:
+    """Perform one wheel or drag gesture at viewport coordinates."""
+    return _run(name, pm, bl, "gesture", body.model_dump(), request, principal)
 
 
 @router.post("/keyboard")

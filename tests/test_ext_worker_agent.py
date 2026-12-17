@@ -122,6 +122,41 @@ def _agent(tmp_path, *, runtime=None, session=None, watchdog=None):
     return agent
 
 
+def test_worker_control_dispatches_gesture_for_running_profile(tmp_path):
+    ref = BrowserRunRefDTO("gesture-profile", "gesture-run")
+    run = SimpleNamespace(status=RunStatus.RUNNING, automation_mode=False)
+    calls = []
+    agent = object.__new__(WorkerAgent)
+    agent.database = WorkerExecutionDatabase(tmp_path / "worker.sqlite3")
+    agent.database.reserve_exact(ref, current_host_id(), context=_worker_owner(ref))
+    with agent.database.transaction() as connection:
+        connection.execute("UPDATE browser_runs SET status = 'running'")
+    agent.runtime = SimpleNamespace(
+        ledger=SimpleNamespace(get=lambda candidate: run if candidate == ref else None),
+        control=lambda *args: calls.append(args) or {"ok": True},
+    )
+
+    result = asyncio.run(
+        agent._control_command(
+            ref,
+            {
+                "action": "gesture",
+                "params": {"kind": "wheel", "x": 1, "y": 2, "delta_x": 0, "delta_y": 3},
+            },
+        )
+    )
+
+    assert result == {"ok": True}
+    assert calls == [
+        (
+            ref,
+            "gesture",
+            {"kind": "wheel", "x": 1, "y": 2, "delta_x": 0, "delta_y": 3},
+            60.0,
+        )
+    ]
+
+
 def test_disconnected_manual_relay_completes_its_own_helper_cleanup(tmp_path):
     import time
 

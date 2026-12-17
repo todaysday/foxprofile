@@ -1,5 +1,7 @@
 # OpenSpec TODO
 
+- [ ] IND008: verify full TLS Worker round trip for ordinary Viewer direct typing, paste, keyboard navigation, wheel and drag-release controls with scaled coordinates. Verify native OS clipboard paste separately; the isolated Chromium fixture used synthetic Unicode paste and a local route adapter.
+
 - [x] Viewer dropdowns (2026-12-17). Align screenshot pixels with click coordinates, handle native single selects and verify domain switching in the ordinary Viewer on Datalix.
 
 ## Camoufox Beta text input (2026-11-30)
@@ -214,3 +216,8 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 
 - [x] Reproduce the missing context credentials, supply them before restoring tabs and verify the patched helper with an isolated persistent browser on Datalix.
 - [ ] Roll out the new FoxProfile revision through the normal release process and recheck a manual profile after restart. Preserve any active manual work.
+
+## Viewer OS screen tiers
+
+- [ ] On each fpgen update, verify the stopped-profile exact-size pools still match pinned fpgen data (Windows 44, Linux 21, macOS 19), and update the documented counts only with evidence.
+- [ ] Verify PageUp/PageDown in live Chrome Viewer; current verification covers isolated Camoufox only.

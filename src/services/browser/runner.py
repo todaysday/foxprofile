@@ -19,6 +19,7 @@ from camoufox.async_api import AsyncCamoufox
 from camoufox.virtdisplay import VirtualDisplay
 
 from src.core.config import DATA_DIR, HEADLESS, RESTORE_TABS
+from src.models.profile import RESOLUTIONS
 from src.services.browser import control, session
 from src.services.browser import display as xvfb
 from src.services.browser.fingerprint import load_or_create
@@ -200,7 +201,10 @@ def start_virtual_display(options: dict) -> VirtualDisplay | None:
     xvfb.sweep_stale()
     display_options = {}
     protected = extension_enabled()
-    if protected:
+    geometry = options.get("config", {})
+    if "screen.width" in geometry and "screen.height" in geometry:
+        display_options["screen"] = f"{geometry['screen.width']}x{geometry['screen.height']}x24"
+    elif protected:
         # Allocate the framebuffer around the saved device; never resize its
         # fingerprint to a client viewport or the upstream 1x1 virtual default.
         fingerprint = options.get("fingerprint", {})
@@ -387,6 +391,7 @@ async def run_browser(
     locale: str = "",
     *,
     automation: bool = False,
+    resolution: str = "auto",
 ) -> int:
     profile_dir = os.path.join(os.getcwd(), DATA_DIR, profile_name)
 
@@ -398,6 +403,23 @@ async def run_browser(
         "persistent_context": True,
         **geo_overrides(timezone, locale),
     }
+
+    if resolution not in RESOLUTIONS:
+        raise ValueError("Invalid browser resolution")
+    if resolution != "auto":
+        width, height = map(int, resolution.split("x"))
+        launch_config["config"] = {
+            "screen.width": width,
+            "screen.height": height,
+            "screen.availLeft": 0,
+            "screen.availTop": 0,
+            "screen.availWidth": width,
+            "screen.availHeight": height,
+            "window.outerWidth": width,
+            "window.outerHeight": height,
+            "window.screenX": 0,
+            "window.screenY": 0,
+        }
 
     proxy_config = parse_proxy(proxy_str)
     if proxy_config:
@@ -542,10 +564,17 @@ async def _async_main() -> int:
     loop = asyncio.get_running_loop()
     _setup_signals(loop)
     options = sys.argv[6:]
-    if options not in ([], ["--automation"]):
+    automation = "--automation" in options
+    if automation:
+        options.remove("--automation")
+    if not options:
+        resolution = "auto"
+    elif len(options) == 2 and options[0] == "--resolution" and options[1] in RESOLUTIONS:
+        resolution = options[1]
+    else:
         _safe_print("LAUNCH_FAILED: Invalid runner mode")
         return 1
-    return await run_browser(*sys.argv[1:6], automation=bool(options))
+    return await run_browser(*sys.argv[1:6], automation=automation, resolution=resolution)
 
 
 if __name__ == "__main__":

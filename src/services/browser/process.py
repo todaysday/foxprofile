@@ -30,6 +30,7 @@ def runner_command(profile: Profile, *, automation: bool = False) -> list[str]:
         profile.os_type,
         profile.timezone or "",
         profile.locale or "",
+        *(["--resolution", profile.resolution] if profile.engine == "camoufox" else []),
         *(["--automation"] if automation else []),
     ]
 

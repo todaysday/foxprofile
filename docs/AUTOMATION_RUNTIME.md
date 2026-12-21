@@ -15,7 +15,7 @@ The source and package matrix is recorded in
 [package-pins.json](../deploy/automation/package-pins.json). Owner and client use
 Playwright **1.62.0**, including its embedded driver, Camoufox **0.5.10b2**, Myuri
 **5.1.0** from the full recorded source commit, and Cursory **2.1.0**. The candidate
-browser is **v159.0-beta.43**. Browser hashes and acceptance are intentionally
+browser is **v159.0-beta.51**. Browser hashes and acceptance are intentionally
 absent until the separate live procedure measures them on each architecture.
 
 ## Build and retain the source artifact

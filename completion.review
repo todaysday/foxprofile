@@ -1,5 +1,11 @@
 # Completion review
 
+## Browser 159.0-beta.51 and new fingerprints
+
+Code Simplifier review kept version detection in one helper using Camoufox's executable resolver. Saved fingerprints return before changes. Explicit screen bounds override the Linux auto default. Tests cover generator fallback and reuse after a version change.
+
+Datalix x86_64 verified the archive digest, native persistent reopen, isolation checks, and the three client contracts. The Linux 1280×720 check matched the saved User-Agent exactly with Firefox 159.0. Local focused tests passed 647 with 39 skips. The Python package remains 0.5.10b2.
+
 ## Camoufox uBlock Origin preference
 
 Code Simplifier review retained the protected profile busy check and corrected the switch styling. Protected API, archive, desktop and web tests cover the enabled default and saved false value. The installed Camoufox launch configuration included, excluded and included the bundled extension path across three isolated checks. The browser support page did not respond, so this verifies configuration only.

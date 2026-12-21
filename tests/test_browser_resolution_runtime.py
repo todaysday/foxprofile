@@ -1,5 +1,6 @@
 import asyncio
 import copy
+import json
 import types
 
 import pytest
@@ -55,7 +56,11 @@ def test_resolution_launch_geometry_and_display(
     monkeypatch.setattr(runner, "runtime_executable", lambda _: None)
     monkeypatch.setattr(runner, "HEADLESS", "virtual")
     monkeypatch.setattr(runner, "DATA_DIR", str(tmp_path))
-    monkeypatch.setattr(runner, "load_or_create", lambda *_: fingerprint)
+    def load_fingerprint(directory, os_type, selected):
+        assert selected == resolution
+        return fingerprint
+
+    monkeypatch.setattr(runner, "load_or_create", load_fingerprint)
     monkeypatch.setattr(runner, "exit_ip", lambda *_: "203.0.113.1")
     monkeypatch.setattr(runner, "pin_geoip_locale", lambda *_: None)
     monkeypatch.setattr(runner, "_emit_runtime_metadata", lambda *_args, **_kwargs: None)
@@ -135,3 +140,35 @@ def test_ublock_command_preserves_launch_options(enabled, automation):
     assert command[command.index("--resolution") + 1] == "1280x720"
     chrome = Profile(name="c", engine="chrome", ublock_enabled=enabled)
     assert "--disable-ublock" not in process.runner_command(chrome)
+
+
+def test_new_linux_fingerprint_persists_selected_resolution(monkeypatch, tmp_path):
+    from foxprofile_ext import config
+    from src.services.browser.fingerprint import load_or_create
+
+    monkeypatch.setattr(config, "extension_enabled", lambda: True)
+    (tmp_path / "application.ini").write_text("[App]\nVersion=159.0-beta.51\n")
+    monkeypatch.setenv("FOXPROFILE_CAMOUFOX_EXECUTABLE", str(tmp_path / "camoucat"))
+    load_or_create(str(tmp_path), "linux", "1280x720")
+    path = tmp_path / "fingerprint.json"
+    original = path.read_bytes()
+    saved = json.loads(original)["fingerprint"]
+    assert "Firefox/159.0" in saved["navigator"]["userAgent"]
+    assert "rv:159.0" in saved["navigator"]["userAgent"]
+    screen = saved["screen"]
+    (tmp_path / "application.ini").write_text("[App]\nVersion=160.0\n")
+    assert (screen["width"], screen["height"]) == (1280, 720)
+    load_or_create(str(tmp_path), "linux", "1920x1080")
+    assert path.read_bytes() == original
+
+
+def test_generator_fallback_preserves_requested_size(monkeypatch, tmp_path):
+    from src.services.browser.fingerprint import load_or_create
+
+    monkeypatch.setattr(
+        "camoufox.fingerprints.generate_fingerprint",
+        lambda **kwargs: {"screen": {"width": 1920, "height": 1080}},
+    )
+    fp = load_or_create(str(tmp_path), "linux", "1280x720")
+    assert (fp["screen"]["width"], fp["screen"]["height"]) == (1280, 720)
+    assert (fp["window"]["outerWidth"], fp["window"]["outerHeight"]) == (1280, 720)

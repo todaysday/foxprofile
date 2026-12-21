@@ -15,7 +15,7 @@ Ma trận source/package nằm trong
 [package-pins.json](../deploy/automation/package-pins.json). Owner và client cùng
 dùng Playwright **1.62.0** và embedded driver **1.62.0**, Camoufox **0.5.10b2**,
 Myuri **5.1.0** từ source commit đầy đủ đã ghi, Cursory **2.1.0**. Browser candidate
-là **v159.0-beta.43**. Chưa có browser hash hoặc acceptance cho từng architecture;
+là **v159.0-beta.51**. Chưa có browser hash hoặc acceptance cho từng architecture;
 phải đo bằng quy trình live riêng trước khi bật backend.
 
 ## Build và giữ artifact nguồn

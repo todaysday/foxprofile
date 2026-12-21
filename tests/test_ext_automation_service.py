@@ -33,7 +33,7 @@ RUNTIME = {
     "playwright_version": "1.62.0",
     "driver_version": "1.62.0",
     "camoufox_version": "0.5.10b2",
-    "browser_version": "v159.0-beta.43",
+    "browser_version": "v159.0-beta.51",
     "browser_sha256": "a" * 64,
     "myuri_version": "5.1.0",
     "myuri_source_commit": "43da392c62de81227647b545b9278da716f72cc4",

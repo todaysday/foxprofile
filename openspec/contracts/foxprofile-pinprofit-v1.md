@@ -19,7 +19,7 @@ PinProfit выбирает Pinterest-аккаунт, проверяет авто
 | Python | ≥3.11 для выбранного набора зависимостей; первый общий runtime — Python 3.12 | Camoufox beta требует ≥3.11. Метаданные, CI и образы должны согласоваться; старый Python 3.10 не объявляется совместимым. |
 | Playwright Python / driver | `1.62.0` / `1.62.0`; Python source `3b7c24c3e67dc84f7b0eddd0c5fd2ca685705021`, JS source `e3950d9c140d007bd52853b45813c6274b24e36f` | Одинаковая точная версия у владельца браузера и клиентов. Python 1.61.1 не используется. |
 | Camoufox Python | `0.5.10b2`, source `f24d59ce091bb6a8abdb69a9a1943cba501020e9` | PyPI attestation связывает wheel/source с commit. Wheel SHA-256 `e387227d256d260f74b71d7c8c57eb1011be06983bfe5ca92d78b283122b3ff4`. |
-| Camoufox browser | кандидат `v159.0-beta.43`, отдельный от Python-пакета артефакт | Версия установлена из release stamp. Бинарные SHA-256 для целевых архитектур и живая совместимость ещё подлежат проверке до включения backend. |
+| Camoufox browser | кандидат `v159.0-beta.51`, отдельный от Python-пакета артефакт | Версия установлена из release stamp. Бинарные SHA-256 для целевых архитектур и живая совместимость ещё подлежат проверке до включения backend. |
 | Myuri | исходники `JWriter20/Myuri@43da392c62de81227647b545b9278da716f72cc4`, Python package 5.1.0 из этого commit | Использовать сборку из полного commit и записать её hash. Связь произвольного PyPI wheel 5.1.0 с этим commit не подтверждена. |
 | Cursory | `2.1.0`, source `bfca838e0623ad4286818d837eb9f8cdc4bd0a16` | Используется через существующий адаптер Myuri; wheel SHA-256 `eee566900a6f0356c5fe0cb972fb3bf91bece6a118e7700e576ec50d974c811e`. |
 

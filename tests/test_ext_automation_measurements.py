@@ -58,7 +58,7 @@ def artifact(tmp_path, monkeypatch):
     version, driver, origin = (
         root / name for name in ("version.json", "driver.json", "origin.json")
     )
-    write_json(version, {"version": "159.0", "build": "beta.43"})
+    write_json(version, {"version": "159.0", "build": "beta.51"})
     write_json(driver, {"version": runtime.PLAYWRIGHT_VERSION})
     write_json(origin, {"archive_info": {"hashes": {"sha256": "b" * 64}}})
     expected = {

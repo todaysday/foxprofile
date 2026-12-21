@@ -180,7 +180,7 @@ def accepted_runtime(tmp_path, monkeypatch):
     executable = tmp_path / "camoufox"
     executable.write_bytes(b"synthetic accepted browser")
     executable.chmod(0o700)
-    executable.with_name("version.json").write_text('{"version":"159.0","release":"beta.43"}')
+    executable.with_name("version.json").write_text('{"version":"159.0","release":"beta.51"}')
     contract = json.loads(
         (Path(__file__).parent / "fixtures/automation-contract-v1.json").read_text()
     )

@@ -29,7 +29,7 @@ def metadata():
         "playwright_version": "1.62.0",
         "driver_version": "1.62.0",
         "camoufox_version": "0.5.10b2",
-        "browser_version": "v159.0-beta.43",
+        "browser_version": "v159.0-beta.51",
         "browser_sha256": "a" * 64,
         "myuri_version": "5.1.0",
         "myuri_source_commit": runtime.MYURI_SOURCE_COMMIT,
@@ -565,7 +565,7 @@ def test_loader_hashes_actual_executable_and_reads_its_version(
     executable = tmp_path / "browser"
     executable.write_bytes(b"offline executable fixture; never execute")
     executable.chmod(0o700)
-    (tmp_path / "version.json").write_text('{"version":"159.0","build":"beta.43"}')
+    (tmp_path / "version.json").write_text('{"version":"159.0","build":"beta.51"}')
     expected = {**metadata, "browser_sha256": hashlib.sha256(executable.read_bytes()).hexdigest()}
     entry = manifest["runtimes"]["x86_64"]
     entry["runtime"] = expected

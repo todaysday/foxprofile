@@ -1,5 +1,8 @@
 # OpenSpec TODO
 
+- [x] Verify browser 159.0-beta.51 on Datalix x86_64, including new fingerprint resolution and Firefox version, persistent reopen and the three PinProfit clients.
+- [ ] Evaluate a direct migration to camoucat 0.5.12 and camoucore 0.8.3. Verify telemetry settings, virtual display, package pins and Linux native acceptance before switching. The isolated import pilot covered 300 tests only.
+
 - [x] Isolate the Master DNS stub in the systemd template and verify the live resolver after updates.
 - [ ] At the next Datalix Master deployment, migrate the two resolver drop-ins to the updated unit and run the documented live resolver and profile checks.
 

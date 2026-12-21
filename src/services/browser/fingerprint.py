@@ -9,6 +9,7 @@ fingerprint and every later launch reuses it from the profile's data dir.
 import json
 import os
 import pathlib
+import re
 from typing import Any
 
 from ...core.config import FINGERPRINT_FILE
@@ -21,7 +22,22 @@ def fingerprint_path(profile_dir: str) -> str:
     return os.path.join(profile_dir, FINGERPRINT_FILE)
 
 
-def load_or_create(profile_dir: str, os_type: str) -> dict[str, Any]:
+def _align_browser_version(fingerprint: dict[str, Any]) -> None:
+    """Use the same Firefox major version as Camoufox launch_options."""
+    from camoufox.utils import resolve_verstr
+
+    navigator = fingerprint.get("navigator", {})
+    executable = os.environ.get("FOXPROFILE_CAMOUFOX_EXECUTABLE")
+    if not navigator.get("userAgent"):
+        return
+    browser = pathlib.Path(executable) if executable else None
+    major = resolve_verstr(browser).split(".", 1)[0]
+    for key in ("userAgent", "appVersion"):
+        if isinstance(navigator.get(key), str):
+            navigator[key] = re.sub(r"(Firefox/|rv:)\d+\.\d+", rf"\g<1>{major}.0", navigator[key])
+
+
+def load_or_create(profile_dir: str, os_type: str, resolution: str = "auto") -> dict[str, Any]:
     """Return the profile's saved fingerprint, generating it on first use."""
     path = pathlib.Path(fingerprint_path(profile_dir))
     if path.exists():
@@ -38,13 +54,33 @@ def load_or_create(profile_dir: str, os_type: str) -> dict[str, Any]:
     from foxprofile_ext.config import extension_enabled
 
     options = {}
-    if extension_enabled() and os_type == "linux":
+    if resolution == "auto" and extension_enabled() and os_type == "linux":
+        resolution = "1366x768"
+    if resolution != "auto":
         from camoufox.fingerprints import Screen
 
-        # Native first-generation constraint only. Saved profiles return above;
-        # display allocation follows their own geometry on every later launch.
-        options["screen"] = Screen(min_width=1366, max_width=1366, min_height=768, max_height=768)
+        width, height = map(int, resolution.split("x"))
+        options["screen"] = Screen(
+            min_width=width, max_width=width, min_height=height, max_height=height
+        )
     fingerprint = generate_fingerprint(os=os_type, **options)
+    if resolution != "auto":
+        screen = fingerprint["screen"]
+        if (screen["width"], screen["height"]) != (width, height):
+            # Camoufox retries without constraints when fpgen has no exact match.
+            from camoufox.fingerprints import handle_window_size
+
+            screen.update(
+                width=width,
+                height=height,
+                availWidth=width,
+                availHeight=height,
+                availLeft=0,
+                availTop=0,
+            )
+            handle_window_size(fingerprint, width, height)
+            fingerprint["window"].update(screenX=0, screenY=0)
+    _align_browser_version(fingerprint)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         json.dumps({"os": os_type, "fingerprint": fingerprint}),

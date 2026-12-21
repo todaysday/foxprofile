@@ -396,17 +396,17 @@ async def run_browser(
 ) -> int:
     profile_dir = os.path.join(os.getcwd(), DATA_DIR, profile_name)
 
+    if resolution not in RESOLUTIONS:
+        raise ValueError("Invalid browser resolution")
     launch_config = {
         "os": os_type,
-        "fingerprint": load_or_create(profile_dir, os_type),
+        "fingerprint": load_or_create(profile_dir, os_type, resolution),
         "block_images": False,
         "user_data_dir": profile_dir,
         "persistent_context": True,
         **geo_overrides(timezone, locale),
     }
 
-    if resolution not in RESOLUTIONS:
-        raise ValueError("Invalid browser resolution")
     if resolution != "auto":
         width, height = map(int, resolution.split("x"))
         launch_config["config"] = {

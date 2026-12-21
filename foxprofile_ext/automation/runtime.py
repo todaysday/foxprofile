@@ -22,7 +22,7 @@ from ..workers.manifest import architecture_name, canonical_digest
 
 PLAYWRIGHT_VERSION = "1.62.0"
 CAMOUFOX_VERSION = "0.5.10b2"
-BROWSER_VERSION = "v159.0-beta.43"
+BROWSER_VERSION = "v159.0-beta.51"
 MYURI_VERSION = "5.1.0"
 MYURI_SOURCE_COMMIT = "43da392c62de81227647b545b9278da716f72cc4"
 CURSORY_VERSION = "2.1.0"

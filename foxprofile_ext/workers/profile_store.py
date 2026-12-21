@@ -338,7 +338,7 @@ class ProfileStore:
                     # Worker extraction still cannot regenerate an identity.
                 from src.services.browser.fingerprint import load_or_create
 
-                load_or_create(str(profile_dir), os_type)
+                load_or_create(str(profile_dir), os_type, resolution=profile.resolution)
             else:
                 identity_path = profile_dir / _IDENTITY_FILES[engine]
                 timezone = getattr(profile, "timezone", None) or ""

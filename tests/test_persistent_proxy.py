@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import AsyncMock
 
-from camoufox.ip import proxy_auth_init_script
+from camoucat.ip import proxy_auth_init_script
 
 from src.services.browser.runner import _configure_persistent_proxy
 
@@ -23,8 +23,11 @@ class PersistentProxyTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_other_connections_are_unchanged(self):
         context = AsyncMock()
-        for proxy in (None, {"server": "socks5://host:8000"},
-                      {"server": "http://host:8000", "username": "demo", "password": "fixture"}):
+        for proxy in (
+            None,
+            {"server": "socks5://host:8000"},
+            {"server": "http://host:8000", "username": "demo", "password": "fixture"},
+        ):
             await _configure_persistent_proxy(context, proxy)
         context.add_init_script.assert_not_called()
 

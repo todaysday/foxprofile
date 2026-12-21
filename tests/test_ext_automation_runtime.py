@@ -28,10 +28,10 @@ def metadata():
         "python_version": "3.12.14",
         "playwright_version": "1.62.0",
         "driver_version": "1.62.0",
-        "camoufox_version": "0.5.10b2",
+        "camoucat_version": "0.5.12",
         "browser_version": "v159.0-beta.51",
         "browser_sha256": "a" * 64,
-        "myuri_version": "5.1.0",
+        "myuri_version": "5.1.1",
         "myuri_source_commit": runtime.MYURI_SOURCE_COMMIT,
         "cursory_version": "2.1.0",
     }
@@ -146,8 +146,8 @@ def test_installed_embedded_driver_is_read_separately_from_package(monkeypatch, 
         "version",
         lambda name: {
             "playwright": "1.62.0",
-            "camoufox": "0.5.10b2",
-            "myuri": "5.1.0",
+            "camoucat": "0.5.12",
+            "myuri": "5.1.1",
             "cursory": "2.1.0",
         }[name],
     )
@@ -277,7 +277,7 @@ def test_binding_deadline_and_shutdown_do_not_join_stalled_playwright_abort(monk
             async def serve(_context):
                 return SimpleNamespace(cleanup=cleanup_control), 12345, "fixture-token"
 
-            monkeypatch.setattr(runner, "AsyncCamoufox", lambda **_kwargs: BrowserContext())
+            monkeypatch.setattr(runner, "AsyncCamoucat", lambda **_kwargs: BrowserContext())
             for name in ("load_or_create", "camoufox_runtime_options"):
                 monkeypatch.setattr(runner, name, lambda *_args, **_kwargs: {})
             for name in (
@@ -327,7 +327,7 @@ def test_binding_deadline_and_shutdown_do_not_join_stalled_playwright_abort(monk
 def test_registry_readiness_preserves_geoip_and_requires_private_mount(monkeypatch, tmp_path):
     root = tmp_path / "private"
     root.mkdir(mode=0o700)
-    geoip = root / ".cache/camoufox/geoip"
+    geoip = root / ".cache/camoucore/geoip"
     geoip.mkdir(parents=True, mode=0o700)
     (root / ".cache").chmod(0o700)
     (geoip / "fixture").write_text("immutable")
@@ -604,6 +604,6 @@ def test_package_pins_match_contract_metadata():
     assert metadata["project"]["requires-python"] == ">=3.11"
     requirements = (root / "requirements.txt").read_text()
     assert "playwright==1.62.0" in requirements
-    assert "camoufox[geoip]==0.5.10b2" in requirements
+    assert "camoucat[geoip]==0.5.12" in requirements
     assert runtime.MYURI_SOURCE_COMMIT in requirements
     assert "cursory==2.1.0" in requirements

@@ -73,7 +73,7 @@ def test_worker_profile_resolution_and_identity_roundtrip():
 
 
 def test_creation_preset_persists_generated_screen_once(real_api, monkeypatch):
-    import camoufox.fingerprints
+    import camoucat.fingerprints
 
     calls = []
 
@@ -81,7 +81,7 @@ def test_creation_preset_persists_generated_screen_once(real_api, monkeypatch):
         calls.append((os, screen))
         return {"screen": {"width": 1366, "height": 768}}
 
-    monkeypatch.setattr(camoufox.fingerprints, "generate_fingerprint", generate)
+    monkeypatch.setattr(camoucat.fingerprints, "generate_fingerprint", generate)
     client, _, _, _, _ = real_api
     headers = _mutation_headers(_login(client, "alice")["csrf_token"])
     existing = real_api[3]
@@ -121,16 +121,16 @@ def test_creation_preset_persists_generated_screen_once(real_api, monkeypatch):
 
 
 def test_preset_fallback_checks_width_and_os(monkeypatch):
-    import camoufox.fingerprints
+    import camoucat.fingerprints
 
     monkeypatch.setattr(
-        camoufox.fingerprints,
+        camoucat.fingerprints,
         "generate_fingerprint",
         lambda **_: {"screen": {"width": 1366, "height": 900}},
     )
     assert resolve_resolution("small", "camoufox", "linux") in preset_resolutions("small", "linux")
     monkeypatch.setattr(
-        camoufox.fingerprints,
+        camoucat.fingerprints,
         "generate_fingerprint",
         lambda **_: (_ for _ in ()).throw(RuntimeError("unavailable")),
     )

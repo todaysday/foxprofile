@@ -31,8 +31,8 @@ class ExitGeo:
 
 def lookup(proxy_url: str | None) -> ExitGeo:
     """Exit IP and its geo, through `proxy_url` (None: this machine's own IP)."""
-    from camoufox.geolocation import get_geolocation
-    from camoufox.ip import public_ip
+    from camoucore.geolocation import get_geolocation
+    from camoucore.ip import public_ip
 
     # public_ip is lru_cached for the whole process; a launch must see the current exit.
     fetch_ip = getattr(public_ip, "__wrapped__", public_ip)
@@ -70,7 +70,7 @@ PRIMARY_SHARE = 0.5
 
 def _language_shares(country: str) -> list[tuple[str, float]]:
     """(language, share of the population) for `country`, from Camoufox's CLDR data."""
-    from camoufox.locales import SELECTOR
+    from camoucore.locales import SELECTOR
 
     languages, shares = SELECTOR._load_territory_data(country)
     return [(str(lang), float(share)) for lang, share in zip(languages, shares, strict=True)]
@@ -91,7 +91,7 @@ def preferred_locale(country: str, drawn: str) -> str:
         language = language.replace("_", "-")
         if drawn.split("-")[0] == language.split("-")[0]:
             return drawn
-        from camoufox.locales import normalize_locale
+        from camoucore.locales import normalize_locale
 
         locale = normalize_locale(f"{language}-{country}").as_string
     except Exception:

@@ -374,10 +374,10 @@ class _CamoufoxPlaywrightFacade:
 
 def native_camoufox(**launch_options: Any) -> Any:
     """Preserve Camoufox setup while routing persistent launch through the helper."""
-    from camoufox.async_api import AsyncCamoufox, AsyncNewBrowser
+    from camoucat.async_api import AsyncCamoucat, AsyncNewBrowser
     from playwright.async_api import PlaywrightContextManager
 
-    class NativeAsyncCamoufox(AsyncCamoufox):
+    class NativeAsyncCamoucat(AsyncCamoucat):
         async def __aenter__(self):
             playwright = await PlaywrightContextManager.__aenter__(self)
             try:
@@ -391,4 +391,4 @@ def native_camoufox(**launch_options: Any) -> Any:
                 raise
             return self.browser
 
-    return NativeAsyncCamoufox(**launch_options)
+    return NativeAsyncCamoucat(**launch_options)

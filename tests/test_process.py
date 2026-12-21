@@ -50,7 +50,7 @@ def _patch_launch(monkeypatch, tmp_path, headless):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(runner, "HEADLESS", headless)
     monkeypatch.setattr(runner, "VirtualDisplay", FakeDisplay)
-    monkeypatch.setattr(runner, "AsyncCamoufox", failing_camoufox)
+    monkeypatch.setattr(runner, "AsyncCamoucat", failing_camoufox)
     monkeypatch.setattr(runner, "load_or_create", lambda *_: {})
     # No network: the exit-IP lookup (when present) is not under test here.
     monkeypatch.setattr(runner, "exit_ip", lambda *_: "5.6.7.8", raising=False)

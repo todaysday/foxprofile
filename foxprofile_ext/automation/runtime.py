@@ -21,17 +21,17 @@ from pathlib import Path
 from ..workers.manifest import architecture_name, canonical_digest
 
 PLAYWRIGHT_VERSION = "1.62.0"
-CAMOUFOX_VERSION = "0.5.10b2"
+CAMOUCAT_VERSION = "0.5.12"
 BROWSER_VERSION = "v159.0-beta.51"
-MYURI_VERSION = "5.1.0"
-MYURI_SOURCE_COMMIT = "43da392c62de81227647b545b9278da716f72cc4"
+MYURI_VERSION = "5.1.1"
+MYURI_SOURCE_COMMIT = "e49cca0b965336191978c5dbe3368b1d1dba87c6"
 CURSORY_VERSION = "2.1.0"
 RUNTIME_KEYS = frozenset(
     {
         "python_version",
         "playwright_version",
         "driver_version",
-        "camoufox_version",
+        "camoucat_version",
         "browser_version",
         "browser_sha256",
         "myuri_version",
@@ -56,7 +56,7 @@ _SHA256 = re.compile(r"^[a-f0-9]{64}$")
 _PINS = {
     "playwright_version": PLAYWRIGHT_VERSION,
     "driver_version": PLAYWRIGHT_VERSION,
-    "camoufox_version": CAMOUFOX_VERSION,
+    "camoucat_version": CAMOUCAT_VERSION,
     "browser_version": BROWSER_VERSION,
     "myuri_version": MYURI_VERSION,
     "myuri_source_commit": MYURI_SOURCE_COMMIT,
@@ -203,7 +203,7 @@ def installed_package_runtime() -> dict[str, str]:
     try:
         versions = {
             f"{name}_version": importlib.metadata.version(name)
-            for name in ("playwright", "camoufox", "myuri", "cursory")
+            for name in ("playwright", "camoucat", "myuri", "cursory")
         }
         driver = importlib.metadata.distribution("playwright").locate_file(
             "playwright/driver/package/package.json"

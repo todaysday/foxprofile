@@ -928,3 +928,9 @@ Code Simplifier review checked the clipboard size limit, read-only guards, UTF-8
 ## Upstream 2.6.0
 
 Code Simplifier review retained the protected web panel, native download path and upstream launch argument calculation. Both browser dependencies and the private bridge setting are present.
+
+## Camoucat 0.5.12
+
+Code Simplifier review consolidated Camoucat display setup and corrected protected desktop edit state lookup. Browser and cookie launches pass telemetry=False, and confined children get CAMOUCAT_TELEMETRY=0. The profile engine identifier stays camoufox. The package field is camoucat_version.
+
+Datalix x86_64 loaded FoxProfile 2.6.0 with Camoucore 0.8.3, Playwright 1.62.0, source-built Myuri 5.1.1 and browser 159.0-beta.51. Two confined browser launches checked that telemetry.start returned None. Native reopen, process shutdown, isolated display and three deployed client contracts passed. The broad local run was followed by focused reruns after fixing stale expectations, missing WebSocket dependencies and desktop edit handling.

@@ -376,8 +376,8 @@ def measure_runtime_pins(
         bins[name] = {"path": str(candidate.resolve()), "sha256": _file_digest(candidate)}
     package_pins = packages or {
         name: ""
-        for name in ("camoufox", "playwright")
-        if (name == "camoufox" and "camoufox" in bins)
+        for name in ("camoucat", "camoucore", "playwright")
+        if (name in {"camoucat", "camoucore"} and "camoufox" in bins)
         or (name == "playwright" and "chrome" in bins)
     }
     return {

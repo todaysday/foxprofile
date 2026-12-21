@@ -8,28 +8,38 @@
     "driver_source": "e3950d9c140d007bd52853b45813c6274b24e36f",
     "license": "Apache-2.0"
   },
-  "camoufox": {
-    "version": "0.5.10b2",
-    "source": "f24d59ce091bb6a8abdb69a9a1943cba501020e9",
-    "wheel_sha256": "e387227d256d260f74b71d7c8c57eb1011be06983bfe5ca92d78b283122b3ff4",
-    "license": "MIT"
-  },
   "browser": {
     "version": "v159.0-beta.51",
     "license": "MPL-2.0",
     "architecture_hashes": {}
   },
   "myuri": {
-    "version": "5.1.0",
-    "source": "43da392c62de81227647b545b9278da716f72cc4",
-    "wheel_sha256": "dbb81ffaf46714daf3250860310422d34f17c5e0c2e112c32ede0e8d52373d43",
+    "version": "5.1.1",
+    "source": "e49cca0b965336191978c5dbe3368b1d1dba87c6",
+    "wheel_sha256": "18eaee60cd5e44350617f62a2cec9f5e4d5e237f1b80371243222d6c86e557f9",
     "license": "LGPL-3.0-or-later",
-    "notices_required": ["LICENSE", "NOTICE"]
+    "notices_required": [
+      "LICENSE",
+      "NOTICE"
+    ]
   },
   "cursory": {
     "version": "2.1.0",
     "source": "bfca838e0623ad4286818d837eb9f8cdc4bd0a16",
     "wheel_sha256": "eee566900a6f0356c5fe0cb972fb3bf91bece6a118e7700e576ec50d974c811e",
-    "license_notices": ["LGPL-3.0-or-later", "GPL-3.0-or-later"]
+    "license_notices": [
+      "LGPL-3.0-or-later",
+      "GPL-3.0-or-later"
+    ]
+  },
+  "camoucat": {
+    "version": "0.5.12",
+    "wheel_sha256": "931ec4b556df20d887709d41767f205e335b8eb6ee21c34d573eaa9705271191",
+    "license": "MIT"
+  },
+  "camoucore": {
+    "version": "0.8.3",
+    "wheel_sha256": "d4da5f482b399e8f240e62a6166896d487e4dc26760a0591ccdbb89ab60cf5b2",
+    "license": "MIT"
   }
 }

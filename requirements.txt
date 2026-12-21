@@ -1,7 +1,8 @@
 flet>=1.1.2
-camoufox[geoip]==0.5.10b2
+camoucat[geoip]==0.5.12
+camoucore==0.8.3
 playwright==1.62.0
-myuri @ git+https://github.com/JWriter20/Myuri.git@43da392c62de81227647b545b9278da716f72cc4#subdirectory=python
+myuri @ git+https://github.com/JWriter20/Myuri.git@e49cca0b965336191978c5dbe3368b1d1dba87c6#subdirectory=python
 cursory==2.1.0
 psutil>=5.9
 python-dotenv>=1.0.0

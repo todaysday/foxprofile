@@ -13,8 +13,8 @@ trong evidence deployment.
 
 Ma trận source/package nằm trong
 [package-pins.json](../deploy/automation/package-pins.json). Owner và client cùng
-dùng Playwright **1.62.0** và embedded driver **1.62.0**, Camoufox **0.5.10b2**,
-Myuri **5.1.0** từ source commit đầy đủ đã ghi, Cursory **2.1.0**. Browser candidate
+dùng Playwright **1.62.0** và embedded driver **1.62.0**, Camoucat **0.5.12**, Camoucore **0.8.3**,
+Myuri **5.1.1** từ source commit đầy đủ đã ghi, Cursory **2.1.0**. Browser candidate
 là **v159.0-beta.51**. Chưa có browser hash hoặc acceptance cho từng architecture;
 phải đo bằng quy trình live riêng trước khi bật backend.
 
@@ -56,7 +56,7 @@ Document gồm `format_version: 1`, `contract_version: 1`, `host_os: "linux"` v�
 | `native_evidence.checks` | Tất cả check bên dưới bằng `true` |
 
 Chín field runtime: `python_version`, `playwright_version`, `driver_version`,
-`camoufox_version`, `browser_version`, `browser_sha256`, `myuri_version`,
+`camoucat_version`, `browser_version`, `browser_sha256`, `myuri_version`,
 `myuri_source_commit`, `cursory_version`. Tất cả là string. Python dùng patch
 version đã cài; `browser_sha256` là hash executable Camoufox thực tế đã cấu hình;
 `browser_version` đối chiếu `version.json` cạnh executable. Receipt build đã được

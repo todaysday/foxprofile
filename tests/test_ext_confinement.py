@@ -286,6 +286,7 @@ def test_trusted_browser_executable_path_needs_approved_runtime_mount(tmp_path, 
             "FOXPROFILE_CHROME_EXECUTABLE": sys.executable,
         },
     )
+    assert environment["CAMOUCAT_TELEMETRY"] == "0"
     assert environment["FOXPROFILE_CAMOUFOX_EXECUTABLE"] == command[command.index("--") + 1]
     assert (
         environment["FOXPROFILE_CHROME_EXECUTABLE"] == environment["FOXPROFILE_CAMOUFOX_EXECUTABLE"]

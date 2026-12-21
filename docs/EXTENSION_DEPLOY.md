@@ -97,13 +97,13 @@ TLS, service/container topology, namespace and resource policy before use.
 
 ## Read-only fingerprint model prerequisite
 
-The pinned Camoufox 0.5.10b2 environment needs the model pinned by its installed
-`camoufox/fpgen-model.json` before dependency directories become read-only.
-`camoufox fetch` prepares both browser and pinned model. When a verified browser
+The pinned Camoucat 0.5.12 environment needs the model pinned by its installed
+`camoucore/fpgen-model.json` before dependency directories become read-only.
+`camoucat fetch` prepares both browser and pinned model. When a verified browser
 is already installed, prepare only the model with the locked environment:
 
 ```bash
-env -u FPGEN_MODEL_URL python -c 'from camoufox.fpgen_model import ensure_fpgen_model; ensure_fpgen_model()'
+env -u FPGEN_MODEL_URL python -c 'from camoucore.fpgen_model import ensure_fpgen_model; ensure_fpgen_model()'
 ```
 
 This is an explicit upstream download during installation, not browser-time

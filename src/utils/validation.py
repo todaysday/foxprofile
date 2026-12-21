@@ -93,7 +93,7 @@ def validate_locale(value: str) -> tuple[bool, str]:
     if not _LOCALE_PATTERN.match(value):
         return False, get_string("validation_invalid_locale", value=value)
     try:
-        from camoufox.locales import normalize_locale
+        from camoucore.locales import normalize_locale
 
         normalize_locale(value)
     except ImportError:

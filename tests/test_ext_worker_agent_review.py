@@ -125,7 +125,7 @@ def _startup_snapshot(tmp_path, agent, ref):
 @pytest.mark.skipif(sys.platform != "linux", reason="Protected supervisor requires Linux")
 def test_worker_launch_uses_verified_binaries_and_prepares_camoufox_only(tmp_path, monkeypatch):
     agent = _agent(tmp_path)
-    cache_root = tmp_path / "cache" / "camoufox" / "geoip"
+    cache_root = tmp_path / "cache" / "camoucore" / "geoip"
     monkeypatch.setattr(cache, "geoip_cache_directory", lambda: cache_root)
     prepares = []
     monkeypatch.setattr(cache, "prepare_geoip_cache", lambda: prepares.append(True))

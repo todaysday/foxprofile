@@ -89,7 +89,7 @@ def artifact(tmp_path, monkeypatch):
     manifest = root / "SYNTHETIC-ONLY-manifest.json"
     write_json(manifest, document)
     packages = {
-        name: expected[f"{name}_version"] for name in ("playwright", "camoufox", "myuri", "cursory")
+        name: expected[f"{name}_version"] for name in ("playwright", "camoucat", "myuri", "cursory")
     }
     reads = []
     read_json = runtime._read_json
@@ -273,7 +273,7 @@ def test_prepare_rechecks_artifacts_changed_by_prepare_launch(
         elif change == "version":
             write_json(artifact.version, {"version": "159.0", "build": "different"})
         elif change == "package":
-            artifact.packages["camoufox"] = "0.0.0"
+            artifact.packages["camoucat"] = "0.0.0"
         elif change == "driver":
             write_json(artifact.driver, {"version": "1.61.1"})
         else:

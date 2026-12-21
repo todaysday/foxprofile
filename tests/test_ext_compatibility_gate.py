@@ -172,7 +172,7 @@ def test_unmounted_route_is_still_unclassified(candidate):
     "call",
     [
         "subprocess.Popen(['browser'])",
-        "AsyncCamoufox()",
+        "AsyncCamoucat()",
         "engine.launch_persistent_context('/profile')",
     ],
 )

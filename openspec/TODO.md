@@ -1,7 +1,7 @@
 # OpenSpec TODO
 
 - [x] Verify browser 159.0-beta.51 on Datalix x86_64, including new fingerprint resolution and Firefox version, persistent reopen and the three PinProfit clients.
-- [ ] Evaluate a direct migration to camoucat 0.5.12 and camoucore 0.8.3. Verify telemetry settings, virtual display, package pins and Linux native acceptance before switching. The isolated import pilot covered 300 tests only.
+- [x] Deploy Camoucat 0.5.12 and Camoucore 0.8.3 with telemetry disabled. Verify private Xvfb, native reopen and PinProfit contracts on Datalix.
 
 - [x] Add the noVNC text clipboard sidebar and enable bidirectional CLIPBOARD transfer without syncing PRIMARY selections.
 - [x] Verify Unicode through Chromium, the bundled noVNC client, the pinned helper and an isolated GTK clipboard on Xvfb.

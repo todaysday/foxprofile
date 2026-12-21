@@ -36,13 +36,13 @@ resource policy trước khi dùng.
 
 ## Model fingerprint cho dependency chỉ đọc
 
-Environment Camoufox 0.5.10b2 đã pin cần model trong
-`camoufox/fpgen-model.json` trước khi mount dependency chỉ đọc. `camoufox fetch`
+Environment Camoucat 0.5.12 đã pin cần model trong
+`camoucore/fpgen-model.json` trước khi mount dependency chỉ đọc. `camoucat fetch`
 chuẩn bị cả browser và model đã khóa. Nếu đã có browser được xác minh, chỉ chuẩn
 bị model bằng environment đã khóa:
 
 ```bash
-env -u FPGEN_MODEL_URL python -c 'from camoufox.fpgen_model import ensure_fpgen_model; ensure_fpgen_model()'
+env -u FPGEN_MODEL_URL python -c 'from camoucore.fpgen_model import ensure_fpgen_model; ensure_fpgen_model()'
 ```
 
 Đây là download upstream tường minh khi cài đặt, không cho browser quyền ghi vào

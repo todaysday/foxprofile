@@ -301,7 +301,7 @@ def build_confined_command(
             or not Path(cache_home).is_absolute()
         ):
             raise ConfinementUnavailable("GeoIP cache home must be an absolute runtime path")
-        cache = Path(cache_home) / "camoufox" / "geoip"
+        cache = Path(cache_home) / "camoucore" / "geoip"
         if cache not in runtime_paths or not cache.is_dir() or cache != cache.resolve():
             raise ConfinementUnavailable("GeoIP cache requires its exact read-only runtime mount")
     argv = [
@@ -334,7 +334,7 @@ def build_confined_command(
     for path in runtime_paths:
         target = _runtime_target(path, code_root)
         if path == cache:
-            target = cache_root / "camoufox" / "geoip"
+            target = cache_root / "camoucore" / "geoip"
         argv.extend(("--ro-bind", str(path), str(target)))
     argv.extend(
         (
@@ -348,6 +348,7 @@ def build_confined_command(
         )
     )
     environment = build_confined_environment(settings)
+    environment["CAMOUCAT_TELEMETRY"] = "0"
     for name in ("FOXPROFILE_CAMOUFOX_EXECUTABLE", "FOXPROFILE_CHROME_EXECUTABLE"):
         value = (settings or {}).get(name)
         if value is None:

@@ -3,16 +3,6 @@
   "native_browser_acceptance": "NOT_RUN",
   "wheels": [
     {
-      "filename": "camoufox-0.5.10b2-py3-none-any.whl",
-      "sha256": "e387227d256d260f74b71d7c8c57eb1011be06983bfe5ca92d78b283122b3ff4",
-      "version": "0.5.10b2",
-      "requires_python": ">=3.11,<4.0",
-      "notices": [
-        "camoufox-0.5.10b2.dist-info/licenses/LICENSE"
-      ],
-      "matches_specification_digest": true
-    },
-    {
       "filename": "cursory-2.1.0-py3-none-any.whl",
       "sha256": "eee566900a6f0356c5fe0cb972fb3bf91bece6a118e7700e576ec50d974c811e",
       "version": "2.1.0",
@@ -38,29 +28,49 @@
       ]
     },
     {
-      "filename": "myuri-5.1.0-py3-none-any.whl",
-      "sha256": "dbb81ffaf46714daf3250860310422d34f17c5e0c2e112c32ede0e8d52373d43",
-      "version": "5.1.0",
+      "filename": "camoucat-0.5.12-py3-none-any.whl",
+      "sha256": "931ec4b556df20d887709d41767f205e335b8eb6ee21c34d573eaa9705271191",
+      "version": "0.5.12",
       "requires_python": ">=3.11",
-      "source_build_receipt": "myuri-build.json",
       "notices": [
-        "myuri-5.1.0.dist-info/licenses/LICENSE",
-        "myuri-5.1.0.dist-info/licenses/NOTICE"
-      ]
+        "camoucat-0.5.12.dist-info/licenses/camoucat/LICENSE"
+      ],
+      "matches_specification_digest": true
+    },
+    {
+      "filename": "camoucore-0.8.3-py3-none-any.whl",
+      "sha256": "d4da5f482b399e8f240e62a6166896d487e4dc26760a0591ccdbb89ab60cf5b2",
+      "version": "0.8.3",
+      "requires_python": ">=3.11",
+      "notices": [
+        "camoucore-0.8.3.dist-info/licenses/LICENSE"
+      ],
+      "matches_specification_digest": true
+    },
+    {
+      "filename": "myuri-5.1.1-py3-none-any.whl",
+      "sha256": "18eaee60cd5e44350617f62a2cec9f5e4d5e237f1b80371243222d6c86e557f9",
+      "version": "5.1.1",
+      "requires_python": ">=3.11",
+      "notices": [
+        "myuri-5.1.1.dist-info/licenses/LICENSE",
+        "myuri-5.1.1.dist-info/licenses/NOTICE"
+      ],
+      "matches_specification_digest": true
     }
   ],
   "isolated_installed_metadata": {
     "status": "PASS",
     "runtime": {
-      "python_version": "3.12.14",
+      "python_version": "3.12.3",
       "playwright_version": "1.62.0",
-      "camoufox_version": "0.5.10b2",
-      "myuri_version": "5.1.0",
+      "myuri_version": "5.1.1",
       "cursory_version": "2.1.0",
-      "driver_version": "1.62.0"
+      "driver_version": "1.62.0",
+      "camoucat_version": "0.5.12"
     },
-    "myuri_wheel_sha256": "dbb81ffaf46714daf3250860310422d34f17c5e0c2e112c32ede0e8d52373d43",
-    "method": "Installed the four verified owner wheels without dependencies into a fresh private target; ran the real installed_package_runtime validator and checked Myuri install provenance.",
+    "myuri_wheel_sha256": "18eaee60cd5e44350617f62a2cec9f5e4d5e237f1b80371243222d6c86e557f9",
+    "method": "Validated installed_package_runtime and Myuri wheel provenance in the isolated Datalix x86_64 environment.",
     "scope": "Package metadata and embedded driver only; no browser launch or native acceptance."
   }
 }

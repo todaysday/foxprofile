@@ -110,10 +110,10 @@ Cài ứng dụng cơ bản và browser:
 
 ```bash
 pip install -r requirements.txt
-python -m camoufox fetch
+python -m camoucat fetch
 ```
 
-`camoufox fetch` tải browser Camoufox và model fingerprint fpgen được khóa checksum từ GitHub release upstream tương ứng. Lần mở profile đầu tiên tải thêm cơ sở dữ liệu GeoIP.
+`camoucat fetch` tải browser Camoufox và model fingerprint fpgen được khóa checksum từ GitHub release upstream tương ứng. Lần mở profile đầu tiên tải thêm cơ sở dữ liệu GeoIP.
 
 Chạy ứng dụng:
 

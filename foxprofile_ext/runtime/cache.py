@@ -7,22 +7,22 @@ from ..locking import catalog_lock
 
 def geoip_cache_directory() -> Path:
     """Return the exact upstream cache subtree, never the containing user cache."""
-    from camoufox.geolocation import GEOIP_DIR
+    from camoucore.geolocation import GEOIP_DIR
 
     directory = Path(GEOIP_DIR)
     if (
         not directory.is_absolute()
-        or directory.parts[-2:] != ("camoufox", "geoip")
+        or directory.parts[-2:] != ("camoucore", "geoip")
         or directory != directory.resolve()
     ):
         raise RuntimeError(
-            "Protected GeoIP cache must be an absolute real camoufox/geoip directory"
+            "Protected GeoIP cache must be an absolute real camoucore/geoip directory"
         )
     return directory
 
 
 def _geoip_config() -> dict:
-    from camoufox import geolocation
+    from camoucore import geolocation
 
     directory = geoip_cache_directory()
     for path in (geolocation.GEOIP_CONFIG, geolocation.MMDB_DIR):
@@ -37,7 +37,7 @@ def _geoip_config() -> dict:
 
 
 def _needs_download(config: dict) -> bool:
-    from camoufox import geolocation
+    from camoucore import geolocation
 
     return geolocation.needs_update(config) or any(
         not geolocation.get_mmdb_path(version, config).is_file() for version in ("ipv4", "ipv6")
@@ -46,7 +46,7 @@ def _needs_download(config: dict) -> bool:
 
 def require_geoip_cache() -> None:
     """Fail before upstream geolocation can try a download inside confinement."""
-    from camoufox import geolocation
+    from camoucore import geolocation
 
     geolocation.geoip_allowed()
     config = _geoip_config()
@@ -60,7 +60,7 @@ def require_geoip_cache() -> None:
 
 def prepare_geoip_cache() -> None:
     """Refresh only on an explicit browser launch, using the active upstream source."""
-    from camoufox import geolocation
+    from camoucore import geolocation
 
     geolocation.geoip_allowed()
     with catalog_lock(geoip_cache_directory() / ".prepare.lock"):

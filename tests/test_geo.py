@@ -246,7 +246,7 @@ def test_spawn_passes_timezone_and_locale(monkeypatch):
     seen = {}
     monkeypatch.setattr(process.subprocess, "Popen", lambda args, **kw: seen.setdefault("a", args))
     process.spawn_browser(Profile("p", None, "linux", "Europe/Paris", None))
-    assert seen["a"][2:] == ["p", "None", "linux", "Europe/Paris", ""]
+    assert seen["a"][2:] == ["p", "None", "linux", "Europe/Paris", "", "--resolution", "auto"]
 
 
 @pytest.mark.parametrize(
@@ -265,7 +265,7 @@ def test_lookups_resolve_dns_through_the_proxy(proxy, expected):
 
 
 def test_runner_looks_up_the_exit_ip_with_remote_dns(monkeypatch):
-    from camoufox import ip
+    from camoucore import ip
 
     from src.services.browser import runner
 
@@ -277,7 +277,7 @@ def test_runner_looks_up_the_exit_ip_with_remote_dns(monkeypatch):
 
 
 def _fake_launch(monkeypatch, tmp_path, public_ip):
-    from camoufox import ip
+    from camoucore import ip
 
     from src.services.browser import runner
 
@@ -289,7 +289,7 @@ def _fake_launch(monkeypatch, tmp_path, public_ip):
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(ip, "public_ip", public_ip)
-    monkeypatch.setattr(runner, "AsyncCamoufox", camoufox)
+    monkeypatch.setattr(runner, "AsyncCamoucat", camoufox)
     monkeypatch.setattr(runner, "load_or_create", lambda *_: {})
     # A deploy's .env may set HEADLESS=virtual; these tests must not start Xvfb.
     monkeypatch.setattr(runner, "HEADLESS", False)
@@ -309,7 +309,7 @@ def test_runner_passes_the_looked_up_exit_ip_as_geoip(monkeypatch, tmp_path):
 
 
 def test_dead_proxy_reports_launch_failed(monkeypatch, tmp_path, capsys):
-    from camoufox.exceptions import InvalidIP
+    from camoucat.exceptions import InvalidIP
 
     def public_ip(proxy=None):
         raise InvalidIP("Failed to get IP address")
@@ -325,8 +325,8 @@ def test_dead_proxy_reports_launch_failed(monkeypatch, tmp_path, capsys):
 
 
 def test_camoufox_runner_keeps_the_locale(tmp_path, monkeypatch):
-    import camoufox.geolocation as cg
-    from camoufox.locales import Locale
+    import camoucore.geolocation as cg
+    from camoucore.locales import Locale
 
     from src.services.browser.runner import stable_locale
 
@@ -341,8 +341,8 @@ def test_camoufox_runner_keeps_the_locale(tmp_path, monkeypatch):
 
 def test_camoufox_runner_prefers_en_us_for_a_us_exit_ip(tmp_path, monkeypatch):
     """The draw gives es-US about one time in eleven; the Chrome engine shares the rule."""
-    import camoufox.geolocation as cg
-    from camoufox.locales import Locale
+    import camoucore.geolocation as cg
+    from camoucore.locales import Locale
 
     from src.services.browser.runner import stable_locale
 
@@ -354,7 +354,7 @@ def test_camoufox_runner_prefers_en_us_for_a_us_exit_ip(tmp_path, monkeypatch):
 
 def test_geoip_draw_cannot_change_the_kept_locale(monkeypatch):
     """A random draw with a script (en-Latn-HK) must not leak into a kept zh-HK."""
-    from camoufox.locales import SELECTOR
+    from camoucore.locales import SELECTOR
 
     from src.services.browser.runner import pin_geoip_locale
 

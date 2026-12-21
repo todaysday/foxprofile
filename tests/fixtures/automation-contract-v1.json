@@ -10,11 +10,11 @@
     "python_version": "3.12.14",
     "playwright_version": "1.62.0",
     "driver_version": "1.62.0",
-    "camoufox_version": "0.5.10b2",
+    "camoucat_version": "0.5.12",
     "browser_version": "v159.0-beta.51",
     "browser_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
-    "myuri_version": "5.1.0",
-    "myuri_source_commit": "43da392c62de81227647b545b9278da716f72cc4",
+    "myuri_version": "5.1.1",
+    "myuri_source_commit": "e49cca0b965336191978c5dbe3368b1d1dba87c6",
     "cursory_version": "2.1.0"
   },
   "required_fields": [
@@ -47,11 +47,11 @@
       "python_version": "3.12.14",
       "playwright_version": "1.62.0",
       "driver_version": "1.62.0",
-      "camoufox_version": "0.5.10b2",
+      "camoucat_version": "0.5.12",
       "browser_version": "v159.0-beta.51",
       "browser_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
-      "myuri_version": "5.1.0",
-      "myuri_source_commit": "43da392c62de81227647b545b9278da716f72cc4",
+      "myuri_version": "5.1.1",
+      "myuri_source_commit": "e49cca0b965336191978c5dbe3368b1d1dba87c6",
       "cursory_version": "2.1.0"
     }
   },

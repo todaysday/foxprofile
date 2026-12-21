@@ -39,12 +39,12 @@ def _installed_executable(engine: str) -> Path | None:
 
         candidate = installed_executable()
     else:
-        from camoufox.exceptions import CamoufoxNotInstalled, UnsupportedVersion
-        from camoufox.pkgman import camoufox_path, launch_path
+        from camoucat.exceptions import CamoucatNotInstalled, UnsupportedVersion
+        from camoucat.pkgman import camoucat_path, launch_path
 
         try:
-            candidate = Path(launch_path(camoufox_path(download_if_missing=False)))
-        except (CamoufoxNotInstalled, UnsupportedVersion):
+            candidate = Path(launch_path(camoucat_path(download_if_missing=False)))
+        except (CamoucatNotInstalled, UnsupportedVersion):
             return None
     if candidate is None or not candidate.is_file() or not os.access(candidate, os.X_OK):
         return None

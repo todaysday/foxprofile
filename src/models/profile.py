@@ -132,7 +132,7 @@ def resolve_resolution(resolution: str, engine: str, os_type: str) -> str:
         raise ValueError("No supported resolution for preset and OS")
     min_w, max_w = RESOLUTION_PRESETS[resolution]
     try:
-        from camoufox.fingerprints import Screen, generate_fingerprint
+        from camoucat.fingerprints import Screen, generate_fingerprint
 
         fingerprint = generate_fingerprint(
             os=os_type,

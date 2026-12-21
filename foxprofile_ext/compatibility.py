@@ -54,7 +54,7 @@ PROCESS_CALLS = {
 }
 BROWSER_CALLS = {
     "Camoufox",
-    "AsyncCamoufox",
+    "AsyncCamoucat",
     "launch",
     "launch_persistent_context",
     "spawn_browser",

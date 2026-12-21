@@ -13,8 +13,8 @@ the actual deployment image/environment revision in the deployment evidence.
 
 The source and package matrix is recorded in
 [package-pins.json](../deploy/automation/package-pins.json). Owner and client use
-Playwright **1.62.0**, including its embedded driver, Camoufox **0.5.10b2**, Myuri
-**5.1.0** from the full recorded source commit, and Cursory **2.1.0**. The candidate
+Playwright **1.62.0**, including its embedded driver, Camoucat **0.5.12**, Camoucore **0.8.3**, Myuri
+**5.1.1** from the full recorded source commit, and Cursory **2.1.0**. The candidate
 browser is **v159.0-beta.51**. Browser hashes and acceptance are intentionally
 absent until the separate live procedure measures them on each architecture.
 
@@ -32,7 +32,7 @@ still pin the source commit so dependency resolution cannot select an unrelated
 PyPI wheel.
 
 Preserve the licenses and notices shipped with every dependency. FoxProfile and
-the Camoufox Python wrapper are MIT; the Camoufox browser is MPL-2.0; Playwright
+the Camoucat and Camoucore Python packages are MIT; the Camoufox browser is MPL-2.0; Playwright
 is Apache-2.0; Myuri is LGPL-3.0-or-later and includes LICENSE and NOTICE. Cursory
 contains LGPLv3+/GPLv3+ notices. The combined runtime must not be labelled MIT.
 
@@ -60,7 +60,7 @@ contains:
 | `native_evidence.checks` | Every required check below is `true` |
 
 The runtime fields are `python_version`, `playwright_version`, `driver_version`,
-`camoufox_version`, `browser_version`, `browser_sha256`, `myuri_version`,
+`camoucat_version`, `browser_version`, `browser_sha256`, `myuri_version`,
 `myuri_source_commit`, `cursory_version`. Values are strings. Python is the
 installed patch version; `browser_sha256` hashes the actual configured Camoufox
 executable, and `browser_version` is checked against its adjacent `version.json`.
@@ -117,3 +117,12 @@ existing receipt is replayed idempotently. Unknown liveness or abnormal exit
 after browser effects were allowed holds ownership. Confirmed absence of browser
 effects may close as `not_started`. Keep a matched application/catalog/profile/
 database backup; older code must not open the v8 database.
+
+
+## Camoucat telemetry
+
+FoxProfile passes `telemetry=False` to Camoucat for browser launches and cookie helpers.
+Confined processes also receive `CAMOUCAT_TELEMETRY=0`. The public profile engine ID remains
+`camoufox`. The automation descriptor reports `camoucat_version`. Deploy owner and clients together.
+The Python package defaults to beta.48. Install the approved beta.51 binary explicitly and verify
+its version, hash and native checks before activating automation.

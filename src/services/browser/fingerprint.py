@@ -24,7 +24,7 @@ def fingerprint_path(profile_dir: str) -> str:
 
 def _align_browser_version(fingerprint: dict[str, Any]) -> None:
     """Use the same Firefox major version as Camoufox launch_options."""
-    from camoufox.utils import resolve_verstr
+    from camoucat.utils import resolve_verstr
 
     navigator = fingerprint.get("navigator", {})
     executable = os.environ.get("FOXPROFILE_CAMOUFOX_EXECUTABLE")
@@ -49,7 +49,7 @@ def load_or_create(profile_dir: str, os_type: str, resolution: str = "auto") -> 
         except (OSError, ValueError) as e:
             logger.warning("Unreadable fingerprint in %s (%s), regenerating", path, e)
 
-    from camoufox.fingerprints import generate_fingerprint
+    from camoucat.fingerprints import generate_fingerprint
 
     from foxprofile_ext.config import extension_enabled
 
@@ -57,7 +57,7 @@ def load_or_create(profile_dir: str, os_type: str, resolution: str = "auto") -> 
     if resolution == "auto" and extension_enabled() and os_type == "linux":
         resolution = "1366x768"
     if resolution != "auto":
-        from camoufox.fingerprints import Screen
+        from camoucat.fingerprints import Screen
 
         width, height = map(int, resolution.split("x"))
         options["screen"] = Screen(
@@ -68,7 +68,7 @@ def load_or_create(profile_dir: str, os_type: str, resolution: str = "auto") -> 
         screen = fingerprint["screen"]
         if (screen["width"], screen["height"]) != (width, height):
             # Camoufox retries without constraints when fpgen has no exact match.
-            from camoufox.fingerprints import handle_window_size
+            from camoucat.fingerprints import handle_window_size
 
             screen.update(
                 width=width,

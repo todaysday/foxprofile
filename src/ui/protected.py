@@ -588,7 +588,7 @@ class PersonalHandlers(AppHandlers):
                 save,
                 profile,
                 authorize=authorize,
-                is_running=profile_id in self.run_snapshot(),
+                is_running=self.binding.bl.is_running(profile_id),
             )
 
         self.perform(effect)

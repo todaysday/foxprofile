@@ -22,7 +22,7 @@ git clone https://github.com/chienbm98/foxprofile.git app
 cd app
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m camoufox fetch
+.venv/bin/python -m camoucat fetch
 '
 ```
 

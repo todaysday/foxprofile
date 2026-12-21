@@ -77,7 +77,7 @@ def requests_proxy_url(proxy: str | None) -> str | None:
     cfg = parse_proxy(proxy or "")
     if not cfg:
         return None
-    from camoufox.ip import Proxy
+    from camoucat.ip import Proxy
 
     url = Proxy(**cfg).as_string()
     scheme, sep, rest = url.partition("://")
@@ -99,7 +99,7 @@ def _get(url: str, proxies: dict[str, str] | None) -> Any:
 
 def _exit_ip(proxy: str | None) -> str:
     """The exit IP exactly as the runner resolves it at launch (IPv4 preferred)."""
-    from camoufox.ip import public_ip
+    from camoucore.ip import public_ip
 
     # public_ip is lru_cached for the whole process; a check must be fresh.
     lookup = getattr(public_ip, "__wrapped__", public_ip)
@@ -108,8 +108,8 @@ def _exit_ip(proxy: str | None) -> str:
 
 def _camoufox_geo(ip: str) -> tuple[str, str, str]:
     """(country, timezone, most likely locale) from Camoufox's database."""
-    from camoufox.geolocation import get_geolocation
-    from camoufox.locales import SELECTOR, normalize_locale
+    from camoucore.geolocation import get_geolocation
+    from camoucore.locales import SELECTOR, normalize_locale
 
     geo = get_geolocation(ip)
     country = geo.locale.region or ""

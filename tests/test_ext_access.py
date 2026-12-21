@@ -271,6 +271,8 @@ def test_visible_profile_serialization_has_only_redacted_fields(access):
             "name": "Profile A",
             "os_type": "windows",
             "engine": "camoufox",
+            "resolution": "auto",
+            "ublock_enabled": True,
             "proxy": "http://192.0.2.1:8080",
             "timezone": None,
             "locale": None,

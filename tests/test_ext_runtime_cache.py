@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import maxminddb
 import pytest
-from camoufox import geolocation
+from camoucore import geolocation
 
 from foxprofile_ext.runtime import cache, confinement, processes
 from foxprofile_ext.runtime.confinement import (
@@ -33,7 +33,7 @@ from tests.test_ext_confinement import _spec
 
 @pytest.fixture
 def geoip(monkeypatch, tmp_path):
-    directory = tmp_path / "cache" / "camoufox" / "geoip"
+    directory = tmp_path / "cache" / "camoucore" / "geoip"
     directory.mkdir(parents=True)
     monkeypatch.setattr(geolocation, "GEOIP_DIR", directory)
     monkeypatch.setattr(geolocation, "MMDB_DIR", directory / "mmdb")
@@ -206,7 +206,7 @@ def test_runner_missing_cache_fails_before_ip_lookup_display_or_browser(
     monkeypatch.setenv("FOXPROFILE_CAMOUFOX_EXECUTABLE", sys.executable)
     monkeypatch.setattr(runner, "DATA_DIR", str(tmp_path))
     monkeypatch.setattr(runner, "load_or_create", lambda *_: {})
-    for name in ("exit_ip", "start_virtual_display", "AsyncCamoufox"):
+    for name in ("exit_ip", "start_virtual_display", "AsyncCamoucat"):
         monkeypatch.setattr(
             runner, name, lambda *_a, **_k: pytest.fail("started before cache guard")
         )
@@ -335,7 +335,7 @@ def _cache_spec(tmp_path, *, native=False):
         executable.write_text("command-layout fixture; never executed")
         spec = ConfinementSpec(profile, private_tmp, code, (executable,))
     home = spec.code_root / ".venv" / "cache"
-    directory = home / "camoufox" / "geoip"
+    directory = home / "camoucore" / "geoip"
     directory.mkdir(parents=True)
     (directory / "canary").write_text("geoip-only")
     (home / "private-cache").write_text("private-cache-canary")
@@ -353,9 +353,9 @@ def test_cache_home_requires_exact_readonly_mount_and_maps_without_parent_mount(
     command, environment = build_confined_command(spec, argv, {"XDG_CACHE_HOME": str(home)})
     assert environment["XDG_CACHE_HOME"] == "/tmp/.cache"
     assert str(home) not in command
-    source = str(home / "camoufox" / "geoip")
+    source = str(home / "camoucore" / "geoip")
     assert command[command.index(source) - 1] == "--ro-bind"
-    assert command[command.index(source) + 1] == "/tmp/.cache/camoufox/geoip"
+    assert command[command.index(source) + 1] == "/tmp/.cache/camoucore/geoip"
     assert "XDG_CACHE_HOME" not in build_confined_environment({"XDG_CACHE_HOME": str(home)})
     for value in ("relative", str(home.parent), str(home / ".." / "cache"), "bad\x00path"):
         with pytest.raises(ConfinementUnavailable):
@@ -397,8 +397,8 @@ def test_actual_namespace_exposes_only_readonly_geoip_cache(tmp_path):
     script = "\n".join(
         (
             "import os,pathlib",
-            "from camoufox.geolocation import GEOIP_DIR",
-            "assert str(GEOIP_DIR) == os.environ['XDG_CACHE_HOME'] + '/camoufox/geoip'",
+            "from camoucore.geolocation import GEOIP_DIR",
+            "assert str(GEOIP_DIR) == os.environ['XDG_CACHE_HOME'] + '/camoucore/geoip'",
             "assert (GEOIP_DIR / 'canary').read_text() == 'geoip-only'",
             "assert not (GEOIP_DIR.parent.parent / 'private-cache').exists()",
             "assert os.environ['HOME'] == '/tmp'",

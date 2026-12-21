@@ -289,7 +289,7 @@ def test_cookie_helper_uses_configured_camoufox_headless_and_humanize(
         def __init__(self, **options):
             seen.update(options)
 
-    monkeypatch.setattr(cookie_tool, "AsyncCamoufox", FakeCamoufox)
+    monkeypatch.setattr(cookie_tool, "AsyncCamoucat", FakeCamoufox)
     monkeypatch.setattr(cookie_tool, "HEADLESS", headless)
     monkeypatch.setattr(cookie_tool, "load_or_create", lambda *_args: {"stable": True})
 
@@ -315,7 +315,7 @@ def test_helper_preserves_baseline_options_outside_protected_camoufox(
 
     monkeypatch.setenv("FOXPROFILE_EXT_ENABLED", str(protected).lower())
     monkeypatch.setattr(cookie_tool, "HEADLESS", headless)
-    monkeypatch.setattr(cookie_tool, "AsyncCamoufox", Engine)
+    monkeypatch.setattr(cookie_tool, "AsyncCamoucat", Engine)
     monkeypatch.setattr("chrome_engine.ChromeEngine", Engine)
     monkeypatch.setattr(cookie_tool, "load_or_create", lambda *_: {"stable": True})
     cookie_tool._open("/profile/p", "linux", engine)
@@ -379,7 +379,7 @@ def test_protected_runtime_never_downloads_a_missing_browser(monkeypatch, engine
 def test_new_linux_native_baseline_and_saved_geometry_stay_distinct(
     monkeypatch, tmp_path, protected_executables
 ):
-    import camoufox.fingerprints as native
+    import camoucat.fingerprints as native
 
     generated = {
         "screen": {"width": 1366, "height": 768},
@@ -510,7 +510,7 @@ def test_runner_private_metadata_precedes_control_and_ready_with_one_display(
     monkeypatch.setattr(native, "browser_download_path", download_path)
     monkeypatch.setattr(
         runner,
-        "AsyncCamoufox",
+        "AsyncCamoucat",
         lambda **_kwargs: pytest.fail("protected launch must use the native download seam"),
     )
     monkeypatch.setattr(runner, "HEADLESS", "virtual")
@@ -573,7 +573,7 @@ def test_helper_virtual_runtime_uses_one_owned_display_and_keeps_payload_private
         async def add_cookies(self, payload):
             imported.extend(payload)
 
-    monkeypatch.setattr(cookie_tool, "AsyncCamoufox", Camoufox)
+    monkeypatch.setattr(cookie_tool, "AsyncCamoucat", Camoufox)
     monkeypatch.setattr(cookie_tool, "HEADLESS", "virtual")
     monkeypatch.setattr(cookie_tool, "load_or_create", lambda *_: {"stable": True})
     monkeypatch.setattr(cookie_tool.sys, "argv", ["cookie_tool.py", "import", "p", "linux"])
@@ -764,3 +764,20 @@ def test_native_xauthority_denies_missing_wrong_and_sibling_cookies(tmp_path):
             display.kill()
         assert all(process.poll() is not None for process in processes)
         assert all(not os.path.exists(display.authority_path) for display in displays)
+
+
+def test_camoucat_telemetry_stays_disabled_without_environment(monkeypatch):
+    from camoucat import telemetry
+
+    monkeypatch.delenv("CAMOUCAT_TELEMETRY", raising=False)
+    monkeypatch.delenv("DO_NOT_TRACK", raising=False)
+    monkeypatch.setattr(runner, "runtime_executable", lambda _: None)
+    monkeypatch.setattr(cookie_tool, "load_or_create", lambda *_: {})
+    monkeypatch.setattr(cookie_tool, "extension_enabled", lambda: False)
+    for options in (
+        runner.camoufox_runtime_options(True),
+        runner.camoufox_runtime_options("virtual", automation=True),
+        cookie_tool._camoufox_options("/profile", "linux"),
+    ):
+        assert options["telemetry"] is False
+        assert not telemetry.telemetry_enabled(telemetry.PRODUCT, options["telemetry"])

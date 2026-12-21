@@ -386,9 +386,9 @@ def test_master_reconciles_selected_os_before_worker_snapshot(tmp_path, monkeypa
     cluster = _remote_fixture(tmp_path, engine=engine)
     profile = replace(cluster.profile, os_type="windows")
     if engine == "camoufox":
-        monkeypatch.setattr("camoufox.utils.resolve_verstr", lambda _: "159.0-beta.51")
+        monkeypatch.setattr("camoucat.utils.resolve_verstr", lambda _: "159.0-beta.51")
         monkeypatch.setattr(
-            "camoufox.fingerprints.generate_fingerprint",
+            "camoucat.fingerprints.generate_fingerprint",
             lambda **_: {"navigator": {"platform": "Win32", "userAgent": "fixture-windows"}},
         )
     snapshot = cluster.store.capture(profile, cluster.ledger.get(cluster.run.ref))

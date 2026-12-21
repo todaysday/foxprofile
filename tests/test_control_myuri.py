@@ -6,8 +6,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from camoufox import _humanize_playwright as adapter
-from camoufox import async_api
+from camoucat import async_api
+from camoucore.launcher import _humanize_playwright as adapter
 from myuri import actions as myuri_actions
 from myuri import profile_from_seed
 from myuri.page_functions import SCROLL_PLAN_JS
@@ -158,7 +158,11 @@ def test_control_uses_stock_myuri_after_launch_on_existing_and_new_pages(
         launched = await async_api.AsyncNewBrowser(
             None, persistent_context=True, **runner.camoufox_runtime_options(True)
         )
-        launch.assert_awaited_once_with(None, None, True, None, True, None, {"humanize": True})
+        launch.assert_awaited_once()
+        args = launch.await_args.args
+        assert args[:5] == (None, None, True, None, True)
+        assert args[6]["humanize"] is True
+        assert args[7] is False  # telemetry
         controller = PageController(launched)
 
         for opened_later in (False, True):

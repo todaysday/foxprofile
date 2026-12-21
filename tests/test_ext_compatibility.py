@@ -125,6 +125,8 @@ def test_local_profile_serializer_keeps_known_fields_and_ignores_unknowns(tmp_pa
         "timezone": "Asia/Tokyo",
         "locale": "ja-JP",
         "engine": "camoufox",
+        "resolution": "auto",
+        "ublock_enabled": True,
     }
     local = profile.to_dict()
     assert {key: local[key] for key in expected} == expected

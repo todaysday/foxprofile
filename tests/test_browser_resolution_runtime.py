@@ -4,8 +4,8 @@ import json
 import types
 
 import pytest
-from camoufox.fingerprints import from_fpgen
-from camoufox.utils import merge_into
+from camoucat.fingerprints import from_fpgen
+from camoucat.utils import merge_into
 
 from src.models.profile import RESOLUTIONS, Profile
 from src.services.browser import process, runner
@@ -52,10 +52,11 @@ def test_resolution_launch_geometry_and_display(
     monkeypatch.setattr(cache, "require_geoip_cache", lambda: None)
     monkeypatch.setattr(native, "browser_download_path", lambda _: "/tmp/downloads")
     monkeypatch.setattr(native, "native_camoufox", launch)
-    monkeypatch.setattr(runner, "AsyncCamoufox", launch)
+    monkeypatch.setattr(runner, "AsyncCamoucat", launch)
     monkeypatch.setattr(runner, "runtime_executable", lambda _: None)
     monkeypatch.setattr(runner, "HEADLESS", "virtual")
     monkeypatch.setattr(runner, "DATA_DIR", str(tmp_path))
+
     def load_fingerprint(directory, os_type, selected):
         assert selected == resolution
         return fingerprint
@@ -85,7 +86,7 @@ def test_resolution_launch_geometry_and_display(
     )
     width, height = map(int, resolution.split("x"))
     assert seen["display"] == {"screen": f"{resolution}x24"}
-    from camoufox.addons import DefaultAddons
+    from camoucat.addons import DefaultAddons
 
     assert seen["launch"].get("exclude_addons", []) == (
         [] if ublock_enabled else [DefaultAddons.UBO]
@@ -166,7 +167,7 @@ def test_generator_fallback_preserves_requested_size(monkeypatch, tmp_path):
     from src.services.browser.fingerprint import load_or_create
 
     monkeypatch.setattr(
-        "camoufox.fingerprints.generate_fingerprint",
+        "camoucat.fingerprints.generate_fingerprint",
         lambda **kwargs: {"screen": {"width": 1920, "height": 1080}},
     )
     fp = load_or_create(str(tmp_path), "linux", "1280x720")

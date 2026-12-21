@@ -110,10 +110,10 @@ Then install the base app and browser:
 
 ```bash
 pip install -r requirements.txt
-python -m camoufox fetch
+python -m camoucat fetch
 ```
 
-`camoufox fetch` downloads the Camoufox browser and the checksum-pinned fpgen fingerprint model from their upstream GitHub releases. The first profile launch also downloads the GeoIP database.
+`camoucat fetch` downloads the Camoufox browser and the checksum-pinned fpgen fingerprint model from their upstream GitHub releases. The first profile launch also downloads the GeoIP database.
 
 Run the app:
 

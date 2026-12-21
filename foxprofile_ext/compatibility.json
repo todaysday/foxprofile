@@ -5277,7 +5277,7 @@
       },
       "required_calls": [
         {
-          "callee": "AsyncCamoufox"
+          "callee": "AsyncCamoucat"
         },
         {
           "callee": "_emit_runtime_metadata"
@@ -6573,7 +6573,7 @@
     "foxprofile_ext/workers/manifest.py:_font_digest:subprocess.run",
     "foxprofile_ext/workers/watchdog.py:WorkerWatchdog.start:subprocess.Popen",
     "src/api/routes/browser.py:launch_browser:bl.start_thread",
-    "src/services/browser/cookie_tool.py:_open:camoufox.async_api.AsyncCamoufox",
+    "src/services/browser/cookie_tool.py:_open:camoucat.async_api.AsyncCamoucat",
     "src/services/browser/cookie_tool.py:_open:chrome_engine.ChromeEngine",
     "src/services/browser/cookie_tool.py:main:asyncio.run",
     "src/services/browser/cookies.py:_call_tool:run_helper",
@@ -6585,7 +6585,7 @@
     "src/services/browser/runner.py:<module>:asyncio.run",
     "src/services/browser/runner.py:_PrivateVirtualDisplay.authorize:subprocess.run",
     "src/services/browser/runner.py:_async_main:run_browser",
-    "src/services/browser/runner.py:run_browser:camoufox.async_api.AsyncCamoufox",
+    "src/services/browser/runner.py:run_browser:camoucat.async_api.AsyncCamoucat",
     "src/ui/actions/browser.py:launch_or_stop:bl.start_thread"
   ],
   "service_methods": [
@@ -7617,10 +7617,10 @@
   "merged_upstream": {
     "repository": "chienbm98/foxprofile",
     "branch": "main",
-    "commit": "8b5c49dca4b18c13cb6989654daa86e849459bc9",
-    "version": "2.4.1",
+    "commit": "801fa6389c9f89895330f68fd276e83dfe8f7014",
+    "version": "2.6.0",
     "previous_baseline": "530b993ff3a7d211aaa0904fba0817b77c75d4c9",
-    "previous_fork": "d62dd92cfdc073d78ddcec1c13342f88c69861dc",
-    "record": "openspec/changes/add-distributed-browser-workers/references/upstream-update-2.4.1.md"
+    "previous_fork": "c3cf614b8c2f77a9d76242c284d51fe1ea46710c",
+    "record": "completion.review"
   }
 }

@@ -322,6 +322,8 @@ def test_summary_masks_proxy_preserves_native_metadata_and_uses_one_snapshot(ui_
         "name": "Own",
         "os_type": "linux",
         "engine": "camoufox",
+        "resolution": "auto",
+        "ublock_enabled": True,
         "proxy": "http://192.0.2.10:8080",
         "timezone": "UTC",
         "locale": "en-US",

@@ -21,7 +21,7 @@ sys.path.insert(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
 )
 
-from camoufox.async_api import AsyncCamoufox
+from camoucat.async_api import AsyncCamoucat
 
 from foxprofile_ext.config import extension_enabled
 from src.core.config import DATA_DIR, HEADLESS
@@ -49,14 +49,18 @@ def _open(profile_dir: str, os_type: str, engine: str, options: dict | None = No
             headless=True,
             executable=runtime_executable("chrome"),
         )
-    return AsyncCamoufox(
+    return AsyncCamoucat(
         **(options if options is not None else _camoufox_options(profile_dir, os_type))
     )
 
 
 def _camoufox_options(profile_dir: str, os_type: str) -> dict:
     return {
-        **(camoufox_runtime_options(HEADLESS) if extension_enabled() else {"headless": True}),
+        **(
+            camoufox_runtime_options(HEADLESS)
+            if extension_enabled()
+            else {"headless": True, "telemetry": False}
+        ),
         "os": os_type,
         "fingerprint": load_or_create(profile_dir, os_type),
         "user_data_dir": profile_dir,

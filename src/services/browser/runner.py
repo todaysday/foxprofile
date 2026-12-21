@@ -15,8 +15,9 @@ sys.path.insert(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
 )
 
-from camoufox.async_api import AsyncCamoufox
-from camoufox.virtdisplay import VirtualDisplay
+from camoucat.async_api import AsyncCamoucat
+from camoucat.product import PRODUCT
+from camoucore.virtdisplay import VirtualDisplay as CoreDisplay
 
 from src.core.config import DATA_DIR, HEADLESS, RESTORE_TABS
 from src.models.profile import RESOLUTIONS
@@ -73,7 +74,7 @@ def _emit_runtime_metadata(
 
 def camoufox_runtime_options(headless: bool | str, *, automation: bool = False) -> dict:
     """Keep browser and stopped-profile helpers on the same native policy."""
-    options = {"headless": headless, "humanize": not automation}
+    options = {"headless": headless, "humanize": not automation, "telemetry": False}
     executable = runtime_executable("camoufox")
     if executable is not None:
         options["executable_path"] = executable
@@ -133,6 +134,13 @@ def browser_process_metadata(engine: str) -> dict | None:
         raise RuntimeError("Protected browser process could not be verified")
     pid = candidates[0][1]
     return {"pid": pid, "start_ticks": processes[pid][1]}
+
+
+class VirtualDisplay(CoreDisplay):
+    """Use Camoucat's display defaults for both native and private Xvfb."""
+
+    def __init__(self, **options) -> None:
+        super().__init__(PRODUCT, **options)
 
 
 class _PrivateVirtualDisplay(VirtualDisplay):
@@ -321,7 +329,7 @@ def exit_ip(proxy_str: str) -> str:
     socks4:// proxy that resolves the lookup hosts with the machine's own
     resolver at every launch.
     """
-    from camoufox.ip import public_ip
+    from camoucore.ip import public_ip
 
     try:
         return public_ip(requests_proxy_url(proxy_str))
@@ -345,7 +353,7 @@ def stable_locale(profile_dir: str, ip: str) -> str:
 
     Left to geoip, Camoufox would pick a new locale for the country on every launch.
     """
-    from camoufox.geolocation import get_geolocation
+    from camoucore.geolocation import get_geolocation
 
     from chrome_engine.geo import remembered_locale
 
@@ -362,7 +370,7 @@ def pin_geoip_locale(locale: str) -> None:
     present zh-Latn-HK. This runner is one process per profile, so the patch
     only affects this launch.
     """
-    from camoufox.locales import SELECTOR, normalize_locale
+    from camoucore.locales import SELECTOR, normalize_locale
 
     pinned = normalize_locale(locale)
     SELECTOR.from_region = lambda region: pinned
@@ -372,7 +380,7 @@ async def _configure_persistent_proxy(context, proxy: dict | None) -> None:
     """Playwright's persistent context proxy takes precedence over the browser proxy."""
     if not proxy or not proxy["server"].startswith("socks5://"):
         return
-    from camoufox.ip import proxy_auth_init_script, socks5_auth
+    from camoucat.ip import proxy_auth_init_script, socks5_auth
 
     _, auth = socks5_auth(proxy)
     if auth:
@@ -440,7 +448,7 @@ async def run_browser(
             prepare_owner_registry()
         launch_config.update(camoufox_runtime_options(HEADLESS, automation=automation))
         if not ublock_enabled:
-            from camoufox.addons import DefaultAddons
+            from camoucat.addons import DefaultAddons
 
             launch_config["exclude_addons"] = [DefaultAddons.UBO]
         from foxprofile_ext.config import extension_enabled
@@ -473,7 +481,7 @@ async def run_browser(
             launch_config["firefox_user_prefs"] = user_prefs
             context_manager = native_camoufox(**launch_config)
         else:
-            context_manager = AsyncCamoufox(**launch_config)
+            context_manager = AsyncCamoucat(**launch_config)
 
         async with context_manager as context:
             await _configure_persistent_proxy(context, proxy_config)

@@ -238,3 +238,5 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 
 - [ ] On each fpgen update, verify the stopped-profile exact-size pools still match pinned fpgen data (Windows 44, Linux 21, macOS 19), and update the documented counts only with evidence.
 - [ ] Verify PageUp/PageDown in live Chrome Viewer; current verification covers isolated Camoufox only.
+
+- [x] Merge upstream FoxProfile 2.6.0 (801fa63) with the protected panel and native download path.

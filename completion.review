@@ -924,3 +924,7 @@ Code Simplifier review removed redundant OS-specific preset filters. The partiti
 ## noVNC clipboard
 
 Code Simplifier review checked the clipboard size limit, read-only guards, UTF-8 decoding and the private X11 selection flags. The noVNC, packaging and web panel suites passed 49 tests with 3 skips.
+
+## Upstream 2.6.0
+
+Code Simplifier review retained the protected web panel, native download path and upstream launch argument calculation. Both browser dependencies and the private bridge setting are present.

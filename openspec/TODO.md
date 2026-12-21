@@ -242,3 +242,5 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 - [x] Merge upstream FoxProfile 2.6.0 (801fa63) with the protected panel and native download path.
 
 - [x] Add profile-to-device text copying in the standard Viewer and verify private X11 clipboard reads, selection, CSRF, access revocation and preview cleanup.
+
+- [x] Verify new Linux, Windows and macOS profiles on Datalix across two launches each, including saved file stability and page-visible version, platform and dimensions.

@@ -143,23 +143,36 @@ def test_ublock_command_preserves_launch_options(enabled, automation):
     assert "--disable-ublock" not in process.runner_command(chrome)
 
 
-def test_new_linux_fingerprint_persists_selected_resolution(monkeypatch, tmp_path):
+@pytest.mark.parametrize(
+    ("system", "platform", "width", "height"),
+    [
+        ("linux", "Linux x86_64", 1280, 720),
+        ("windows", "Win32", 1920, 1080),
+        ("macos", "MacIntel", 1440, 900),
+    ],
+)
+def test_new_fingerprint_matches_browser_and_profile(
+    monkeypatch, tmp_path, system, platform, width, height
+):
     from foxprofile_ext import config
     from src.services.browser.fingerprint import load_or_create
 
     monkeypatch.setattr(config, "extension_enabled", lambda: True)
     (tmp_path / "application.ini").write_text("[App]\nVersion=159.0-beta.51\n")
     monkeypatch.setenv("FOXPROFILE_CAMOUFOX_EXECUTABLE", str(tmp_path / "camoucat"))
-    load_or_create(str(tmp_path), "linux", "1280x720")
+    load_or_create(str(tmp_path), system, f"{width}x{height}")
     path = tmp_path / "fingerprint.json"
     original = path.read_bytes()
-    saved = json.loads(original)["fingerprint"]
+    document = json.loads(original)
+    assert document["os"] == system
+    saved = document["fingerprint"]
+    assert saved["navigator"]["platform"] == platform
     assert "Firefox/159.0" in saved["navigator"]["userAgent"]
     assert "rv:159.0" in saved["navigator"]["userAgent"]
     screen = saved["screen"]
     (tmp_path / "application.ini").write_text("[App]\nVersion=160.0\n")
-    assert (screen["width"], screen["height"]) == (1280, 720)
-    load_or_create(str(tmp_path), "linux", "1920x1080")
+    assert (screen["width"], screen["height"]) == (width, height)
+    load_or_create(str(tmp_path), system, "1366x768")
     assert path.read_bytes() == original
 
 

@@ -940,3 +940,7 @@ Datalix x86_64 loaded FoxProfile 2.6.0 with Camoucore 0.8.3, Playwright 1.62.0, 
 Code Simplifier review kept selection reads separate from the private display binding. The API accepts no display path. It requires the same profile authorization and CSRF checks as other controls and marks responses no-store. The preview is cleared on viewer changes. Ctrl+C and Cmd+C use selected page text and exclude password inputs.
 
 Datalix ran two disposable browser sessions with xclip 0.13-3 on private Xvfb. Selected text and the X11 clipboard round-tripped a Unicode fixture and a password-field selection returned no text. Anonymous access returned HTTP 401. The deployed UI and control files matched the checkout. Final local selection ran 114 passes and 11 skips.
+
+## New profile checks on Datalix
+
+Code Simplifier review kept a single parameterized generation test for Linux, Windows and macOS. The focused suite passed 272 tests. On Datalix, ProfileManager created and reloaded three isolated profiles. Two native launches per profile returned Firefox 159.0, the expected platform and the selected dimensions. The file digest and page readings stayed stable across restarts. Generated CPU counts differed from page readings on all three. Linux added Ubuntu to the UA. The macOS profile reported depth 30 and DPR 1 despite generated depth 24 and DPR 2. No runtime overrides were added.

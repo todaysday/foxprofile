@@ -67,15 +67,27 @@ export function createManualViewer(ctx) {
       if (version !== generation) return;
       const url = new URL(session.websocket_path, location.origin);
       if (url.origin !== location.origin || url.search || url.hash || url.pathname !== `/api/v1/ext/manual-sessions/${encodeURIComponent(session.session_id)}/ws`) throw new Error(t("manual_error"));
-      url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
-      const { default: RFB } = await import("/assets/ext/novnc/core/rfb.js");
-      if (version !== generation) return;
-      const rfb = new RFB(host, url.href);
-      session.rfb = rfb;
-      rfb.scaleViewport = true; rfb.resizeSession = false; rfb.viewOnly = false;
-      rfb.addEventListener("connect", () => { if (version === generation) { status.textContent = t("manual_connected"); rfb.focus(); } });
-      rfb.addEventListener("disconnect", () => { if (version === generation) { status.textContent = t("manual_disconnected"); void close(); } });
-      rfb.addEventListener("securityfailure", () => { if (version === generation) { status.textContent = t("manual_error"); void close(); } });
+      const frame = h("iframe", { title: "noVNC", allowfullscreen: true, src: "/assets/ext/novnc/frame.html" });
+      const active = () => version === generation;
+      const end = key => {
+        if (!active()) return;
+        status.textContent = t(key);
+        void close();
+      };
+      frame.addEventListener("manualready", async () => {
+        if (!active()) return;
+        try {
+          const rfb = await frame.contentWindow.startManual(
+            url.pathname, active,
+            () => { if (active()) status.textContent = t("manual_connected"); },
+            () => end("manual_disconnected"), () => end("manual_error"),
+          );
+          if (active()) session.rfb = rfb;
+          else rfb?.disconnect();
+        } catch { end("manual_error"); }
+      }, { once: true });
+      frame.onerror = () => end("manual_error");
+      host.replaceChildren(frame);
       let checking = false;
       timer = setInterval(async () => {
         if (checking) return;

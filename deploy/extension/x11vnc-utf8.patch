@@ -1,0 +1,61 @@
+--- a/src/selection.c
++++ b/src/selection.c
+@@ -51 +51 @@
+-int sel_waittime = 15;	/* some seconds to skip before first send */
++int sel_waittime = 0;	/* some seconds to skip before first send */
+@@ -180 +180 @@
+-		targets[1] = (Atom) XA_STRING;
++		targets[1] = XInternAtom(dpy, "UTF8_STRING", False);
+@@ -362 +362 @@
+- * the PRIMARY selection has changed (checking length and first CHKSZ bytes)
++ * the PRIMARY selection has changed (checking the complete text)
+@@ -372 +372 @@
+-#define CHKSZ 32
++
+@@ -383 +383 @@
+-	char before[CHKSZ], after[CHKSZ];
++	static char before[PROP_MAX+1];
+@@ -416 +416 @@
+-	strncpy(before, selection_str, CHKSZ);
++	memcpy(before, selection_str, oldlen);
+@@ -424 +424 @@
+-		    ev->xselection.property, nitems/4, PROP_MAX/16, True,
++		    ev->xselection.property, slen/4, PROP_MAX/16, True,
+@@ -470 +470 @@
+-	strncpy(after, selection_str, CHKSZ);
++
+@@ -472 +472 @@
+-	if (oldlen == newlen && strncmp(before, after, CHKSZ) == 0) {
++	if (oldlen == newlen && memcmp(before, selection_str, newlen) == 0) {
+--- a/src/xevents.c
++++ b/src/xevents.c
+@@ -381 +381 @@
+-	if (watch_selection && !did_xcreate_simple_window) {
++	if (watch_selection && !did_xcreate_simple_window && selwin == None) {
+@@ -1226 +1226 @@
+-	if (now > last_init_check+1 || reset) {
++	if (selwin == None || now > last_init_check+1 || reset) {
+@@ -1248 +1248 @@
+-			cutbuffer_send();
++			/* Do not forward legacy root-window cut buffers. */
+@@ -1407 +1407 @@
+-				cutbuffer_send();
++				/* Do not forward legacy root-window cut buffers. */
+@@ -1461 +1461 @@
+-			    xev.xselection.target == XA_STRING) {
++			    xev.xselection.target == XInternAtom(dpy, "UTF8_STRING", False)) {
+@@ -1521 +1521 @@
+-			XConvertSelection(dpy, atom, XA_STRING, XA_STRING,
++			XConvertSelection(dpy, atom, XInternAtom(dpy, "UTF8_STRING", False), XA_STRING,
+@@ -1788,0 +1789,5 @@
++	/* A private Xvfb can accept clipboard input before the first polling pass. */
++	if (selwin == None) {
++		selwin = XCreateSimpleWindow(dpy, rootwin, 3, 2, 1, 1, 0, 0, 0);
++		initialize_clipboard_atom();
++	}
+@@ -1835,5 +1839,0 @@
+-
+-	/* copy this text to CUT_BUFFER0 as well: */
+-	XChangeProperty(dpy, rootwin, XA_CUT_BUFFER0, XA_STRING, 8,
+-	    PropModeReplace, (unsigned char *) text, len);
+-	XFlush_wr(dpy);

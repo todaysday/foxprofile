@@ -920,3 +920,7 @@ The web editor initially exposed exact sizes during creation. It now shows only 
 ## Width-only Camoufox presets
 
 Code Simplifier review removed redundant OS-specific preset filters. The partition test checks each OS separately because several operating systems share the same screen sizes. All 64 distinct resolutions are covered. All 14 focused API, desktop and web checks passed. Ruff passed. The installed generator returned an eligible size for each of the nine OS and preset combinations with fallback disabled. Compatibility checks and drift rehearsal passed.
+
+## noVNC clipboard
+
+Code Simplifier review checked the clipboard size limit, read-only guards, UTF-8 decoding and the private X11 selection flags. The noVNC, packaging and web panel suites passed 49 tests with 3 skips.

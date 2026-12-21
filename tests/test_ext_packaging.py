@@ -95,7 +95,7 @@ def expected_payload(source: Path) -> set[str]:
 def test_archives_include_complete_runtime_only(distributions):
     source, output = distributions
     expected = expected_payload(source)
-    assert len([name for name in expected if name.startswith("foxprofile_ext/assets/novnc/")]) == 62
+    assert len([name for name in expected if name.startswith("foxprofile_ext/assets/novnc/")]) == 130
     assert {
         "foxprofile_ext/assets/panel.js",
         "foxprofile_ext/assets/panel-manual.js",

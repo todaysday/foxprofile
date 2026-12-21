@@ -151,7 +151,8 @@ class PrivateVNCBackend:
                 "-no6",
                 "-safer",
                 "-nocmds",
-                "-nosel",
+                "-noprimary",
+                "-nosetprimary",
                 "-noxrandr",
                 "-clear_keys",
                 "-noshm",
@@ -164,6 +165,9 @@ class PrivateVNCBackend:
         cleanup, _ = build_confined_command(
             spec, (sys.executable, "-m", "foxprofile_ext.manual.x11cleanup"), settings
         )
+        # This private Xvfb has no login manager. Create the clipboard owner
+        # without waiting for a desktop login that will never happen.
+        environment["X11VNC_AVOID_WINDOWS"] = "never"
         for library_path in self._library_paths:
             if not any(
                 library_path == path.resolve() or path.resolve() in library_path.parents

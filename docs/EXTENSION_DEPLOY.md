@@ -46,6 +46,28 @@ In staging repeat the check after restarting systemd-resolved without restarting
 FoxProfile. Confirm the same Master PID, launch a test profile to RUNNING and
 stop it before promoting the release.
 
+### Unicode clipboard
+
+Deploy the panel and the helper together on every host serving manual sessions.
+The private RFB link carries UTF-8 octets in classic CutText frames. The helper
+requests and advertises X11 `UTF8_STRING` for CLIPBOARD only. Stock x11vnc
+uses XA_STRING and cannot provide this contract. Do not expose this helper
+as a standalone VNC server.
+
+On a disposable Ubuntu 24.04 builder enable deb-src, run `apt-get update`,
+and install build-essential, automake, libtool, pkg-config, libssl-dev,
+libvncserver-dev, libxdamage-dev, libxext-dev, libxfixes-dev, libxinerama-dev,
+libxrandr-dev, libxss-dev and libxtst-dev. Run
+`deploy/extension/build-clipboard-helper.sh /tmp/fox-x11vnc`.
+Keep the source archives, patch and license with the release. Install the binary
+in a versioned, root-owned directory outside the application tree. Set
+`FOXPROFILE_X11VNC_EXECUTABLE` and `FOXPROFILE_X11VNC_SHA256` to its absolute
+path and verified digest. Preserve both old settings for rollback. Drain
+active profiles before restarting the service. Reload the panel and check both
+directions with Cyrillic, emoji, combining marks and a literal backslash escape.
+Verify Back removes the noVNC frame and its clipboard field. Restore the previous release and matching helper
+together on failure.
+
 ## Locked inputs and topology
 
 Deploy an exact fork commit plus its matching built distribution and dependency

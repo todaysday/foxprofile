@@ -561,15 +561,33 @@ def test_manual_failure_restores_ordinary_viewer_and_local_rfb_module(panel_page
     assert sum(request[1].endswith("/keyboard") for request in state.requests) == 1
 
 
+def install_connected_rfb(page):
+    # Keep the connection open until Back instead of racing the fixture WebSocket close.
+    page.route(
+        "**/novnc/core/rfb.js",
+        lambda route: route.fulfill(
+            content_type="application/javascript",
+            body="""export default class extends EventTarget {
+          constructor() {
+            super(); parent.peer = this; this.capabilities = {};
+            queueMicrotask(() => this.dispatchEvent(new Event('connect')));
+          }
+          clipboardPasteFrom(text) { parent.sent = text; }
+          focus() {}
+          disconnect() {}
+        }""",
+        ),
+    )
+
+
 def test_manual_back_updates_status_only_after_successful_close(panel_page):
     page, state = panel_page
+    install_connected_rfb(page)
     login(page, "user")
     page.get_by_role("button", name="View screen: Fixture A", exact=True).click()
     page.locator("#manual-open").click()
     page.locator("#manual-back").wait_for(state="visible")
-    page.locator("#manual-status").evaluate(
-        "element => element.textContent = 'Manual control connected'"
-    )
+    page.locator("#manual-status").filter(has_text="Manual control connected").wait_for()
     page.locator("#manual-back").click()
     page.locator("#manual-status").filter(has_text="Manual control ended").wait_for()
     assert any(
@@ -586,7 +604,7 @@ def test_manual_security_failure_keeps_error_after_successful_cleanup(panel_page
             content_type="application/javascript",
             body="""
                 export default class {
-                  constructor() { window.fixtureRfb = this; this.listeners = {}; }
+                  constructor() { parent.fixtureRfb = this; this.capabilities = {}; this.listeners = {}; }
                   addEventListener(name, handler) { this.listeners[name] = handler; }
                   dispatch(name) { this.listeners[name](); }
                   focus() {}
@@ -610,14 +628,13 @@ def test_manual_security_failure_keeps_error_after_successful_cleanup(panel_page
 
 def test_manual_back_preserves_failed_close_error(panel_page):
     page, state = panel_page
+    install_connected_rfb(page)
     login(page, "user")
     page.get_by_role("button", name="View screen: Fixture A", exact=True).click()
     state.close_error = "Close failed"
     page.locator("#manual-open").click()
     page.locator("#manual-back").wait_for(state="visible")
-    page.locator("#manual-status").evaluate(
-        "element => element.textContent = 'Manual control connected'"
-    )
+    page.locator("#manual-status").filter(has_text="Manual control connected").wait_for()
     page.locator("#manual-back").click()
     page.locator("#manual-status").filter(has_text="Manual access is busy").wait_for()
     assert page.locator("#manual-status").inner_text() != "Manual control ended"
@@ -642,7 +659,7 @@ def test_native_novnc_input_and_back_preserve_display(panel_page, native, monkey
         page.locator("#manual-status").filter(has_text="Manual control connected").wait_for()
         assert native.process.poll() is None
         before = len([request for request in state.requests if request[1].endswith("/screenshot")])
-        canvas = page.locator("#manual-screen canvas")
+        canvas = page.frame_locator("#manual-screen iframe").locator("canvas")
         canvas.wait_for(state="visible")
         canvas.click(position={"x": 60, "y": 60})
         page.keyboard.down("Control")
@@ -1330,3 +1347,28 @@ def test_invalid_personal_login_clears_password_and_allows_retry(panel_page):
     assert state.actor is None
     login(page)
     assert page.locator("#personal-user").inner_text() == "admin"
+
+
+def test_manual_clipboard_is_explicit_and_session_scoped(panel_page):
+    page, _ = panel_page
+    install_connected_rfb(page)
+    login(page, "user")
+    page.get_by_role("button", name="View screen: Fixture A", exact=True).click()
+    page.locator("#manual-open").click()
+    frame = page.frame_locator("#manual-screen iframe")
+    toggle = frame.locator("#noVNC_clipboard_button")
+    toggle.click()
+    assert toggle.bounding_box()["x"] < page.viewport_size["width"] / 2
+    draft = frame.locator("#noVNC_clipboard_text")
+    outgoing = "Привет 👩🏽‍💻\nКиїв · 日本語 · café · e\u0301 · \\u041a"
+    incoming = "Вітаю 🎉\n中文 · العربية · \\u041a"
+    draft.fill(outgoing)
+    draft.press("Tab")
+    assert page.evaluate("window.sent").encode("latin1").decode() == outgoing
+    receive = """text => peer.dispatchEvent(new CustomEvent('clipboard', {detail: {text}}))"""
+    page.evaluate(receive, incoming.encode().decode("latin1"))
+    assert draft.input_value() == incoming
+    page.locator("#manual-back").click()
+    page.locator("#manual-screen iframe").wait_for(state="detached")
+    page.evaluate(receive, "late event")
+    assert not page.locator("#manual-screen iframe").count()

@@ -19,7 +19,7 @@ def test_novnc_source_pin_and_integrity():
     assert provenance["archive_sha256"] == (
         "06dac239be3973ed79a00e357a68aab996e6ed2fd496ee2cc6e6a34020344ac9"
     )
-    assert provenance["modifications"] == []
+    assert provenance["modifications"] == ["frame.html: vnc.html with FoxProfile session bootstrap"]
     files = {p.relative_to(ASSETS).as_posix(): p for p in ASSETS.rglob("*") if p.is_file()}
     assert set(files) == set(provenance["files"]) | {"provenance.json"}
     for name, digest in provenance["files"].items():

@@ -1247,7 +1247,7 @@ def test_real_protected_api_ublock_round_trip(real_api):
     headers = _mutation_headers(_login(client, "alice")["csrf_token"])
     created = client.post("/api/v1/profiles", json={"name": "Adblock"}, headers=headers)
     assert created.status_code == 201
-    assert created.json()["ublock_enabled"] is True
+    assert created.json()["ublock_enabled"] is False
     profile_id = created.json()["profile_id"]
     path = f"/api/v1/profiles/id:{profile_id}"
 
@@ -1289,3 +1289,37 @@ def test_clipboard_requires_current_profile_access_and_csrf(api):
     assignments.revoke("user-a", "id-a")
     assert client.post(endpoint, headers=headers).status_code == 404
     assert len(launcher.control_calls) == 1
+
+
+def test_viewer_webp_capture_and_click_recheck_access(api, monkeypatch):
+    import base64
+
+    from PIL import Image
+
+    client, _, assignments, _, launcher = api
+    auth = _login(client, "alice")
+    headers = {**_mutation_headers(auth["csrf_token"]), "Accept": "image/webp, application/json"}
+    png = io.BytesIO()
+    Image.new("RGB", (80, 60), "red").save(png, format="PNG")
+    calls = []
+
+    def control(name, action, params):
+        calls.append((action, params))
+        return {"png_base64": base64.b64encode(png.getvalue()).decode()}
+
+    monkeypatch.setattr(launcher, "control", control)
+    base = "/api/v1/browser/profile-a/page/"
+    point = {"viewer": True, "x": 12, "y": 18}
+    click = client.post(base + "click-at", headers=headers, json=point)
+    [(action, params)] = calls
+    assert action == "click_at"
+    assert params["include_frame"] is True
+    for frame in (click, client.get(base + "screenshot", headers=headers)):
+        assert frame.headers["content-type"] == "image/webp"
+        assert frame.headers["cache-control"] == "no-store"
+        with Image.open(io.BytesIO(frame.content)) as image:
+            assert image.size == (80, 60)
+    assert client.get(base + "screenshot").content == png.getvalue()
+    assignments.revoke("user-a", "id-a")
+    assert client.post(base + "click-at", headers=headers, json=point).status_code == 404
+    assert len(calls) == 3

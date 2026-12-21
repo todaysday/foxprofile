@@ -5,7 +5,8 @@ import time
 import uuid
 from pathlib import Path
 
-from src.models.profile import Profile
+from src.models.profile import Profile, resolve_resolution
+from src.services.browser.fingerprint import saved_resolution
 from src.services.profile.manager import ProfileManager
 from src.services.profile.transfer import read_profile_meta
 
@@ -46,7 +47,7 @@ class ProfileCatalog:
         self.migrate_profile_ids()
 
     def migrate_profile_ids(self) -> None:
-        """Assign missing local IDs once, under the same mutation lock."""
+        """Pin automatic screen sizes and assign missing local IDs under the catalog lock."""
         with catalog_lock(self.lock_path):
             self.manager.reload_profiles()
             catalog_path = self.manager.profiles_file
@@ -56,6 +57,14 @@ class ProfileCatalog:
                 else {}
             )
             changed = self._repair_ids(raw)
+            for profile in self.manager.profiles.values():
+                if profile.engine != "camoufox" or profile.resolution != "auto":
+                    continue
+                directory = self.manager.data_dir / profile.name
+                profile.resolution = saved_resolution(directory) or resolve_resolution(
+                    "auto", profile.engine, profile.os_type
+                )
+                changed = True
             if changed:
                 operation_id = str(uuid.uuid4())
                 first = next(iter(self.manager.profiles.values()))
@@ -98,7 +107,7 @@ class ProfileCatalog:
                 str(fields.get("engine") or "camoufox"),
                 profile_id=profile_id,
                 resolution=str(fields.get("resolution", "auto")),
-                ublock_enabled=fields.get("ublock_enabled", True),
+                ublock_enabled=fields.get("ublock_enabled"),
             )
             if not created:
                 self.operations.finish(record.operation_id, "failed", time.time())

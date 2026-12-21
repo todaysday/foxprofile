@@ -4,9 +4,11 @@
 
 ## [Unreleased]
 
+- Camoufox Auto now selects a concrete resolution at creation. The protected catalog and imported archives use the saved screen size for existing Auto profiles. Chrome retains its own resolution policy.
+
 ### Changed / Thay đổi
 - Added a two-way text clipboard sidebar for noVNC. / Thêm thanh bên trao đổi văn bản hai chiều qua bộ nhớ tạm trong noVNC.
-- Camoufox profiles now have a uBlock Origin switch. It defaults to on and changes apply at the next launch. / Profile Camoufox có công tắc uBlock Origin, mặc định bật. Thay đổi áp dụng từ lần mở trình duyệt tiếp theo.
+- Camoufox profiles now have a uBlock Origin switch. It defaults to off for new profiles and changes apply at the next launch. / Profile Camoufox có công tắc uBlock Origin, mặc định tắt cho profile mới. Thay đổi áp dụng từ lần mở trình duyệt tiếp theo.
 - The Viewer marks each click with a ring while waiting, then a check or cross when the command succeeds or fails. / Viewer đánh dấu từng cú nhấp bằng vòng tròn khi chờ, sau đó hiện dấu tích hoặc dấu nhân khi lệnh thành công hoặc thất bại.
 - New Camoufox profiles use screen width to select a size. Small is the default on all operating systems (up to 1440 px), Medium covers 1441–1920 px and Large starts at 1921 px. Each profile keeps its exact resolution until edited. / Profile Camoufox mới chọn kích thước theo chiều rộng màn hình. Nhỏ là mặc định trên mọi hệ điều hành (tối đa 1440 px), Vừa từ 1441 đến 1920 px và Lớn từ 1921 px. Profile giữ nguyên độ phân giải cho đến khi chỉnh sửa.
 - The ordinary Viewer now supports direct typing, paste, keyboard navigation, wheel scrolling and drag on release, with screenshot-scaled coordinates. / Viewer thông thường hiện hỗ trợ gõ trực tiếp, dán, điều hướng bàn phím, cuộn bánh xe và kéo-thả khi nhả chuột, với tọa độ được scale theo ảnh chụp.

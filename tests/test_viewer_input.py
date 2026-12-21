@@ -129,3 +129,23 @@ def test_click_feedback_tracks_queued_results_and_viewer_close(viewer):
         "resolvers[2](new Response('{}', {headers: {'Content-Type': 'application/json'}}))"
     )
     assert markers.count() == 0
+
+
+def test_viewer_click_displays_response_without_second_screenshot(viewer):
+    viewer.evaluate("""() => {
+      clearInterval(viewTimer);
+      const original = window.fetch;
+      window.framesRequested = 0;
+      window.fetch = (url, opts) => {
+        if (url.endsWith('/screenshot')) ++window.framesRequested;
+        if (url.endsWith('/click-at') && opts.headers.Accept.includes('image/webp')) {
+          return Promise.resolve(new Response(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="660" height="440"/>',
+            {headers: {'Content-Type': 'image/svg+xml'}}));
+        }
+        return original(url, opts);
+      };
+    }""")
+    viewer.locator("#v-screen").click(position={"x": 32, "y": 42})
+    viewer.wait_for_function("document.querySelector('#v-screen').naturalWidth === 660", timeout=3000)
+    assert viewer.evaluate("framesRequested") == 0

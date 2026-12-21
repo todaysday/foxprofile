@@ -307,3 +307,21 @@ def test_resolution_survives_catalog_updates_and_reload(tmp_path, monkeypatch):
     assert manager.profiles["renamed"].resolution == "1440x900"
     changed = catalog.rename("alice", created.profile_id, "renamed", resolution="1280x720")
     assert changed.resolution == "1280x720"
+
+
+def test_auto_resolution_migration_is_idempotent(tmp_path, monkeypatch):
+    catalog, manager, _, _ = _catalog(tmp_path, monkeypatch)
+    profile = catalog.create("alice", name="Windows", resolution="auto")
+    assert profile.resolution != "auto"
+    path = manager.data_dir / "Windows" / "fingerprint.json"
+    original = b'{"fingerprint":{"screen":{"width":1280,"height":720},"window":{"devicePixelRatio":1.5}}}'
+    path.write_bytes(original)
+    profile.resolution = "auto"
+    manager.save_profiles()
+    catalog.migrate_profile_ids()
+    manager.reload_profiles()
+    assert manager.profiles["Windows"].resolution == "1280x720"
+    assert manager.profiles["Windows"].profile_id == profile.profile_id
+    monkeypatch.setattr(manager, "save_profiles", lambda: pytest.fail("repeat write"))
+    catalog.migrate_profile_ids()
+    assert path.read_bytes() == original

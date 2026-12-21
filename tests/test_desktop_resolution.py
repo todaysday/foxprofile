@@ -43,7 +43,7 @@ def test_create_uses_only_ranges_and_saves_selected_preset():
     dropdown = next(
         c for c in controls(dialog) if isinstance(c, ft.Dropdown) and c.value == "small"
     )
-    assert tuple(option.key for option in dropdown.options) == ("small", "medium", "large")
+    assert tuple(option.key for option in dropdown.options) == ("small", "medium", "large", "auto")
     dropdown.value = "large"
     submit = next(
         c
@@ -51,7 +51,7 @@ def test_create_uses_only_ranges_and_saves_selected_preset():
         if isinstance(c, ft.Button) and c.content == get_string("create_profile_btn")
     )
     submit.on_click(None)
-    assert saved[0][-2:] == ("large", True)
+    assert saved[0][-2:] == ("large", False)
 
 
 def test_create_resolution_ranges_all_os_default_to_small():
@@ -66,7 +66,7 @@ def test_create_resolution_ranges_all_os_default_to_small():
         os_dropdown.value = os_type
         os_dropdown.on_select(None)
         assert resolution.value == "small"
-        assert tuple(option.key for option in resolution.options) == tuple(RESOLUTION_PRESETS)
+        assert tuple(option.key for option in resolution.options) == (*RESOLUTION_PRESETS, "auto")
 
 
 def test_resolution_dropdown_disabled_for_running_or_chrome_profile():
@@ -106,16 +106,16 @@ def test_resolution_dropdown_disabled_for_running_or_chrome_profile():
         assert dropdown.disabled
 
 
-def test_ublock_switch_defaults_on_preserves_false_and_resets_for_chrome():
+def test_ublock_switch_defaults_off_preserves_true_and_hides_for_chrome():
     page = FakePage()
     open_profile_dialog(page, SimpleNamespace(), lambda *_: None)
     switch = next(c for c in controls(page.dialogs[0]) if isinstance(c, ft.Switch))
-    assert switch.value and switch.visible
+    assert not switch.value and switch.visible
 
     profile = SimpleNamespace(
-        name="No blocker",
+        name="With blocker",
         engine="camoufox",
-        ublock_enabled=False,
+        ublock_enabled=True,
         resolution="auto",
         proxy="",
         os_type="linux",
@@ -124,7 +124,7 @@ def test_ublock_switch_defaults_on_preserves_false_and_resets_for_chrome():
     )
     open_profile_dialog(page, SimpleNamespace(), lambda *_: None, profile)
     switch = next(c for c in controls(page.dialogs[-1]) if isinstance(c, ft.Switch))
-    assert switch.value and switch.visible is False if False else switch.value is False
+    assert switch.value and switch.visible
 
     profile.engine = "chrome"
     open_profile_dialog(page, SimpleNamespace(), lambda *_: None, profile)
@@ -140,6 +140,7 @@ def test_ublock_switch_defaults_on_preserves_false_and_resets_for_chrome():
 def test_edit_lists_os_resolutions_and_keeps_auto_as_disabled_original():
     profile = SimpleNamespace(
         name="Auto",
+        ublock_enabled=True,
         engine="camoufox",
         resolution="auto",
         proxy="",

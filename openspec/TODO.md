@@ -1,5 +1,13 @@
 # OpenSpec TODO
 
+- [ ] Separate cold click dispatch, capture and display time on Datalix. Repeat noVNC measurements with matched CPU load and a longer sample before claiming a gain.
+- [x] Compare direct, Tailscale and relay routes and verify live noVNC parameters on test-windows.
+
+- [x] Resolve Camoufox Auto to a concrete size on creation and pin existing Auto profiles from saved screens. Verified test-windows on Datalix at 1280x720 without rewriting fingerprint files.
+- [ ] Diagnose the 30-second Page.screenshot timeout during tab restoration. Track browser readiness and bound screenshot retries so Viewer recovers promptly.
+- [x] Measure Viewer click-to-frame latency with a combined input and frame response, replacing the fixed 80 ms wait with frame readiness. Preserve input order and session checks.
+- [ ] Compare direct Mac-to-region RTT and browser-to-destination latency before proposing a closer host. Measure noVNC frame delivery separately from screenshot polling.
+
 - [x] Verify browser 159.0-beta.51 on Datalix x86_64, including new fingerprint resolution and Firefox version, persistent reopen and the three PinProfit clients.
 - [x] Deploy Camoucat 0.5.12 and Camoucore 0.8.3 with telemetry disabled. Verify private Xvfb, native reopen and PinProfit contracts on Datalix.
 

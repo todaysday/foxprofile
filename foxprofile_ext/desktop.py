@@ -124,7 +124,7 @@ class DesktopProfileManager:
         locale=None,
         engine="camoufox",
         resolution="auto",
-        ublock_enabled=True,
+        ublock_enabled=None,
     ):
         b = self.binding
         b.application.create_profile(

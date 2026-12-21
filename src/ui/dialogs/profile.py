@@ -63,7 +63,7 @@ def open_profile_dialog(
     engine_dropdown.expand = 3
     ublock_switch = ft.Switch(
         label=get_string("ublock_origin"),
-        value=(getattr(profile, "ublock_enabled", True) if profile is not None else True),
+        value=getattr(profile, "ublock_enabled", False),
         visible=engine_dropdown.value == "camoufox",
     )
     saved_resolution = getattr(profile, "saved_resolution", None) if profile is not None else None
@@ -116,7 +116,7 @@ def open_profile_dialog(
                     get_string(f"resolution_{preset}_range"),
                 )
                 for preset in RESOLUTION_PRESETS
-            ]
+            ] + [ft.dropdown.Option("auto", "Auto")]
         resolution_dropdown.options = options
 
     update_resolution_options()
@@ -148,6 +148,7 @@ def open_profile_dialog(
         if (
             not is_edit
             and engine_dropdown.value != "chrome"
+            and resolution_dropdown.value != "auto"
             and resolution_dropdown.value not in RESOLUTION_PRESETS
         ):
             resolution_dropdown.value = "small"
@@ -169,8 +170,6 @@ def open_profile_dialog(
         resolution_dropdown.disabled = is_running or engine_dropdown.value == "chrome"
         engine_note.visible = engine_dropdown.value == "chrome" and not is_edit
         ublock_switch.visible = engine_dropdown.value == "camoufox"
-        if engine_dropdown.value == "chrome":
-            ublock_switch.value = True
         page.update()
 
     engine_dropdown.on_select = on_engine_change
@@ -226,8 +225,6 @@ def open_profile_dialog(
         os_type = os_dropdown.value or "windows"
         engine = engine_dropdown.value or "camoufox"
         resolution = resolution_dropdown.value or "auto"
-        if is_edit and profile.resolution == "auto" and resolution == "auto":
-            resolution = "auto"
         timezone = (timezone_field.value or "").strip()
         locale = (locale_field.value or "").strip()
         name_error.visible = proxy_error.visible = geo_error.visible = False
@@ -255,7 +252,7 @@ def open_profile_dialog(
                 return
 
         error = on_save(
-            name, proxy, os_type, timezone, locale, engine, resolution, ublock_switch.value
+            name, proxy, os_type, timezone, locale, engine, resolution, engine == "chrome" or ublock_switch.value
         )
         if error:
             name_error.value = error

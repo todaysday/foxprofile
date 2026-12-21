@@ -20,7 +20,7 @@ class ProfileCreate(BaseModel):
     )
 
     resolution: StrictStr = "auto"
-    ublock_enabled: StrictBool = True
+    ublock_enabled: StrictBool = Field(default_factory=lambda data: data["engine"] == "chrome")
 
 
 class ProfileUpdate(BaseModel):

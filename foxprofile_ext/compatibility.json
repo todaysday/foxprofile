@@ -438,8 +438,8 @@
             "name": "ublock_enabled",
             "kind": "keyword_only",
             "required": false,
-            "default": "True",
-            "annotation": "bool"
+            "default": "None",
+            "annotation": "bool | None"
           }
         ],
         "returns": "Profile"

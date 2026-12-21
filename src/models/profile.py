@@ -121,16 +121,21 @@ def resolve_resolution(resolution: str, engine: str, os_type: str) -> str:
     """Resolve a creation preset once to an OS-supported concrete size."""
     if engine not in ENGINES or os_type not in RESOLUTIONS_BY_OS:
         raise ValueError("Invalid profile engine or OS")
-    if resolution in RESOLUTIONS:
-        if engine == "chrome" and resolution != "auto":
+    if engine == "chrome":
+        if resolution != "auto":
             raise ValueError("Chrome supports only automatic resolution")
         return resolution
-    if engine != "camoufox" or resolution not in RESOLUTION_PRESETS:
+    if resolution == "auto":
+        candidates = RESOLUTIONS_BY_OS[os_type]
+    elif resolution in RESOLUTIONS:
+        return resolution
+    elif resolution in RESOLUTION_PRESETS:
+        candidates = preset_resolutions(resolution, os_type)
+    else:
         raise ValueError("Invalid resolution for engine")
-    candidates = preset_resolutions(resolution, os_type)
     if not candidates:
         raise ValueError("No supported resolution for preset and OS")
-    min_w, max_w = RESOLUTION_PRESETS[resolution]
+    min_w, max_w = RESOLUTION_PRESETS.get(resolution, (None, None))
     try:
         from camoucat.fingerprints import Screen, generate_fingerprint
 
@@ -159,7 +164,7 @@ class Profile:
     # Local catalog identity. Portable profile archives deliberately omit it.
     profile_id: str = ""
     resolution: str = "auto"
-    ublock_enabled: bool = True
+    ublock_enabled: bool = False
 
     def __post_init__(self) -> None:
         if not self.profile_id:

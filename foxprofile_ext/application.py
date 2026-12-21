@@ -416,9 +416,11 @@ class ProtectedApplication:
         locale: str | None = None,
         engine: str = "camoufox",
         resolution: str = "auto",
-        ublock_enabled: bool = True,
+        ublock_enabled: bool | None = None,
     ) -> Profile:
         """Create one profile and its ordinary creator grant under the catalog lock."""
+        if ublock_enabled is None:
+            ublock_enabled = engine == "chrome"
         if type(ublock_enabled) is not bool or (engine == "chrome" and not ublock_enabled):
             raise DomainError(ErrorCode.VALIDATION_ERROR)
         if os_type is None:

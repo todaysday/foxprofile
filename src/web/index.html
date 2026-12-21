@@ -688,9 +688,9 @@ function toast(msg, isError = false) {
 }
 
 class ApiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
-async function api(method, path, body, { raw = false } = {}) {
-  if (panel?.personal) return panel.request(method, path, body, { raw });
-  const headers = {};
+async function api(method, path, body, { raw = false, frame = false } = {}) {
+  const headers = frame ? { Accept: "image/webp, application/json" } : {};
+  if (panel?.personal) return panel.request(method, path, body, { raw, headers });
   if (token) headers.Authorization = "Bearer " + token;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const res = await fetch("/api/v1" + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -1049,22 +1049,22 @@ async function openEditor(p) {
         h("option", { value: v, selected: (p ? p.engine : "camoufox") === v }, label)));
     const resolution = h("select", { id: "f-resolution" });
     const ublock = h("input", { id: "f-ublock", class: "ublock-switch", type: "checkbox", role: "switch",
-      "aria-label": t("ublock"), checked: p ? p.ublock_enabled !== false : true });
+      "aria-label": t("ublock"), checked: p?.ublock_enabled === true });
     const ublockOption = h("div", { class: "ublock-option", id: "f-ublock-option" },
       h("div", {}, h("strong", {}, t("ublock")), h("div", { class: "hint" }, t("ublock_hint")),
         h("div", { class: "hint" }, t("ublock_next_launch"))), ublock);
     const syncUblock = () => { ublockOption.style.display = engine.value === "camoufox" ? "flex" : "none"; };
     const syncResolution = () => {
-      const previous = resolution.value || p?.resolution;
+      const previous = !p && resolution.disabled ? "small" : resolution.value || p?.resolution;
       let values;
       if (engine.value === "chrome") values = ["auto"];
       else if (p) values = RESOLUTIONS_BY_OS[os.value];
-      else values = ["small", "medium", "large"];
+      else values = ["small", "medium", "large", "auto"];
       if (p && engine.value !== "chrome" && previous && !values.includes(previous)) values = [previous, ...values];
       resolution.replaceChildren(...values.map((v) => h("option", {
         value: v, disabled: !!p && engine.value !== "chrome" && !RESOLUTIONS_BY_OS[os.value].includes(v),
         selected: v === previous,
-      }, v === "auto" ? t("resolution_auto") : (!p && engine.value !== "chrome" ? t("resolution_" + v) : v))));
+      }, v === "auto" ? (!p && engine.value === "camoufox" ? "Auto" : t("resolution_auto")) : (!p && engine.value !== "chrome" ? t("resolution_" + v) : v))));
       if (values.includes(previous)) resolution.value = previous;
       const activeStates = ["running", "reserved", "transferring", "starting", "stopping", "syncing", "uncertain", "recovering"];
       resolution.disabled = engine.value === "chrome" || (!!p && (running.has(profileKey(p)) || p.is_running || busy.has(profileKey(p)) || activeStates.includes(p.state)));
@@ -1347,26 +1347,40 @@ async function resumeViewer() {
   await updateScreen(true);
   if (viewer === viewerLifetime && viewing && !manualActive && !viewTimer) viewTimer = setInterval(() => updateScreen(false), 2000);
 }
+let frameSequence = 0, clickInFlight = null, refreshPending = false;
+async function displayFrame(response, viewer, sequence) {
+  const frame = await response.blob();
+  if (viewer !== viewerGeneration || sequence !== frameSequence || manualActive || !viewing) return;
+  const url = URL.createObjectURL(frame);
+  $("v-screen").src = url;
+  if (shotUrl) URL.revokeObjectURL(shotUrl);
+  shotUrl = url;
+}
 async function updateScreen(withTabs) {
-  if (!viewing || manualActive || shotInFlight === viewerGeneration || document.hidden) return;
-  const viewer = viewerGeneration;
+  if (!viewing || manualActive || clickInFlight === viewerGeneration || document.hidden) return;
+  if (shotInFlight === viewerGeneration) {
+    if (withTabs) refreshPending = true;
+    return;
+  }
+  const viewer = viewerGeneration, sequence = ++frameSequence;
   shotInFlight = viewer;
+  refreshPending = false;
   try {
-    const res = await api("GET", page("screenshot"), undefined, { raw: true });
-    const frame = await res.blob();
-    if (viewer !== viewerGeneration || manualActive || !viewing) return;
-    const url = URL.createObjectURL(frame);
-    $("v-screen").src = url;
-    if (shotUrl) URL.revokeObjectURL(shotUrl);
-    shotUrl = url;
-    if (withTabs) await updateTabs();
+    const res = await api("GET", page("screenshot"), undefined, { raw: true, frame: true });
+    await displayFrame(res, viewer, sequence);
+    if (withTabs && viewer === viewerGeneration && sequence === frameSequence) await updateTabs();
   } catch (e) {
     // 503: still starting, the next tick retries. 409: the browser is gone.
     if (viewer === viewerGeneration && [403, 404, 409].includes(e.status)) {
       toast(e.status === 409 ? t("stopped", { name: $("v-name").textContent }) : e.message, true);
       closeViewer();
     }
-  } finally { if (shotInFlight === viewer) shotInFlight = null; }
+  } finally {
+    if (shotInFlight === viewer) {
+      shotInFlight = null;
+      if (refreshPending && viewer === viewerGeneration) void updateScreen(true);
+    }
+  }
 }
 async function updateTabs() {
   if (!viewing || manualActive) return;
@@ -1378,7 +1392,7 @@ async function updateTabs() {
   $("v-tabs").replaceChildren(...tabs.map((x) => h("button", { class: x.active ? "active" : "", title: x.url,
     onclick: () => { if (viewer === viewerGeneration) { advanceViewerGeneration(); act("POST", page(`tabs/${x.index}/select`)); } } }, x.title || x.url)));
 }
-let actionQueue = Promise.resolve(), pendingText = null, refreshTimer = null;
+let actionQueue = Promise.resolve(), pendingText = null;
 function act(method, path, body, feedback = null) {
   flushWheel();
   const viewer = viewerGeneration, actor = actorGeneration;
@@ -1391,18 +1405,25 @@ function act(method, path, body, feedback = null) {
   actionQueue = actionQueue.then(async () => {
     if (pendingText === text) pendingText = null;
     if (!viewing || manualActive || viewer !== viewerGeneration || actor !== actorGeneration) { feedback?.remove(); return; }
+    const click = path.endsWith("/click-at");
+    if (click) { clickInFlight = viewer; refreshPending = false; }
+    const sequence = ++frameSequence;
     try {
-      const result = await api(method, path, body);
+      const response = await api(method, path, body, { raw: click, frame: click });
       finishClickFeedback(feedback, true, viewer, actor);
+      if (click && response.headers.get("content-type")?.startsWith("image/")) {
+        await displayFrame(response, viewer, sequence);
+        if (viewer === viewerGeneration) void updateTabs().catch(() => {});
+        return;
+      }
+      const result = click ? await response.json() : response;
       if (viewer === viewerGeneration && body?.viewer && result?.menu) {
         showViewerOptions(result.menu, body);
         return;
       }
     } catch (e) { finishClickFeedback(feedback, false, viewer, actor); if (e.status !== 401) toast(e.message, true); }
-    if (viewer === viewerGeneration) {
-      clearTimeout(refreshTimer);
-      refreshTimer = setTimeout(() => { if (viewer === viewerGeneration) updateScreen(true); }, 80);
-    }
+    finally { if (click && clickInFlight === viewer) clickInFlight = null; }
+    if (viewer === viewerGeneration) void updateScreen(true);
   });
   return actionQueue;
 }

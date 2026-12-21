@@ -944,3 +944,25 @@ Datalix ran two disposable browser sessions with xclip 0.13-3 on private Xvfb. S
 ## New profile checks on Datalix
 
 Code Simplifier review kept a single parameterized generation test for Linux, Windows and macOS. The focused suite passed 272 tests. On Datalix, ProfileManager created and reloaded three isolated profiles. Two native launches per profile returned Firefox 159.0, the expected platform and the selected dimensions. The file digest and page readings stayed stable across restarts. Generated CPU counts differed from page readings on all three. Linux added Ubuntu to the UA. The macOS profile reported depth 30 and DPR 1 despite generated depth 24 and DPR 2. No runtime overrides were added.
+
+## New Camoufox profiles default to uBlock Origin off
+
+Updated creation defaults in the web panel, desktop, API and profile creation services. Explicit choices persist. Chrome retains its existing behavior. Updated the protected create_profile signature register and corrected desktop test expectations. The focused suite passed 283 tests and Ruff passed on changed Python files.
+
+On Datalix the restarted service served the new panel. A disposable Windows Camoufox profile created via MCP without a uBlock option returned ublock_enabled=false. The API deleted that fixture and the four existing profiles retained their settings. Both test sessions were left stopped.
+
+## Camoufox Auto resolution
+
+Auto uses the existing creation preset mechanism with the full OS size list. Protected catalog migration runs under the catalog lock and reads screen dimensions without applying devicePixelRatio. Import reads the extracted screen before registration. Chrome keeps Auto. Local runs reported 347 passed and one skipped, then 64 passed in the migration and transfer selection, with overlapping tests. Ruff passed.
+
+Datalix changed only test-windows resolution from auto to 1280x720. All four fingerprint files matched their pre-deployment SHA-256 digests after startup. A disposable MCP profile returned 1920x1080 twice and was removed. Xvfb, screen and outer window were all 1280x720. The public Chrome noVNC view showed browser content at the right and bottom edges. A screenshot timed out during startup. After loading, seven local PNG requests returned 200 with a median of 271 ms. No end-to-end speedup is established.
+
+## Viewer and noVNC performance on Datalix, 2026-12-22
+
+Viewer requests a lossless WebP frame with the click, drops stale responses and removes the fixed 80 ms wait. Capture failure after input requests another frame without replaying the click. noVNC uses x11vnc wait 10 ms, defer 5 ms and nonap with a 256 KiB read limit. The live process had all three flags. All five deployed source files matched local hashes. The profile fingerprint digest was unchanged. Code Simplifier review replaced indexed mock call checks with a single unpacked call in the API test.
+
+Chrome on Mac, public panel, test-windows at 1280x720. A temporary page alternated solid colors. Estimate from command start to midpoint between last old and first new screen samples, including automation overhead. Each run used six clicks. Excluding the first click consistently, median Viewer latency fell from 2127 to 1046 ms. Both first clicks exceeded the 3400 ms observation window. noVNC medians were 1672 ms before and 1655 then 1237 ms after. The variation prevents a reliable noVNC gain estimate. The temporary tab was removed and the profile left running.
+
+Nine loopback requests per version on the color page gave medians of 646 ms for separate click and PNG capture without the client pause and 863 ms for the combined WebP response. Server processing did not improve in these samples. A text frame took 90054 bytes as PNG and 36074 bytes as WebP. Direct public ping averaged 187 ms and direct Tailscale 194 ms. Mac-to-relay plus relay-to-Datalix averages suggest roughly 332 ms via Voyar, 367 via ServerPoint and 231 via UACore. These are estimates, not forwarded traffic tests. Routing unchanged.
+
+Local focused suites reported 86 passed and 59 skipped, with 22 passing in a subsequent overlapping Viewer run. Linux manual suites had 92 passed, 16 skipped and one fixture directory permission error. After creating a writable logs directory in the isolated test copy, that test passed separately.

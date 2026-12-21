@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import base64
+import io
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from PIL import Image
 
 from foxprofile_ext.dto import PrincipalDTO
 from foxprofile_ext.errors import DomainError
@@ -167,6 +169,17 @@ def press(
     return _run(name, pm, bl, "press", body.model_dump(), request, principal)
 
 
+def _viewer_frame(result: dict) -> Response:
+    with Image.open(io.BytesIO(base64.b64decode(result["png_base64"])), formats=["PNG"]) as image:
+        output = io.BytesIO()
+        image.save(output, format="WEBP", lossless=True, method=0)
+    return Response(output.getvalue(), media_type="image/webp", headers={"Cache-Control": "no-store"})
+
+
+def _wants_frame(request: Request) -> bool:
+    return "image/webp" in (item.strip() for item in request.headers.get("accept", "").split(","))
+
+
 @router.post("/click-at")
 def click_at(
     name: str,
@@ -175,9 +188,16 @@ def click_at(
     pm=_PM,
     bl=_BL,
     principal: PrincipalDTO | None = _PRINCIPAL,
-) -> dict:
-    """Click viewport coordinates (as on a non-full-page screenshot)."""
-    return _run(name, pm, bl, "click_at", body.model_dump(), request, principal)
+) -> Any:
+    """Return a Viewer frame on image/webp requests, or JSON for native menus."""
+    params = body.model_dump()
+    frame = _wants_frame(request)
+    if frame:
+        params["include_frame"] = True
+    result = _run(name, pm, bl, "click_at", params, request, principal)
+    if frame and "png_base64" in result:
+        return _viewer_frame(result)
+    return result
 
 
 @router.post("/gesture")
@@ -244,6 +264,8 @@ def screenshot(
     principal: PrincipalDTO | None = _PRINCIPAL,
 ) -> Any:
     """PNG of the active tab; `format=json` returns it base64-encoded with url and title."""
+    if format == "png" and not full_page and _wants_frame(request):
+        return _viewer_frame(_run(name, pm, bl, "screenshot", {"viewer": True}, request, principal))
     result = _run(
         name,
         pm,

@@ -175,7 +175,9 @@ async def _bridge(
 
     async def output_chunks() -> None:
         while True:
-            data = await loop.sock_recv(channel.socket, 65536)
+            # Read up to one larger burst without waiting for the buffer to fill.
+            # Each forwarded chunk still requires live session and runtime checks.
+            data = await loop.sock_recv(channel.socket, 256 * 1024)
             if not data:
                 return
             await run_in_threadpool(validate)

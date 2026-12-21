@@ -22,6 +22,19 @@ def fingerprint_path(profile_dir: str) -> str:
     return os.path.join(profile_dir, FINGERPRINT_FILE)
 
 
+def saved_resolution(profile_dir: pathlib.Path) -> str | None:
+    """Read only the saved screen. Never generate or repair a fingerprint here."""
+    from ...models.profile import RESOLUTIONS
+
+    info = _read_summary(profile_dir / FINGERPRINT_FILE)
+    if not info or not info["screen"]:
+        return None
+    size = info["screen"]
+    if size not in RESOLUTIONS:
+        raise ValueError("Unsupported screen in saved fingerprint")
+    return size
+
+
 def _align_browser_version(fingerprint: dict[str, Any]) -> None:
     """Use the same Firefox major version as Camoufox launch_options."""
     from camoucat.utils import resolve_verstr

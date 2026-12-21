@@ -33,6 +33,9 @@ class ViewerSelectTest(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ControlError):
                 await control.click_at(**point, menu_id=menu["id"], option_index=0)
             box = await page.locator("button").bounding_box()
-            await control.click_at(box["x"] + 4, box["y"] + 5, viewer=True)
+            result = await control.click_at(
+                box["x"] + 4, box["y"] + 5, viewer=True, include_frame=True
+            )
+            self.assertTrue(result["png_base64"].startswith("iVBOR"))
             self.assertEqual(await page.locator("button").inner_text(), "clicked")
             await browser.close()

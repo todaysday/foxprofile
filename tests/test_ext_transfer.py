@@ -120,7 +120,10 @@ def test_managed_overwrite_requires_access_and_keeps_target(tmp_path, monkeypatc
     target = catalog.create("alice", name="target", os_type="windows")
     handle, _ = transfer.stage_import(
         _principal("alice"),
-        _archive("different-name", {"data/fingerprint.json": "new"}),
+        _archive(
+            "different-name",
+            {"data/fingerprint.json": '{"fingerprint":{"screen":{"width":1280,"height":720}}}'},
+        ),
         target_profile_id=target.profile_id,
     )
     with pytest.raises(DomainError):
@@ -129,6 +132,7 @@ def test_managed_overwrite_requires_access_and_keeps_target(tmp_path, monkeypatc
         _principal("alice"), handle, target.profile_id, overwrite=True
     )
     assert replaced.name == "target"
+    assert replaced.resolution == "1280x720"
     assert replaced.profile_id == target.profile_id
     assert assignments.is_assigned("alice", target.profile_id)
 

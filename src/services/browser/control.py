@@ -191,6 +191,7 @@ class PageController:
     async def click_at(
         self, x: float, y: float, viewer: bool = False,
         menu_id: str | None = None, option_index: int | None = None,
+        include_frame: bool = False,
     ) -> dict[str, Any]:
         page = await self._page()
         if menu_id is not None or option_index is not None:
@@ -199,6 +200,14 @@ class PageController:
             return {**await self._describe(page), "menu": menu}
         else:
             await page.mouse.click(x, y)
+        if include_frame:
+            # The click has already succeeded. A navigation can interrupt capture.
+            from playwright.async_api import Error as PlaywrightError
+
+            try:
+                return await self.screenshot(viewer=True)
+            except PlaywrightError:
+                return {"frame_pending": True}
         return await self._describe(page)
 
     async def gesture(
@@ -328,7 +337,7 @@ class PageController:
         await page.locator(selector).first.wait_for(timeout=timeout)
         return await self._describe(page)
 
-    async def screenshot(self, full_page: bool = False) -> dict[str, Any]:
+    async def screenshot(self, full_page: bool = False, viewer: bool = False) -> dict[str, Any]:
         page = await self._page()
         if full_page:
             height = await page.evaluate("() => document.documentElement.scrollHeight")
@@ -337,6 +346,9 @@ class PageController:
                     f"Page is {height}px tall; full-page screenshots are limited to "
                     f"{MAX_FULL_PAGE_HEIGHT}px. Scroll and take viewport screenshots instead.",
                 )
+        if viewer:
+            png = await page.screenshot(type="png", scale="css", timeout=1800)
+            return {"png_base64": base64.b64encode(png).decode()}
         png = await page.screenshot(full_page=full_page, type="png", scale="css")
         return {**await self._describe(page), "png_base64": base64.b64encode(png).decode()}
 

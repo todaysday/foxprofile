@@ -283,3 +283,14 @@ def test_clipboard_never_uses_host_display(monkeypatch):
     read.assert_awaited_once_with(":92")
     with pytest.raises(ControlError):
         asyncio.run(controller.dispatch("clipboard", {"display": ":0"}))
+
+
+def test_viewer_capture_timeout_does_not_replay_click():
+    from playwright.async_api import TimeoutError as CaptureTimeout
+
+    controller = PageController(FakeContext())
+    page = asyncio.run(controller._page())
+    page.mouse = AsyncMock()
+    page.screenshot = AsyncMock(side_effect=CaptureTimeout("slow"))
+    assert asyncio.run(controller.click_at(10, 20, include_frame=True)) == {"frame_pending": True}
+    page.mouse.click.assert_awaited_once_with(10, 20)

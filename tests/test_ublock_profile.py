@@ -13,7 +13,7 @@ def test_ublock_persists_and_survives_unrelated_edit(tmp_path, monkeypatch):
         "src.services.profile.manager.PROFILES_FILE", str(tmp_path / "profiles.json")
     )
     manager = ProfileManager()
-    assert manager.add_profile("example", "", "linux", ublock_enabled=False)
+    assert manager.add_profile("example", "", "linux")
     manager.reload_profiles()
     assert manager.profiles["example"].ublock_enabled is False
     assert manager.update_profile("example", "example", "", "linux")

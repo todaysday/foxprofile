@@ -88,7 +88,7 @@ def test_creation_preset_persists_generated_screen_once(real_api, monkeypatch):
     unchanged = client.patch(
         f"/api/v1/profiles/{existing.profile_id}", headers=headers, json={"resolution": "auto"}
     )
-    assert unchanged.status_code == 200 and unchanged.json()["resolution"] == "auto"
+    assert unchanged.status_code == 422
     response = client.post(
         "/api/v1/profiles",
         headers=headers,
@@ -153,3 +153,30 @@ def test_resolution_presets_partition_all_os_sizes_once():
         assert all(int(size.split("x")[0]) <= 1440 for size in small)
         assert all(1441 <= int(size.split("x")[0]) <= 1920 for size in medium)
         assert all(int(size.split("x")[0]) > 1920 for size in large)
+
+
+def test_auto_selects_once_and_preserves_chrome(monkeypatch):
+    import camoucat.fingerprints
+
+    monkeypatch.setattr(
+        camoucat.fingerprints,
+        "generate_fingerprint",
+        lambda **_: {"screen": {"width": 1280, "height": 720}},
+    )
+    assert resolve_resolution("auto", "camoufox", "windows") == "1280x720"
+    assert resolve_resolution("auto", "chrome", "windows") == "auto"
+
+
+def test_saved_auto_uses_screen_without_regeneration(tmp_path, monkeypatch):
+    import camoucat.fingerprints
+
+    from src.services.browser.fingerprint import saved_resolution
+
+    monkeypatch.setattr(camoucat.fingerprints, "generate_fingerprint", lambda **_: pytest.fail())
+    path = tmp_path / "fingerprint.json"
+    original = (
+        b'{"fingerprint":{"screen":{"width":1280,"height":720},"window":{"devicePixelRatio":1.5}}}'
+    )
+    path.write_bytes(original)
+    assert saved_resolution(tmp_path) == "1280x720"
+    assert path.read_bytes() == original

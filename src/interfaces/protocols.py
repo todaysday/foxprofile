@@ -17,7 +17,7 @@ class IProfileManager(Protocol):
         locale: str | None = None,
         engine: str = "camoufox",
         resolution: str = "auto",
-        ublock_enabled: bool = True,
+        ublock_enabled: bool | None = None,
     ) -> bool: ...
 
     def update_profile(

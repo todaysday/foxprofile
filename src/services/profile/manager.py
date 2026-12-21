@@ -152,11 +152,13 @@ class ProfileManager:
         engine: str = "camoufox",
         resolution: str = "auto",
         profile_id: str | None = None,
-        ublock_enabled: bool = True,
+        ublock_enabled: bool | None = None,
     ) -> bool:
         with self._lock:
             if self._find_by_casefold(name) is not None:
                 return False
+            if ublock_enabled is None:
+                ublock_enabled = engine == "chrome"
             if type(ublock_enabled) is not bool or (engine == "chrome" and not ublock_enabled):
                 raise ValueError("Invalid ublock_enabled for engine")
             resolution = resolve_resolution(resolution, engine, os_type)

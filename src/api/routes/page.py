@@ -193,6 +193,21 @@ def gesture(
     return _run(name, pm, bl, "gesture", body.model_dump(), request, principal)
 
 
+@router.post("/clipboard")
+def clipboard(
+    name: str,
+    request: Request,
+    response: Response,
+    selection: bool = False,
+    pm=_PM,
+    bl=_BL,
+    principal: PrincipalDTO | None = _PRINCIPAL,
+) -> dict:
+    """Return text only, scoped to the authorized running profile."""
+    response.headers["Cache-Control"] = "no-store"
+    return _run(name, pm, bl, "clipboard", {"selection": selection}, request, principal)
+
+
 @router.post("/keyboard")
 def keyboard_type(
     name: str,

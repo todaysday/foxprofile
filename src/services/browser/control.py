@@ -7,8 +7,10 @@ stdout as "CONTROL:<port>:<token>" so the launcher can forward API calls.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import math
+import os
 import re
 import secrets
 from typing import Any
@@ -69,10 +71,45 @@ def _truncate(text: str, limit: int) -> tuple[str, bool]:
     return text[:limit], True
 
 
+async def _read_private_clipboard(display: str) -> str:
+    """Never use the server desktop or a display supplied by an API client."""
+    if not re.fullmatch(r":\d+", display) or not os.environ.get("XAUTHORITY"):
+        raise ControlError("Private clipboard unavailable")
+    try:
+        process = await asyncio.create_subprocess_exec(
+            "/usr/bin/xclip",
+            "-display",
+            display,
+            "-selection",
+            "clipboard",
+            "-target",
+            "UTF8_STRING",
+            "-out",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        try:
+            async with asyncio.timeout(3):
+                try:
+                    await process.stdout.readexactly(4 * MAX_TEXT + 1)
+                except asyncio.IncompleteReadError as end:
+                    if await process.wait():
+                        return ""
+                    return end.partial.decode("utf-8")
+                raise ControlError("Clipboard text exceeds the limit")
+        finally:
+            if process.returncode is None:
+                process.kill()
+                await process.communicate()
+    except (OSError, TimeoutError, UnicodeError):
+        raise ControlError("Could not read the profile clipboard") from None
+
+
 class PageController:
     """Executes control actions against a Playwright BrowserContext."""
 
-    def __init__(self, context: Any) -> None:
+    def __init__(self, context: Any, *, private_display: str | None = None) -> None:
+        self._private_display = private_display
         self._context = context
         self._current: Any = None
         self._menu: tuple[str, Any, Any, list] | None = None
@@ -248,6 +285,38 @@ class PageController:
         finally:
             await field.dispose()
 
+    async def clipboard(self, selection: bool = False) -> dict[str, str]:
+        """Read an explicit selection or this run's private X11 clipboard."""
+        if selection or not self._private_display:
+            page = await self._page()
+            frame = page.main_frame
+            while frame.child_frames:
+                active = await frame.evaluate_handle("document.activeElement")
+                try:
+                    element = active.as_element()
+                    focused = await element.content_frame() if element else None
+                finally:
+                    await active.dispose()
+                if not focused:
+                    break
+                frame = focused
+            text = await frame.evaluate(
+                """limit => {
+                const el = document.activeElement;
+                if (el?.type === 'password') return '';
+                const value = typeof el?.selectionStart === 'number'
+                    ? el.value.slice(el.selectionStart, el.selectionEnd)
+                    : window.getSelection()?.toString() || '';
+                return value.slice(0, limit + 1);
+            }""",
+                MAX_TEXT,
+            )
+        else:
+            text = await _read_private_clipboard(self._private_display)
+        if not isinstance(text, str) or len(text) > MAX_TEXT:
+            raise ControlError("Clipboard text exceeds the limit")
+        return {"text": text}
+
     async def keyboard_type(self, text: str) -> dict[str, Any]:
         """Type into whatever element has focus."""
         page = await self._page()
@@ -320,6 +389,7 @@ class PageController:
         "press",
         "click_at",
         "gesture",
+        "clipboard",
         "keyboard_type",
         "wait_for",
         "screenshot",
@@ -363,10 +433,14 @@ def build_app(controller: PageController, token: str) -> web.Application:
     return app
 
 
-async def serve(context: Any) -> tuple[web.AppRunner, int, str]:
+async def serve(
+    context: Any, *, private_display: str | None = None
+) -> tuple[web.AppRunner, int, str]:
     """Start the control server for a context. Returns (runner, port, token)."""
     token = secrets.token_urlsafe(24)
-    runner = web.AppRunner(build_app(PageController(context), token), access_log=None)
+    runner = web.AppRunner(
+        build_app(PageController(context, private_display=private_display), token), access_log=None
+    )
     await runner.setup()
     site = web.TCPSite(runner, "127.0.0.1", 0)
     await site.start()

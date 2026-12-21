@@ -934,3 +934,9 @@ Code Simplifier review retained the protected web panel, native download path an
 Code Simplifier review consolidated Camoucat display setup and corrected protected desktop edit state lookup. Browser and cookie launches pass telemetry=False, and confined children get CAMOUCAT_TELEMETRY=0. The profile engine identifier stays camoufox. The package field is camoucat_version.
 
 Datalix x86_64 loaded FoxProfile 2.6.0 with Camoucore 0.8.3, Playwright 1.62.0, source-built Myuri 5.1.1 and browser 159.0-beta.51. Two confined browser launches checked that telemetry.start returned None. Native reopen, process shutdown, isolated display and three deployed client contracts passed. The broad local run was followed by focused reruns after fixing stale expectations, missing WebSocket dependencies and desktop edit handling.
+
+## Standard Viewer clipboard
+
+Code Simplifier review kept selection reads separate from the private display binding. The API accepts no display path. It requires the same profile authorization and CSRF checks as other controls and marks responses no-store. The preview is cleared on viewer changes. Ctrl+C and Cmd+C use selected page text and exclude password inputs.
+
+Datalix ran two disposable browser sessions with xclip 0.13-3 on private Xvfb. Selected text and the X11 clipboard round-tripped a Unicode fixture and a password-field selection returned no text. Anonymous access returned HTTP 401. The deployed UI and control files matched the checkout. Final local selection ran 114 passes and 11 skips.

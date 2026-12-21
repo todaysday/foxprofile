@@ -257,6 +257,10 @@ code { font-family: var(--data); font-size: 12.5px; background: var(--paper-sunk
 .screen-wrap img { max-width: 100%; border-radius: 8px; background: #fff; cursor: crosshair; box-shadow: 0 10px 30px -10px rgba(16,38,34,.35); }
 .viewer-type { display: flex; gap: 8px; padding: 10px 14px; background: var(--paper); border-top: 1px solid var(--rule); }
 .viewer-type .btn { height: 40px; }
+.viewer-type { flex-wrap: wrap; }
+.viewer-type input { flex: 1 1 190px; min-width: 0; }
+#v-clipboard-panel { display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: var(--paper); }
+#v-clipboard-panel textarea { flex: 1; min-width: 0; resize: vertical; }
 
 @keyframes fade { from { opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
@@ -388,8 +392,14 @@ code { font-family: var(--data); font-size: 12.5px; background: var(--paper-sunk
   </div>
   <div class="viewer-tabs" id="v-tabs"></div>
   <div class="screen-wrap"><img id="v-screen" alt="" tabindex="0" draggable="false"></div>
+  <div id="v-clipboard-panel" class="hidden">
+    <textarea id="v-clipboard-value" readonly rows="3" autocomplete="off" spellcheck="false"></textarea>
+    <button class="btn btn-ink" id="v-clipboard-copy" data-t="mcp_copy"></button>
+    <button class="btn btn-line" id="v-clipboard-close" data-t="close"></button>
+  </div>
   <form class="viewer-type" id="v-type">
     <input id="v-text" autocomplete="off">
+    <button class="btn btn-line" type="button" id="v-clipboard" data-t="profile_clipboard"></button>
     <button class="btn btn-ink" type="submit" data-t="type"></button>
     <button class="btn btn-line" type="button" data-key="Enter">Enter</button>
     <button class="btn btn-line" type="button" data-key="Tab">Tab</button>
@@ -459,6 +469,7 @@ const I18N = {
     geo_warn_hosting: "{source} gắn IP này là datacenter/hosting: dễ bị bắt captcha hoặc chặn",
     geo_warn_ip_differs: "Proxy dual-stack: timezone tính theo {exit_ip} nhưng trang web thấy {seen_ip}",
     geo_warn_locale_country: "Locale {locale} không thuộc quốc gia của IP ({country})",
+    profile_clipboard: "Bộ nhớ tạm", empty_clipboard: "Bộ nhớ tạm trống", no_selection: "Chọn văn bản trong trang trước",
     go: "Đi", new_tab: "Tab mới", type: "Gõ", type_hint: "Gõ vào ô đang chọn (bấm lên ảnh để chọn ô)", working: "Đang xử lý...",
     back: "Quay lại", reload: "Tải lại",
     retry: "Thử lại", boot_error: "Không thể kết nối với server",
@@ -518,6 +529,7 @@ const I18N = {
     geo_warn_hosting: "{source} flags this IP as datacenter/hosting: expect captchas and blocks",
     geo_warn_ip_differs: "Dual-stack proxy: the timezone follows {exit_ip} but sites see {seen_ip}",
     geo_warn_locale_country: "Locale {locale} does not belong to the IP's country ({country})",
+    profile_clipboard: "Profile clipboard", empty_clipboard: "Profile clipboard is empty", no_selection: "Select text on the page first",
     go: "Go", new_tab: "New tab", type: "Type", type_hint: "Type into the focused field (click the screen to focus one)", working: "Working...",
     back: "Back", reload: "Reload",
     retry: "Retry", boot_error: "Cannot reach the server",
@@ -1428,6 +1440,7 @@ function showViewerOptions(menu, point) {
 }
 const screen = $("v-screen");
 function advanceViewerGeneration() {
+  clearViewerClipboard();
   document.querySelectorAll(".click-feedback").forEach((marker) => marker.remove());
   return ++viewerGeneration;
 }
@@ -1497,8 +1510,54 @@ screen.addEventListener("wheel", (e) => {
   wheelPending.body.deltaY = Math.max(-10000, Math.min(10000, wheelPending.body.deltaY + e.deltaY * unit * screen.naturalHeight / rect.height));
   if (!wheelTimer) wheelTimer = setTimeout(flushWheel, 40);
 }, { passive: false });
+let clipboardRequest = 0;
+function clearViewerClipboard() {
+  ++clipboardRequest;
+  $("v-clipboard-value").value = "";
+  $("v-clipboard-panel").classList.add("hidden");
+}
+async function readViewerClipboard(selection) {
+  if (!viewing || manualActive) return;
+  clearViewerClipboard();
+  const request = clipboardRequest, actor = actorGeneration;
+  const current = () => request === clipboardRequest && actor === actorGeneration && viewing && !manualActive;
+  flushWheel();
+  await actionQueue;
+  if (!current()) return;
+  try {
+    const { text } = await api("POST", page(selection ? "clipboard?selection=true" : "clipboard"));
+    if (!current()) return;
+    if (!text) { toast(t(selection ? "no_selection" : "empty_clipboard")); return; }
+    if (selection && await copyText(text, actor)) {
+      if (current()) toast(t("mcp_copied"));
+      return;
+    }
+    if (!current()) return;
+    const area = $("v-clipboard-value");
+    area.value = text;
+    area.setAttribute("aria-label", t("profile_clipboard"));
+    $("v-clipboard-panel").classList.remove("hidden");
+    area.select();
+  } catch (e) { if (current() && e.status !== 401) toast(e.message, true); }
+}
+$("v-clipboard").onclick = () => readViewerClipboard(false);
+$("v-clipboard-close").onclick = clearViewerClipboard;
+$("v-clipboard-copy").onclick = async () => {
+  const request = clipboardRequest, area = $("v-clipboard-value");
+  const copied = await copyText(area.value);
+  if (request !== clipboardRequest) return;
+  if (!copied) { area.select(); return; }
+  clearViewerClipboard();
+  toast(t("mcp_copied"));
+  screen.focus();
+};
 screen.addEventListener("keydown", (e) => {
   if (manualActive || !viewing || e.isComposing) return;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "c") {
+    e.preventDefault(); e.stopPropagation();
+    readViewerClipboard(true);
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "a") {
     e.preventDefault(); e.stopPropagation();
     act("POST", page("press"), { key: "ControlOrMeta+A" });

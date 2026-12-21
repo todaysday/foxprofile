@@ -1273,3 +1273,19 @@ def test_real_protected_api_ublock_round_trip(real_api):
     assert changed.status_code == 200
     assert changed.json()["ublock_enabled"] is True
     assert client.get(path).json()["ublock_enabled"] is True
+
+
+def test_clipboard_requires_current_profile_access_and_csrf(api):
+    client, _, assignments, _, launcher = api
+    auth = _login(client, "alice")
+    endpoint = "/api/v1/browser/profile-a/page/clipboard"
+    headers = _mutation_headers(auth["csrf_token"])
+    assert client.post(endpoint).status_code == 403
+    response = client.post(endpoint + "?selection=true", headers=headers)
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert launcher.control_calls == [("profile-a", "clipboard")]
+    assert launcher.control_params == [{"selection": True}]
+    assignments.revoke("user-a", "id-a")
+    assert client.post(endpoint, headers=headers).status_code == 404
+    assert len(launcher.control_calls) == 1

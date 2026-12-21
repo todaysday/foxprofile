@@ -264,3 +264,22 @@ def test_keyboard_type_uses_focused_keyboard_without_overriding_delays(typing_co
     page.locator.assert_not_called()
     assert field.mock_calls == []
     assert result == {"url": page.url, "title": "T"}
+
+
+def test_clipboard_never_uses_host_display(monkeypatch):
+    from src.services.browser import control
+
+    monkeypatch.setenv("DISPLAY", ":0")
+    read = AsyncMock(return_value="Київ 🎉")
+    monkeypatch.setattr(control, "_read_private_clipboard", read)
+    context = FakeContext()
+    context.pages[0].main_frame = SimpleNamespace(
+        child_frames=[], evaluate=AsyncMock(return_value="")
+    )
+    assert asyncio.run(PageController(context).clipboard()) == {"text": ""}
+    read.assert_not_called()
+    controller = PageController(context, private_display=":92")
+    assert asyncio.run(controller.clipboard()) == {"text": "Київ 🎉"}
+    read.assert_awaited_once_with(":92")
+    with pytest.raises(ControlError):
+        asyncio.run(controller.dispatch("clipboard", {"display": ":0"}))

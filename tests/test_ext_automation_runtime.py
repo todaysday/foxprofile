@@ -274,7 +274,7 @@ def test_binding_deadline_and_shutdown_do_not_join_stalled_playwright_abort(monk
             async def cleanup_control():
                 cleanup.append("control")
 
-            async def serve(_context):
+            async def serve(_context, *, private_display):
                 return SimpleNamespace(cleanup=cleanup_control), 12345, "fixture-token"
 
             monkeypatch.setattr(runner, "AsyncCamoucat", lambda **_kwargs: BrowserContext())

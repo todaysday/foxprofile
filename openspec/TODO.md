@@ -240,3 +240,5 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 - [ ] Verify PageUp/PageDown in live Chrome Viewer; current verification covers isolated Camoufox only.
 
 - [x] Merge upstream FoxProfile 2.6.0 (801fa63) with the protected panel and native download path.
+
+- [x] Add profile-to-device text copying in the standard Viewer and verify private X11 clipboard reads, selection, CSRF, access revocation and preview cleanup.

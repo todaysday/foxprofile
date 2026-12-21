@@ -143,6 +143,10 @@ def panel_server():
             if request.method == "PATCH":
                 profile.update(body)
             return JSONResponse({**profile, "proxy": "http://user:pass@192.0.2.1:8080"})
+        if path.endswith("/clipboard"):
+            return JSONResponse(
+                {"text": "Київ 🎉" if request.query_params.get("selection") else "東京 • café"}
+            )
         if path.endswith("/screenshot"):
             if state.block_screenshot:
                 blocker, state.block_screenshot = state.block_screenshot, None
@@ -1372,3 +1376,25 @@ def test_manual_clipboard_is_explicit_and_session_scoped(panel_page):
     page.locator("#manual-screen iframe").wait_for(state="detached")
     page.evaluate(receive, "late event")
     assert not page.locator("#manual-screen iframe").count()
+
+
+def test_standard_viewer_profile_clipboard(panel_page):
+    page, _ = panel_page
+    login(page, "user")
+    page.evaluate("""Object.defineProperty(navigator, 'clipboard', {
+        value: {writeText: async text => { window.copied = text; }}
+    })""")
+    page.get_by_role("button", name="View screen: Fixture A", exact=True).click()
+    page.locator("#v-clipboard").click()
+    area = page.locator("#v-clipboard-value")
+    area.wait_for(state="visible")
+    assert area.input_value() == "東京 • café"
+    page.locator("#v-clipboard-copy").click()
+    page.wait_for_function("window.copied === '東京 • café'")
+    assert area.input_value() == ""
+    page.locator("#v-screen").press("Control+c")
+    page.wait_for_function("window.copied === 'Київ 🎉'")
+    page.locator("#v-clipboard").click()
+    area.wait_for(state="visible")
+    page.locator("#v-close").click()
+    assert area.input_value() == ""

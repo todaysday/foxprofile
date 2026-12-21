@@ -500,7 +500,9 @@ def test_runner_private_metadata_precedes_control_and_ready_with_one_display(
         async def __aexit__(self, *_args):
             return None
 
-    async def serve(context):
+    async def serve(context, *, private_display):
+        assert private_display == ":91"
+
         async def cleanup():
             return None
 

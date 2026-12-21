@@ -46,6 +46,16 @@ In staging repeat the check after restarting systemd-resolved without restarting
 FoxProfile. Confirm the same Master PID, launch a test profile to RUNNING and
 stop it before promoting the release.
 
+### Standard Viewer clipboard
+
+Install `xclip` at `/usr/bin/xclip` on hosts running private Xvfb profiles.
+The **Profile clipboard** button reads UTF-8 text on demand from the specific
+run's display. **Copy** writes it to the local device. Ctrl+C or Cmd+C over
+the Viewer copies selected page text, including selected text in editable fields.
+Password fields are excluded. Without a private display only the selection is
+available. No shared desktop clipboard is read. The maximum is 40,000 characters.
+The panel clears the preview when the Viewer closes or changes tab or mode.
+
 ### Unicode clipboard
 
 Deploy the panel and the helper together on every host serving manual sessions.

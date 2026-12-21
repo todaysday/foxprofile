@@ -511,7 +511,10 @@ async def run_browser(
             context.on("page", watch)
             context.on("close", lambda: close_event.set())
 
-            control_runner, port, token = await control.serve(context)
+            control_runner, port, token = await control.serve(
+                context,
+                private_display=launch_config.get("virtual_display") if extension_enabled() else None,
+            )
             try:
                 if automation:
                     from foxprofile_ext.automation.owner import bind_persistent_context

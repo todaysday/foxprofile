@@ -18,6 +18,14 @@ RuntimeDirectory=foxprofile-extension
 RuntimeDirectoryMode=0700
 KillMode=control-group
 TimeoutStopSec=70
+# systemd-resolved stub hosts only. Prepare the root-owned file before startup
+# and check the live namespace after upgrades (docs/EXTENSION_DEPLOY.md).
+TemporaryFileSystem=/run/systemd/resolve:ro
+BindReadOnlyPaths=/opt/foxprofile-extension/resolv.conf:/etc/resolv.conf
+ExecStartPost=/usr/bin/findmnt -rn -M /run/systemd/resolve -t tmpfs -O ro
+ExecStartPost=/usr/bin/test /etc/resolv.conf -ef /opt/foxprofile-extension/resolv.conf
+ExecStartPost=/usr/bin/test -r /etc/resolv.conf
+ExecStartPost=/bin/sh -ec 'test "$(stat -Lc %%u:%%a /etc/resolv.conf)" = 0:644'
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true

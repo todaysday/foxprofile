@@ -206,7 +206,7 @@ Thiết lập protected mode theo thứ tự sau:
 
    Thay path mẫu bằng giá trị thực trong `runtime.env`. Lệnh yêu cầu terminal tương tác, sẽ hỏi password và nhập lại để xác nhận; không truyền password qua argument.
 
-4. Khởi động service một manager đã resolve từ `deploy/extension/foxprofile-extension.service.example`; service chạy `python -m src.server`. Mỗi installation chỉ dùng một lifecycle manager và một ASGI worker. Mở web panel qua HTTPS đã cấu hình, đăng nhập bằng admin, tạo tài khoản, gán profile và đặt capacity.
+4. Chuẩn bị [DNS và kiểm tra sau cập nhật](docs/EXTENSION_DEPLOY.md#dns-isolation-on-systemd-resolved-hosts) trước khi khởi động Master. Khởi động service một manager đã resolve từ `deploy/extension/foxprofile-extension.service.example`; service chạy `python -m src.server`. Mỗi installation chỉ dùng một lifecycle manager và một ASGI worker. Mở web panel qua HTTPS đã cấu hình, đăng nhập bằng admin, tạo tài khoản, gán profile và đặt capacity.
 
 Live acceptance hiện mới hoàn tất một phần: một số kiểm tra authentication và noVNC đã PASS trên Linux x86-64 và ARM64; kiểm tra isolation đầy đủ và failure handling vẫn đang mở. Xem [implementation handoff](openspec/changes/add-multi-user-manual-browser-workflow/references/implementation-handoff.md) và [danh sách việc còn mở](openspec/TODO.md) để biết chứng cứ mới nhất.
 

@@ -223,6 +223,9 @@ installation dừng, rồi chỉ chạy locked protected release với environme
 
 ## Health, acceptance và matched rollback
 
+Trước khi cài unit, chuẩn bị bản sao DNS thuộc root theo [hướng dẫn DNS](EXTENSION_DEPLOY.md#dns-isolation-on-systemd-resolved-hosts).
+Sau mỗi lần cập nhật Master hoặc systemd-resolved, chạy `sh deploy/extension/check-resolver.sh example.com` bằng root. Chỉ mở lại dịch vụ khi kiểm tra thành công.
+
 Kiểm tra unit đã điền bằng `systemd-analyze verify`, nginx đã điền bằng `nginx -t`.
 Phải giải quyết placeholder, certificate/user/executable còn thiếu; parse template
 không xác nhận host. Chạy staging riêng, kiểm tra `curl --fail

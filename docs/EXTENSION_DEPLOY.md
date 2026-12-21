@@ -11,6 +11,41 @@ and records every required live case and resource measurement. Keep existing
 [DEPLOY.md](DEPLOY.md) for the upstream deployment; protected mode uses this handoff.
 [Tiếng Việt](EXTENSION_DEPLOY.vi.md).
 
+### DNS isolation on systemd-resolved hosts
+
+Before installing the Master unit, verify that `/etc/resolv.conf` points to
+`/run/systemd/resolve/stub-resolv.conf` and the local stub is active. As root,
+prepare the trusted copy outside the release directory. Refresh it when DNS
+settings change, then restart the drained Master. For other resolvers adapt
+the mounts and checks to the host before deployment.
+
+```sh
+test "$(readlink -f /etc/resolv.conf)" = /run/systemd/resolve/stub-resolv.conf &&
+  systemctl is-active --quiet systemd-resolved &&
+  install -o root -g root -m 0644 /etc/resolv.conf /opt/foxprofile-extension/resolv.conf
+```
+
+Stop on failure. The private read-only directory keeps the file mounted when
+systemd-resolved replaces its stub. Keep only one copy of these mount directives.
+When migrating Datalix, back up and move the equivalent `resolver.conf` and
+`resolver-isolation.conf` drop-ins outside the unit directory when installing
+the new unit. Preserve unrelated drop-ins. Reload systemd and restart the
+drained Master. Restore both drop-ins if reverting to the old unit.
+
+After every Master or systemd-resolved update, run the following as root from
+the release checkout. Supply a known DNS hostname reachable from this host.
+The startup checks run in a separate namespace, so verify the running process
+before reopening admission. On failure keep admission closed and inspect
+`journalctl -u foxprofile-extension.service`.
+
+```sh
+sh deploy/extension/check-resolver.sh example.com
+```
+
+In staging repeat the check after restarting systemd-resolved without restarting
+FoxProfile. Confirm the same Master PID, launch a test profile to RUNNING and
+stop it before promoting the release.
+
 ## Locked inputs and topology
 
 Deploy an exact fork commit plus its matching built distribution and dependency

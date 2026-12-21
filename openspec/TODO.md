@@ -1,5 +1,8 @@
 # OpenSpec TODO
 
+- [x] Isolate the Master DNS stub in the systemd template and verify the live resolver after updates.
+- [ ] At the next Datalix Master deployment, migrate the two resolver drop-ins to the updated unit and run the documented live resolver and profile checks.
+
 - [x] Add an enabled-by-default uBlock Origin switch to Camoufox profile creation and editing. Verify persistence and add-on exclusion at launch.
 - [ ] Confirm loaded extension state independently from launch configuration in a disposable Camoufox profile. The browser support page stalled during verification.
 

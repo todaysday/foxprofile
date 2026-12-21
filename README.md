@@ -206,7 +206,7 @@ Set up protected mode in this order:
 
    The command prompts for the password and confirmation; it does not take a password argument.
 
-4. Start the resolved single-manager service using `deploy/extension/foxprofile-extension.service.example`; its command runs `python -m src.server`. Keep one lifecycle manager and one ASGI worker per installation. Open the configured HTTPS web panel, sign in as the administrator, then create accounts, assign profiles, and set capacity.
+4. Follow the [DNS setup and post-update check](docs/EXTENSION_DEPLOY.md#dns-isolation-on-systemd-resolved-hosts) before starting the Master. Start the resolved single-manager service using `deploy/extension/foxprofile-extension.service.example`; its command runs `python -m src.server`. Keep one lifecycle manager and one ASGI worker per installation. Open the configured HTTPS web panel, sign in as the administrator, then create accounts, assign profiles, and set capacity.
 
 Current live acceptance is partial: selected authentication and noVNC checks passed on Linux x86-64 and ARM64; full isolation and failure-handling acceptance remains open. See the [implementation handoff](openspec/changes/add-multi-user-manual-browser-workflow/references/implementation-handoff.md) and [open work list](openspec/TODO.md) for current evidence and remaining work.
 

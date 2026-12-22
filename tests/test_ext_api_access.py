@@ -1303,11 +1303,16 @@ def test_viewer_webp_capture_and_click_recheck_access(api, monkeypatch):
     auth = _login(client, "alice")
     headers = {**_mutation_headers(auth["csrf_token"]), "Accept": "image/webp, application/json"}
     png = io.BytesIO()
-    Image.new("RGB", (80, 60), "red").save(png, format="PNG")
+    webp = io.BytesIO()
+    image = Image.new("RGB", (80, 60), "red")
+    image.save(png, format="PNG")
+    image.save(webp, format="WEBP", quality=90)
     calls = []
 
     def control(name, action, params):
         calls.append((action, params))
+        if params.get("include_frame") or params.get("viewer"):
+            return {"webp_base64": base64.b64encode(webp.getvalue()).decode()}
         return {"png_base64": base64.b64encode(png.getvalue()).decode()}
 
     monkeypatch.setattr(launcher, "control", control)
@@ -1320,6 +1325,7 @@ def test_viewer_webp_capture_and_click_recheck_access(api, monkeypatch):
     for frame in (click, client.get(base + "screenshot", headers=headers)):
         assert frame.headers["content-type"] == "image/webp"
         assert frame.headers["cache-control"] == "no-store"
+        assert frame.content == webp.getvalue()
         with Image.open(io.BytesIO(frame.content)) as image:
             assert image.size == (80, 60)
     assert client.get(base + "screenshot").content == png.getvalue()
@@ -1362,3 +1368,58 @@ def test_profile_reverse_scroll_round_trip(real_api):
     assert client.patch(path, json={"reverse_scroll": "false"}, headers=headers).status_code == 422
     assert client.patch(path, json={"reverse_scroll": False}, headers=headers).status_code == 200
     assert client.get(path).json()["reverse_scroll"] is False
+
+
+def test_viewer_scroll_access(api, monkeypatch):
+    import base64
+    import io
+
+    from PIL import Image
+
+    client, _, assignments, _, launcher = api
+    path = "/api/v1/ext/profiles/id-a/viewer-scroll"
+    headers = _mutation_headers(_login(client, "alice")["csrf_token"])
+    calls = []
+
+    def control(name, action, params):
+        calls.append((name, action, params))
+        buf = io.BytesIO()
+        Image.new("RGB", (10, 12)).save(buf, format="WEBP", quality=90)
+        return {"webp_base64": base64.b64encode(buf.getvalue()).decode(), "scroll": [33, 80, 500]}
+
+    monkeypatch.setattr(launcher, "control", control)
+    assert client.post(path, json={"top": 33}).status_code == 403
+    assert client.post(path, json={"top": -1}, headers=headers).status_code == 422
+    response = client.post(path, json={"top": 33}, headers=headers)
+    assert response.headers["content-type"] == "image/webp"
+    assert response.headers["X-Viewer-Scroll"] == "33,80,500"
+    assignments.revoke("user-a", "id-a")
+    assert client.post(path, json={"top": 33}, headers=headers).status_code == 404
+    assert calls == [("profile-a", "viewer_scroll", {"top": 33})]
+
+
+def test_viewer_pointer_access(api, monkeypatch):
+    client, _, assignments, _, launcher = api
+    path = "/api/v1/ext/profiles/id-a/viewer-pointer"
+    point = {"kind": "right", "x": 14, "y": 25}
+    headers = _mutation_headers(_login(client, "alice")["csrf_token"])
+    calls = []
+
+    def control(name, action, params):
+        calls.append((name, action, params))
+        return {"native_popup": True}
+
+    monkeypatch.setattr(launcher, "control", control)
+    assert client.post(path, json=point).status_code == 403
+    for invalid in (dict(point, kind="unknown"), dict(point, x=-1), dict(point, display=":0"),
+                    {"kind": "wheel", "deltaX": 0, "deltaY": 10001}):
+        assert client.post(path, json=invalid, headers=headers).status_code == 422
+    assert client.post(path, json=point, headers=headers).json() == {"native_popup": True}
+    wheel = {"kind": "wheel", "deltaX": 0, "deltaY": 33}
+    assert client.post(path, json=wheel, headers=headers).status_code == 200
+    assignments.revoke("user-a", "id-a")
+    assert client.post(path, json=point, headers=headers).status_code == 404
+    assert calls == [
+        ("profile-a", "viewer_pointer", point),
+        ("profile-a", "viewer_pointer", {"kind": "wheel", "delta_x": 0, "delta_y": 33}),
+    ]

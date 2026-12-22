@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 import runpy
 from typing import Any
 
+from playwright.async_api import Error as PlaywrightError
+
 from src.services.browser import control
 
-from .viewer_control import cursor_position
+from .manual.popup import native_popup
+from .viewer_control import capture_after_click, capture_frame, cursor_position
 
 
 class ViewerController(control.PageController):
-    ACTIONS = (*control.PageController.ACTIONS, "viewer_cursor")
+    ACTIONS = (*control.PageController.ACTIONS, "viewer_cursor", "viewer_scroll", "viewer_pointer")
 
     _pointer_page: Any = None
 
@@ -26,6 +30,38 @@ class ViewerController(control.PageController):
                 moved(point["x"], point["y"])
             self._pointer_page = page
         return page
+
+    async def viewer_pointer(
+        self, kind: str, x: float | None = None, y: float | None = None,
+        delta_x: float | None = None, delta_y: float | None = None,
+    ) -> dict[str, Any]:
+        page = await self._page()
+        if kind == "wheel" and delta_x is not None and delta_y is not None:
+            # A trackpad scroll must not start a Myuri pointer trajectory.
+            await page.mouse.wheel(delta_x, delta_y)
+            return {}
+        if x is None or y is None or kind not in ("double", "right", "middle"):
+            raise control.ControlError("Invalid Viewer pointer request")
+        if kind == "double":
+            await page.mouse.dblclick(x, y)
+        else:
+            await page.mouse.click(x, y, button=kind)
+        if kind == "right" and self._private_display:
+            await asyncio.sleep(0.1)
+            if await native_popup(self._private_display):
+                return {"native_popup": True}
+        return await capture_after_click(page)
+
+    async def viewer_scroll(self, top: int) -> dict[str, Any]:
+        page = await self._page()
+        await page.evaluate(
+            "top => document.scrollingElement?.scrollTo({top, behavior: 'instant'})", top
+        )
+        try:
+            return await capture_frame(page)
+        except PlaywrightError:
+            # The scroll has completed. Only the image may need a retry.
+            return {"frame_pending": True}
 
     async def viewer_cursor(self) -> dict[str, float] | None:
         page = self._current

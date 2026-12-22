@@ -1,5 +1,9 @@
+import base64
+import io
 import os
 import unittest
+
+from PIL import Image
 
 from src.services.browser.control import ControlError, PageController
 
@@ -36,6 +40,10 @@ class ViewerSelectTest(unittest.IsolatedAsyncioTestCase):
             result = await control.click_at(
                 box["x"] + 4, box["y"] + 5, viewer=True, include_frame=True
             )
-            self.assertTrue(result["png_base64"].startswith("iVBOR"))
+            frame = base64.b64decode(result["webp_base64"])
+            with Image.open(io.BytesIO(frame), formats=["WEBP"]) as image:
+                image.load()
+                self.assertEqual(image.size, (1280, 720))
+            self.assertIn(b"VP8 ", frame)
             self.assertEqual(await page.locator("button").inner_text(), "clicked")
             await browser.close()

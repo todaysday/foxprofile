@@ -1439,8 +1439,8 @@ def test_viewer_cursor_during_click(panel_page):
     assert pos["x"] == pytest.approx(rect["x"] + rect["width"] / 2, abs=1)
     assert pos["y"] == pytest.approx(rect["y"] + rect["height"] / 2, abs=1)
     page.evaluate("finish()")
-    cursor.wait_for(state="detached")
     page.locator(".click-feedback.success").wait_for()
+    assert cursor.is_visible()
     count = page.evaluate("samples")
     page.wait_for_timeout(1100)
     assert page.evaluate("samples") == count
@@ -1504,3 +1504,108 @@ def test_profile_reverse_scroll_editor(panel_page):
     page.locator("#f-name").fill("Reverse")
     page.locator(".modal").get_by_role("button", name="Create profile", exact=True).click()
     assert any(method == "POST" and body.get("reverse_scroll") is True for method, _, body, _ in state.requests)
+
+
+@pytest.mark.parametrize("from_menu", [False, True])
+def test_novnc_stays_open_after_input_until_manual_return(panel_page, from_menu):
+    page, state = panel_page
+    install_connected_rfb(page)
+    commands = []
+
+    def pointer(route):
+        commands.append(route.request.post_data_json["kind"])
+        route.fulfill(json={"native_popup": commands == ["right"]})
+
+    page.route("**/ext/profiles/profile-a/viewer-pointer", pointer)
+    login(page, "user")
+    page.get_by_role("button", name="View screen: Fixture A", exact=True).click()
+    screen = page.locator("#v-screen")
+    if from_menu:
+        screen.click(button="right")
+    else:
+        page.locator("#manual-open").click()
+    connected = page.locator("#manual-status").filter(has_text="Manual control connected")
+    connected.wait_for(timeout=6000)
+    body = page.frame_locator("#manual-screen iframe").locator("body")
+    body.dispatch_event("pointerup")
+    body.dispatch_event("keyup", {"key": "Enter"})
+    body.dispatch_event("keyup", {"key": "Escape"})
+    page.wait_for_timeout(1100)
+    assert connected.is_visible()
+    assert commands == (["right"] if from_menu else [])
+    assert not any(r[0] == "DELETE" for r in state.requests)
+    page.locator("#manual-back").click()
+    screen.wait_for(state="visible", timeout=5000)
+    assert sum(r[0] == "DELETE" for r in state.requests) == 1
+
+
+def test_novnc_survives_failed_polls_and_waits_for_user_after_disconnect(panel_page):
+    page, state = panel_page
+    install_connected_rfb(page)
+    polls = []
+
+    def poll(route):
+        if route.request.method != "GET":
+            return route.continue_()
+        polls.append(True)
+        if len(polls) == 1:
+            return route.abort()
+        if len(polls) == 2:
+            return route.fulfill(status=502)
+        return route.continue_()
+
+    page.route("**/ext/manual-sessions/session-1", poll)
+    login(page, "user")
+    page.get_by_role("button", name="View screen: Fixture A", exact=True).click()
+    page.locator("#manual-open").click()
+    connected = page.locator("#manual-status").filter(has_text="Manual control connected")
+    connected.wait_for()
+    delay = page.frame_locator("#manual-screen iframe").locator("#noVNC_setting_reconnect_delay")
+    assert delay.input_value() == "5000"
+    page.wait_for_timeout(6500)
+    assert len(polls) >= 3
+    assert connected.is_visible()
+    assert not any(r[0] == "DELETE" for r in state.requests)
+    page.evaluate("peer.dispatchEvent(new CustomEvent('disconnect', {detail: {clean: false}}))")
+    page.locator("#manual-open").wait_for(state="visible", timeout=5000)
+    assert page.locator("#v-screen").is_hidden()
+    assert page.locator("#manual-screen iframe").count() == 0
+    assert sum(r[0] == "DELETE" for r in state.requests) == 1
+    page.locator("#manual-status").filter(has_text="Reconnecting").wait_for(timeout=2000)
+    connected.wait_for(timeout=8000)
+    delay.evaluate("el => { el.value = '1200'; el.dispatchEvent(new Event('change')); }")
+    assert page.evaluate("localStorage.getItem('reconnect_delay')") == "1200"
+    assert sum(r[0] == "POST" and r[1].endswith("/manual-sessions") for r in state.requests) == 2
+    page.evaluate("peer.dispatchEvent(new CustomEvent('disconnect', {detail: {clean: false}}))")
+    page.locator("#manual-status").filter(has_text="Reconnecting").wait_for(timeout=3000)
+    page.locator("#manual-back").click()
+    page.wait_for_timeout(3500)
+    assert sum(r[0] == "POST" and r[1].endswith("/manual-sessions") for r in state.requests) == 2
+    page.locator("#v-screen").wait_for(state="visible", timeout=5000)
+
+
+def test_novnc_stops_after_three_failed_reconnects(panel_page):
+    page, _ = panel_page
+    install_connected_rfb(page)
+    login(page, "user")
+    page.get_by_role("button", name="View screen: Fixture A", exact=True).click()
+    page.locator("#manual-open").click()
+    status = page.locator("#manual-status")
+    status.filter(has_text="Manual control connected").wait_for()
+    delay = page.frame_locator("#manual-screen iframe").locator("#noVNC_setting_reconnect_delay")
+    delay.evaluate("el => { el.value = '150'; el.dispatchEvent(new Event('change')); }")
+    attempts = []
+
+    def fail(route):
+        attempts.append(route.request.method)
+        route.fulfill(status=503, json={"detail": "Temporarily offline"})
+
+    page.route("**/ext/profiles/profile-a/manual-sessions", fail)
+    page.evaluate("peer.dispatchEvent(new CustomEvent('disconnect', {detail: {clean: false}}))")
+    page.wait_for_function("document.querySelector('#manual-status').textContent.includes('3/3')", timeout=5000)
+    status.filter(has_text="Temporarily offline").wait_for(timeout=3000)
+    page.wait_for_timeout(500)
+    assert attempts == ["POST"] * 3
+    assert page.locator("#v-screen").is_hidden()
+    page.locator("#manual-back").click()
+    page.locator("#v-screen").wait_for(state="visible", timeout=5000)

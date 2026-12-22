@@ -40,11 +40,16 @@ window.startManual = async (path, active, connected, ended, failed) => {
     connected();
   };
   UI.securityFailed = failed;
-  UI.disconnectFinished = ended;
+  // FoxProfile closes the lease on disconnect. The parent must request a fresh path.
+  UI.disconnectFinished = () => {
+    const retry = UI.connected && !UI.inhibitReconnect && UI.getSetting("reconnect");
+    const delay = Number(UI.getSetting("reconnect_delay"));
+    ended(retry ? Math.max(0, Number.isFinite(delay) ? delay : 5000) : null);
+  };
   UI.updateBeforeUnload = () => {};
   await UI.start({ settings: {
-    defaults: { resize: "scale" },
-    mandatory: { host: "", port: 0, path, password: "", repeaterID: "", reconnect: false,
+    defaults: { resize: "scale", reconnect: true },
+    mandatory: { host: "", port: 0, path, password: "", repeaterID: "",
       encrypt: location.protocol === "https:", autoconnect: false, logging: "warn" },
   } });
   if (!active()) return;

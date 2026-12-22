@@ -18,12 +18,12 @@
 #viewer-options button { display: block; width: 100%; padding: 7px 14px; text-align: left; background: white; color: #222; }
 #viewer-options button:focus, #viewer-options button:hover { background: #e7efed; }
 #viewer-options button:disabled { color: #888; }
-.screen-wrap { position: relative; flex: 1; overflow: auto; display: grid; place-items: start center; padding: 18px; }
+.screen-wrap { position: relative; flex: 1; overflow: clip; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: start center; padding: 18px; }
 .click-feedback { position: absolute; z-index: 2; width: 26px; height: 26px; border: 3px solid currentColor; border-radius: 50%; background: var(--paper-raised); color: var(--warn); display: grid; place-items: center; font: bold 18px sans-serif; transform: translate(-50%, -50%); pointer-events: none; }
 .click-feedback.success { color: var(--ok); }
 .click-feedback.failure { color: var(--err); }
 .screen-wrap img:not([src]) { display: none; }
-.screen-wrap img { max-width: 100%; border-radius: 8px; background: #fff; cursor: crosshair; box-shadow: 0 10px 30px -10px rgba(16,38,34,.35); }
+.screen-wrap img { max-width: 100%; max-height: 100%; border-radius: 8px; background: #fff; cursor: crosshair; box-shadow: 0 10px 30px -10px rgba(16,38,34,.35); }
 .viewer-type { display: flex; gap: 8px; padding: 10px 14px; background: var(--paper); border-top: 1px solid var(--rule); }
 .viewer-type .btn { height: 40px; }
 .viewer-type { flex-wrap: wrap; }
@@ -50,7 +50,19 @@
   color: var(--ink);
 }
 
-.viewer-viewport { display: flex; flex: 1; min-height: 0; }
+.viewer-scroll-status {
+  position: absolute;
+  top: 8px;
+  right: 26px;
+  z-index: 3;
+  pointer-events: none;
+  background: var(--cover);
+  color: var(--cover-ink);
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.viewer-viewport { position: relative; display: flex; flex: 1; min-height: 0; }
 .viewer-viewport:has(.screen-wrap.hidden) { display: none; }
 .viewer-viewport .screen-wrap { min-width: 0; }
 #v-page-scroll {
@@ -64,6 +76,7 @@
 /* A zero-width spacer contributes no overflow with classic scrollbars. */
 #v-page-scroll > div { min-width: 1px; }
 #v-page-scroll::-webkit-scrollbar { width: 16px; }
+#v-page-scroll::-webkit-scrollbar-track { background: var(--rule); }
 #v-page-scroll::-webkit-scrollbar-thumb { background: var(--ink-3); border: 3px solid var(--paper); border-radius: 10px; }
 #v-page-scroll::-webkit-scrollbar-thumb:hover { background: var(--ink); }
 
@@ -83,3 +96,5 @@
   clip-path: polygon(0 0, 100% 64%, 59% 67%, 81% 92%, 56% 100%, 33% 74%, 0 96%);
 }
 .viewer-cursor::after { inset: 4px 4px 3px 2px; background: var(--ink); }
+
+.screen-wrap img[inert] { opacity: .45; }

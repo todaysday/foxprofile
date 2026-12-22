@@ -38,16 +38,16 @@ async def _scroll_metrics(page: Any) -> list[int] | None:
     return values
 
 
-async def capture_frame(page: Any) -> dict[str, Any]:
-    png, metrics = await asyncio.gather(
-        page.screenshot(type="png", scale="css", timeout=1800), _scroll_metrics(page)
+async def capture_frame(page: Any, *, timeout_ms: int = 8000) -> dict[str, Any]:
+    webp, metrics = await asyncio.gather(
+        page.screenshot(type="webp", quality=90, scale="css", timeout=timeout_ms), _scroll_metrics(page)
     )
-    return {"png_base64": base64.b64encode(png).decode(), "scroll": metrics, "cursor": cursor_position(page)}
+    return {"webp_base64": base64.b64encode(webp).decode(), "scroll": metrics, "cursor": cursor_position(page)}
 
 
 async def capture_after_click(page: Any) -> dict[str, Any]:
     try:
-        return await capture_frame(page)
+        return await capture_frame(page, timeout_ms=1800)
     except PlaywrightError:
         # A navigation can interrupt capture. The click already succeeded.
         return {"frame_pending": True}

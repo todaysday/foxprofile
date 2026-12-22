@@ -1000,3 +1000,41 @@ The current Myuri point follows the interactive window across pages. The driver 
 Viewer owns the toggle and applies the direction to vertical wheel input before batching. The profile model, API and archive carry the flag together with the other profile settings. Default off. Focused tests passed for the editor, authenticated API round trip, partial edits and horizontal versus vertical input on different profiles.
 
 Code Simplifier review simplified the wheel direction assertion. All 48 focused checks passed, including the profile editor, API round trip and compatibility gate. The running test profile accepted the setting and its original value was restored.
+
+## Viewer scroll frame recovery
+
+A live article scrolled by 556 CSS pixels while the old frame remained visible. The 1.8 second screenshot timeout returned HTTP 500. A PNG read succeeded in 3.28 seconds. A change in scrollY alone does not verify the displayed image.
+
+The personal Camoufox scrollbar now asks the interactive controller to scroll and capture the same page in a single action. A pending frame triggers a read without replaying input. Regular snapshots have an eight second budget. On a server error the panel retries a PNG read and temporarily avoids repeating the failing WebP request. The image fits the viewport without a second local scrollbar. Regression checks cover track clicks, updated page height, frame recovery, actor permissions and CSRF. All 51 focused tests passed.
+
+## Viewer tab switching and timing
+
+Previously the tab buttons captured an expired generation until both a screenshot and another tab list request completed. Use the selected tab response directly, keep later selections usable, ignore late replies and block clicks on stale pixels until the selected frame loads. Eleven focused browser tests passed including delayed selection and tab close.
+
+On the host the existing tab list took 169–274 ms and the TZP WebP read took 599–665 ms. Yahoo WebP requests took 2.59–5.37 s. A separate fixed text and gradient fixture compared identical capture settings in alternating order. Median times for four samples per path were 583 ms for PNG plus lossless WebP, 1154 ms for direct WebP quality 100 and 423 ms for quality 90. Direct quality 100 produced VP8L with matching pixels. Quality 90 changed pixels. Retained the current lossless encoder.
+
+## Direct WebP 90
+
+The user selected quality 90 after comparing samples. The browser encodes the Viewer frame once. The API forwards its bytes and preserves scroll and cursor metadata. Normal screenshot requests still return PNG. The browser test now decodes WebP and checks for lossy VP8 data because Chromium can wrap that payload in a VP8X container. The focused suite passed all 54 tests, including click, scrollbar, screenshot and authorization checks.
+
+## Camoufox Viewer pointer input
+
+A delayed pair of single commands did not produce dblclick on Camoucat. Group nearby clicks into one mouse.dblclick and cancel the first timer on the second pointerdown. The 450 ms window adds latency to an isolated left click. The ring appears immediately. Wheel requests now carry deltas only and never call mouse.move. The authenticated pointer route checks profile access, CSRF and input bounds. Native menus are separate mapped X11 popup windows. Probe the private display using xwininfo and xprop and open the existing protected manual session only for a native popup.
+
+Verified on a temporary page in a running profile. The page logged dblclick with detail 2, a middle click opened a background tab, and Select All in the native menu visibly selected text. Seven wheel events kept the original coordinates while the local pointer was elsewhere. Removed both temporary tabs and verified the eight original addresses and active tab.
+
+## Native menu dismissal
+
+Only a manual session opened for a native context menu watches pointer release, Enter and Escape. The panel checks the private X11 menu state and retries once if the input arrives late. It keeps manual control when the menu stays visible or the check fails. A stale reply cannot close a later session. All 21 focused tests passed, including submenu and explicit noVNC checks. On the live test profile, Select All selected the text and returned to Viewer without pressing Back. Removed the temporary tab and verified all eight original URLs and the active tab.
+
+## noVNC session stability (supersedes Native menu dismissal)
+
+Removed the automatic return on menu input. A transient status request failure no longer closes an established RFB connection. The server releases the lease on disconnect, so the panel uses the noVNC reconnect settings to request up to three fresh sessions for the same browser run, with a default 5-second delay before each attempt. Explicit return invalidates the pending retry. A failed retry leaves the user in manual mode.
+
+The initial panel checks passed 12 tests with one native test skipped. Four focused browser tests passed after adding reconnect, including an aborted poll, a 502, a simulated RFB disconnect, a successful reconnect and cancellation during the next delay. Verified all three deployed assets on Datalix. Did not interrupt the live browser connection.
+
+## Bounded noVNC reconnect
+
+Code Simplifier review consolidated retry scheduling in the manual session end handler. The panel counts up to three attempts and resets the budget on connection. The default delay remains 5000 ms. Authorization failures and browser run changes stop retries. A Playwright assertion now checks the short 3/3 status on animation frames to avoid missing the 150 ms test interval.
+
+Verified 96 backend and Viewer tests passed, one skipped. The focused manual panel checks passed 12 tests with one skipped and the remaining three-attempt test passed on rerun after fixing its timing assertion. Ruff and JavaScript syntax checks passed. The live Datalix asset matches the deployed file with maxRetries set to 3. No live disconnect was forced.

@@ -261,3 +261,14 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 - [x] Verify native Viewer page scrolling and shared Myuri pointer coordinates across tab switches, wheel input and Page Down.
 
 - [x] Add per-profile reverse vertical scrolling for Viewer wheel and trackpad input while keeping scrollbar dragging unchanged.
+
+- [x] Return a frame with personal Camoufox scrollbar actions and verify visible recovery after screenshot timeouts.
+
+- [x] Keep tab selection responsive during delayed frame capture, protect stale frames from clicks and compare direct WebP capture.
+
+- [x] Capture Viewer images directly as WebP at quality 90 and preserve the ordinary PNG screenshot API.
+
+- [x] Verify Camoufox double, middle and right clicks, native context menu actions and stationary pointer during trackpad scrolling.
+
+- [x] Keep noVNC open after mouse and keyboard input for both manual and context menu sessions. Return via the explicit button.
+- [x] Keep live noVNC connections during transient polling errors and retry an interrupted connection up to three times with fresh sessions. Cancel on manual return.

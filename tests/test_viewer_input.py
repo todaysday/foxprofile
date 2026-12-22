@@ -175,7 +175,7 @@ def test_remote_page_scrollbar(viewer):
     viewer.wait_for_function("requests.some(r => r.action === 'evaluate')", timeout=3500)
     actions = viewer.evaluate("requests.filter(r => r.action === 'evaluate')")
     assert len(actions) == 1
-    assert "* 1)" in actions[0]["body"]["script"]
+    assert "top: 2000," in actions[0]["body"]["script"]
     viewer.evaluate('syncPageScroll("0,600,600")')
     assert bar.is_hidden()
     viewer.evaluate('syncPageScroll("0,600,1600"); advanceViewerGeneration()')
@@ -208,3 +208,142 @@ def test_reverse_scroll_only_changes_vertical_wheel_for_current_profile(viewer):
         body = viewer.evaluate("requests.filter(r => r.action === 'gesture').at(-1).body")
         assert body["deltaX"] > 0
         assert body["deltaY"] * direction > 0
+
+
+def test_scroll_track_click_is_isolated_from_remote_image(viewer):
+    viewer.set_viewport_size({"width": 1353, "height": 760})
+    viewer.evaluate("""() => {
+      clearInterval(viewTimer);
+      syncPageScroll("0,635,19345");
+    }""")
+    assert viewer.evaluate("imageWrap.scrollHeight === imageWrap.clientHeight")
+    bar = viewer.locator("#v-page-scroll")
+    box = bar.bounding_box()
+    viewer.mouse.click(box["x"] + 10, box["y"] + box["height"] * 0.7)
+    viewer.wait_for_function("requests.length > 0", timeout=3500)
+    viewer.evaluate("actionQueue")
+    actions = viewer.evaluate("requests")
+    assert [item["action"] for item in actions] == ["evaluate"]
+    script = actions[0]["body"]["script"]
+    assert "scrollHeight" not in script
+    assert "scrollTo" in script
+    assert bar.is_visible()
+
+
+def test_slow_frame_recovers_visible_image_after_scroll(viewer):
+    viewer.evaluate("""async () => {
+      clearInterval(viewTimer);
+      const original = window.fetch;
+      window.fetch = async (url, opts) => {
+        if (url.endsWith('/screenshot')) {
+          if (opts.headers.Accept) return new Response('timeout', {status: 500});
+          return new Response('<svg xmlns="http://www.w3.org/2000/svg" width="777" height="400"/>',
+            {headers: {'Content-Type': 'image/svg+xml'}});
+        }
+        if (url.endsWith('/evaluate') && opts.body.includes('root.scrollTop'))
+          return new Response('{"result":[400,500,2500]}', {headers: {'Content-Type':'application/json'}});
+        return original(url, opts);
+      };
+      syncPageScroll('0,500,2500');
+    }""")
+    viewer.locator("#v-page-scroll").focus()
+    viewer.keyboard.press("PageDown")
+    viewer.wait_for_function("document.querySelector('#v-screen').naturalWidth === 777", timeout=4000)
+    assert viewer.evaluate("requests.map(r => r.action)") == ["evaluate"]
+    assert viewer.evaluate("rail.scrollTop / (rail.scrollHeight - rail.clientHeight)") == pytest.approx(0.2, abs=0.01)
+
+
+def test_personal_scroll_returns_frame_in_same_response(viewer):
+    viewer.evaluate("""() => {
+      clearInterval(viewTimer);
+      profiles = [{profile_id:'abc',engine:'camoufox'}];
+      viewing = 'id:abc';
+      panel = {personal: true, request: async (method,path,body,options) => {
+        requests.push({method,path,body});
+        if (path.endsWith('/tabs')) return {tabs: []};
+        return new Response('<svg xmlns="http://www.w3.org/2000/svg" width="666" height="400"/>',
+          {headers: {'Content-Type': 'image/svg+xml', 'X-Viewer-Scroll': '2000,500,4500'}});
+      }};
+      syncPageScroll('0,500,2500');
+    }""")
+    viewer.locator("#v-page-scroll").focus()
+    viewer.keyboard.press("End")
+    viewer.wait_for_function("document.querySelector('#v-screen').naturalWidth === 666", timeout=4000)
+    assert viewer.evaluate("requests[0]") == {
+        "method": "POST", "path": "/ext/profiles/abc/viewer-scroll", "body": {"top": 2000}
+    }
+    assert not viewer.evaluate("requests.some(r => r.path.endsWith('/screenshot'))")
+    assert viewer.locator(".viewer-scroll-status").is_hidden()
+    assert viewer.evaluate("rail.scrollTop / (rail.scrollHeight - rail.clientHeight)") == pytest.approx(0.5, abs=0.01)
+
+
+def test_tab_switch_accepts_next_click_before_frame_and_ignores_late_reply(viewer):
+    viewer.evaluate("""async () => {
+      clearInterval(viewTimer);
+      const original = window.fetch;
+      const tabsFor = active => ['First','Second','Third'].map((title,index) =>
+        ({index,title,url:'https://example.org/'+index,active:index===active}));
+      window.fetch = async (url, opts) => {
+        requests.push(url.split('/page/')[1]);
+        if (url.endsWith('/tabs/1/select')) await new Promise(resolve => window.releaseTab = resolve);
+        if (url.endsWith('/screenshot')) return original(url,opts);
+        return new Response(JSON.stringify({tabs: tabsFor(url.endsWith('/select') ? Number(url.split('/').at(-2)) : 0)}),
+          {headers:{'Content-Type':'application/json'}});
+      };
+      await updateTabs();
+    }""")
+    viewer.get_by_role("button", name="Second", exact=True).click()
+    viewer.wait_for_function("!!window.releaseTab")
+    assert viewer.locator("#v-screen").evaluate("e => e.inert")
+    viewer.get_by_role("button", name="Third", exact=True).click()
+    assert viewer.locator("#v-tabs .active").inner_text() == "Third"
+    viewer.evaluate("window.releaseTab()")
+    viewer.wait_for_function("!document.querySelector('#v-screen').inert")
+    assert viewer.locator("#v-tabs .active").inner_text() == "Third"
+    assert viewer.evaluate("requests") == ["tabs", "tabs/1/select", "tabs/2/select", "screenshot"]
+
+
+def test_camoufox_viewer_pointer_buttons_and_stationary_wheel(viewer):
+    viewer.evaluate("""() => {
+      clearInterval(viewTimer);
+      profiles = [{profile_id:'abc',engine:'camoufox',reverse_scroll:true}];
+      viewing = 'id:abc';
+      window.manualStarts = 0;
+      panel = {personal:true,manual:{start:()=>manualStarts++},request:async (method,path,body,options)=>{
+        if (method === 'POST') requests.push({path,body});
+        if (path.endsWith('/tabs')) return {tabs:[]};
+        if (path.endsWith('/screenshot')) return fetch(path, {method:'GET'});
+        const result = body?.kind === 'right' ? {native_popup:true} : {};
+        return options.raw ? new Response(JSON.stringify(result)) : result;
+      }};
+    }""")
+    screen = viewer.locator("#v-screen")
+    screen.dblclick()
+    viewer.wait_for_function("requests.length === 1")
+    screen.click(button="middle")
+    screen.click(button="right")
+    viewer.wait_for_function("manualStarts === 1")
+    viewer.mouse.wheel(0, 50)
+    viewer.wait_for_function("requests.length >= 4")
+    screen.click()
+    viewer.wait_for_function("requests.length >= 5")
+    calls = viewer.evaluate("requests")
+    assert [r["body"].get("kind") for r in calls] == ["double", "middle", "right", "wheel", None]
+    assert all(r["path"] == "/ext/profiles/abc/viewer-pointer" for r in calls[:4])
+    assert calls[4]["path"].endswith("/click-at")
+    assert set(calls[3]["body"]) == {"kind", "deltaX", "deltaY"}
+    assert calls[3]["body"]["deltaY"] < 0
+    screen.click()
+    viewer.evaluate("advanceViewerGeneration()")
+    viewer.wait_for_timeout(550)
+    assert viewer.evaluate("requests.length") == 5
+
+    # Second press starts within the interval but finishes after it.
+    screen.hover()
+    viewer.mouse.click(350, 280)
+    viewer.wait_for_timeout(120)
+    viewer.mouse.down()
+    viewer.wait_for_timeout(480)
+    viewer.mouse.up()
+    viewer.wait_for_function("requests.length === 6", timeout=3000)
+    assert viewer.evaluate("requests[5].body.kind") == "double"

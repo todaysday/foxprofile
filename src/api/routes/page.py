@@ -183,7 +183,7 @@ def click_at(
     if frame:
         params["include_frame"] = True
     result = _run(name, pm, bl, "click_at", params, request, principal)
-    if frame and "png_base64" in result:
+    if frame and "webp_base64" in result:
         return viewer_frame(result)
     return result
 

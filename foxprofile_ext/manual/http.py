@@ -5,12 +5,13 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from dataclasses import asdict
+from typing import Literal
 from urllib.parse import urlsplit
 
 from anyio import CancelScope
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, StrictStr
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import HTTPConnection
 from starlette.websockets import WebSocketDisconnect
@@ -28,6 +29,7 @@ from ..dto import PrincipalDTO
 from ..errors import DomainError, ErrorCode
 from ..policy import require_personal
 from ..transport import DETECTION_BUDGET_SECONDS
+from ..viewer_frames import viewer_frame
 from .backend import VNCBackendUnavailable
 from .factory import ManualGateway
 from .private_channel import PrivateChannel
@@ -65,6 +67,62 @@ def _secure_transport(connection: HTTPConnection) -> None:
         peer and host and is_loopback(peer) and is_loopback(host)
     ):
         raise HTTPException(status_code=403, detail="Manual access requires HTTPS/WSS")
+
+
+class ViewerClickRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["double", "right", "middle"]
+    x: float = Field(ge=0, allow_inf_nan=False)
+    y: float = Field(ge=0, allow_inf_nan=False)
+
+
+class ViewerWheelRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["wheel"]
+    delta_x: float = Field(alias="deltaX", ge=-10000, le=10000, allow_inf_nan=False)
+    delta_y: float = Field(alias="deltaY", ge=-10000, le=10000, allow_inf_nan=False)
+
+
+@router.post("/profiles/{profile_id}/viewer-pointer", dependencies=[Depends(require_cookie_csrf)])
+def viewer_pointer(
+    profile_id: str,
+    body: ViewerClickRequest | ViewerWheelRequest,
+    request: Request,
+    principal: PrincipalDTO = Depends(get_request_principal),
+) -> Response:
+    return _viewer_action(request, principal, profile_id, "viewer_pointer", body.model_dump())
+
+
+class ViewerScrollRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    top: int = Field(strict=True, ge=0, le=2**31 - 1)
+
+
+@router.post("/profiles/{profile_id}/viewer-scroll", dependencies=[Depends(require_cookie_csrf)])
+def viewer_scroll(
+    profile_id: str,
+    body: ViewerScrollRequest,
+    request: Request,
+    principal: PrincipalDTO = Depends(get_request_principal),
+) -> Response:
+    return _viewer_action(request, principal, profile_id, "viewer_scroll", body.model_dump())
+
+
+def _viewer_action(request, principal, profile_id, action, params) -> Response:
+    try:
+        require_personal(principal)
+        app = request.app.state.container.protected_application
+        result = app.control_run(principal, f"id:{profile_id}", action, params)
+    except DomainError as error:
+        raise domain_http_error(error) from error
+    except (BrowserControlError, RuntimeError) as error:
+        raise HTTPException(status_code=503, detail="Viewer action unavailable") from error
+    if "webp_base64" in result:
+        return viewer_frame(result)
+    return JSONResponse(result)
 
 
 @router.get("/profiles/{profile_id}/viewer-cursor")

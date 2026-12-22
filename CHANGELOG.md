@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+- noVNC stays open through temporary status check failures. After a dropped connection, the panel retries up to three times with a default delay of 5 seconds. / noVNC vẫn mở khi kiểm tra trạng thái tạm thời thất bại. Mặc định, bảng điều khiển thử kết nối lại tối đa ba lần, mỗi lần cách nhau 5 giây.
+
+- Personal Camoufox Viewer supports double, middle and right clicks. Scrolling keeps the remote pointer in place. / Viewer Camoufox cá nhân hỗ trợ nhấp đúp, nhấp chuột giữa và chuột phải. Khi cuộn, con trỏ từ xa giữ nguyên vị trí.
+
+- Viewer captures WebP at quality 90 directly in the browser. Standard PNG screenshots remain available. / Viewer chụp WebP trực tiếp trong trình duyệt ở mức chất lượng 90. API vẫn hỗ trợ ảnh PNG.
+
+- Camoufox Viewer returns the updated image with scrollbar actions and retries slow frames without repeating input. / Viewer Camoufox trả về ảnh sau khi cuộn và thử tải lại ảnh chậm mà không lặp thao tác.
+
 - Profile settings can reverse vertical wheel and trackpad input in Viewer. / Cài đặt profile cho phép đảo chiều cuộn dọc bằng chuột và bàn di chuột trong Viewer.
 
 - The Viewer adds a native page scrollbar and keeps the Myuri pointer across actions and tab switches. / Viewer có thanh cuộn trang và giữ vị trí con trỏ Myuri khi thao tác và chuyển tab.

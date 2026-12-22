@@ -307,11 +307,12 @@ def test_viewer_scroll_metrics():
     from foxprofile_ext.viewer_frames import viewer_frame
 
     buf = io.BytesIO()
-    Image.new("RGB", (10, 12)).save(buf, format="PNG")
+    Image.new("RGB", (10, 12)).save(buf, format="WEBP", quality=90)
     page = SimpleNamespace(screenshot=AsyncMock(return_value=buf.getvalue()), evaluate=AsyncMock())
     page.evaluate.return_value = [140, 635, 3000]
     page._camoucore_actions = SimpleNamespace(cursor=SimpleNamespace(x=50, y=62))
     headers = viewer_frame(run(capture_frame(page))).headers
+    page.screenshot.assert_awaited_once_with(type="webp", quality=90, scale="css", timeout=8000)
     assert headers["X-Viewer-Scroll"] == "140,635,3000"
     assert headers["X-Viewer-Cursor"] == "50,62"
     page.evaluate.side_effect = Error("navigation")

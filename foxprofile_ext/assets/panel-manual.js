@@ -26,11 +26,22 @@ export function createManualViewer(ctx) {
     back.classList.toggle("hidden", !value);
   }
   function close(restore = true, intent = "automatic") {
-    if (closing) return closing;
-    if (!current) return Promise.resolve();
+    if (closing) {
+      const version = generation;
+      return closing.then(() => {
+        if (!restore && version === generation) suspend(false);
+      });
+    }
+    if (!current) {
+      if (host.classList.contains("hidden")) return Promise.resolve();
+      ++generation;
+      suspend(false);
+      return restore ? ctx.resume() : Promise.resolve();
+    }
     const version = ++generation, operation = current;
     current = null; clearInterval(timer); timer = null;
     back.disabled = true;
+    if (intent === "lost") host.replaceChildren();
     if (operation.session?.rfb) operation.session.rfb.viewOnly = true;
     const cleanup = (async () => {
       let session = operation.session;
@@ -43,8 +54,14 @@ export function createManualViewer(ctx) {
       } finally {
         disconnect(session);
         if (version === generation) {
-          host.replaceChildren(); suspend(false); back.disabled = false; open.disabled = false;
-          if (restore) await ctx.resume();
+          host.replaceChildren();
+          back.disabled = false; open.disabled = false;
+          if (intent === "lost") {
+            open.classList.remove("hidden");
+          } else {
+            suspend(false);
+            if (restore) await ctx.resume();
+          }
         }
       }
     })();
@@ -52,12 +69,31 @@ export function createManualViewer(ctx) {
     void cleanup.finally(() => { if (closing === cleanup) closing = null; });
     return cleanup;
   }
-  async function start() {
+  const maxRetries = 3;
+  async function start(retry = null) {
     if (current || closing) return;
     const profile = ctx.profile();
     if (!profile || profile.engine !== "camoufox" || profile.state !== "running") { status.textContent = t("manual_unsupported"); return; }
     const version = ++generation;
-    const operation = { request: ctx.scopedRequest(), session: null, opening: null };
+    const operation = { stayManual: !host.classList.contains("hidden"), request: ctx.scopedRequest(), session: null, opening: null };
+    const active = () => version === generation;
+    async function end(message, next = null) {
+      if (!active()) return;
+      status.textContent = message;
+      const cleanup = close(true, operation.stayManual ? "lost" : "automatic");
+      const retryVersion = generation;
+      await cleanup;
+      if (!next || next.attempt > maxRetries || retryVersion !== generation) return;
+      status.textContent = t("manual_reconnecting") + " " + next.attempt + "/" + maxRetries;
+      setTimeout(() => {
+        if (retryVersion === generation && ctx.profile()?.profile_id === profile.profile_id) {
+          void start(next);
+        }
+      }, next.delay);
+    }
+    function nextRetry() {
+      return retry && { ...retry, attempt: retry.attempt + 1 };
+    }
     current = operation;
     open.disabled = true; status.textContent = t("working"); suspend(true); back.disabled = false;
     try {
@@ -65,28 +101,30 @@ export function createManualViewer(ctx) {
       const session = await operation.opening;
       operation.session = session;
       if (version !== generation) return;
+      if (retry && retry.run !== session.browser_run_id) throw new Error(t("manual_disconnected"));
       const url = new URL(session.websocket_path, location.origin);
       if (url.origin !== location.origin || url.search || url.hash || url.pathname !== `/api/v1/ext/manual-sessions/${encodeURIComponent(session.session_id)}/ws`) throw new Error(t("manual_error"));
       const frame = h("iframe", { title: "noVNC", allowfullscreen: true, src: "/assets/ext/novnc/frame.html" });
-      const active = () => version === generation;
-      const end = key => {
-        if (!active()) return;
-        status.textContent = t(key);
-        void close();
-      };
       frame.addEventListener("manualready", async () => {
         if (!active()) return;
         try {
           const rfb = await frame.contentWindow.startManual(
             url.pathname, active,
-            () => { if (active()) status.textContent = t("manual_connected"); },
-            () => end("manual_disconnected"), () => end("manual_error"),
+            () => {
+              if (!active()) return;
+              retry = null;
+              operation.stayManual = true;
+              status.textContent = t("manual_connected");
+            },
+            delay => end(t("manual_disconnected"), delay === null ? nextRetry() :
+              { run: session.browser_run_id, delay, attempt: 1 }),
+            () => end(t("manual_error")),
           );
           if (active()) session.rfb = rfb;
           else rfb?.disconnect();
-        } catch { end("manual_error"); }
+        } catch { end(t("manual_error"), nextRetry()); }
       }, { once: true });
-      frame.onerror = () => end("manual_error");
+      frame.onerror = () => end(t("manual_error"), nextRetry());
       host.replaceChildren(frame);
       let checking = false;
       timer = setInterval(async () => {
@@ -94,18 +132,23 @@ export function createManualViewer(ctx) {
         checking = true;
         try {
           const state = await operation.request("GET", `/ext/manual-sessions/${encodeURIComponent(session.session_id)}`);
-          if (version === generation && ["closed", "closing", "recovering"].includes(state.state)) { status.textContent = t("manual_disconnected"); void close(); }
-        } catch (error) { if (version === generation) { status.textContent = error.message; void close(); } }
+          if (["closed", "closing", "recovering"].includes(state.state)) end(t("manual_disconnected"));
+        } catch (error) {
+          // A failed status check says nothing about the live RFB connection.
+          if ([403, 404, 409, 410].includes(error.status)) end(t("manual_disconnected"));
+        }
         finally { checking = false; }
       }, 2000);
     } catch (error) {
-      if (version === generation) { status.textContent = error.message; await close(); }
+      const transient = error instanceof TypeError || error.status >= 500 ||
+        [408, 429].includes(error.status) || error.code === "MANUAL_SESSION_BUSY";
+      await end(error.message, transient ? nextRetry() : null);
     }
   }
-  open.onclick = start;
+  open.onclick = () => start();
   back.onclick = () => close(true, "back");
   return {
-    close, labels,
+    start, close, labels,
     reset() {
       ++generation; clearInterval(timer); timer = null;
       disconnect(current?.session); current = null; closing = null;

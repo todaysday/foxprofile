@@ -169,7 +169,11 @@ Protected mode là tính năng fork bổ sung, tùy chọn và mặc định t�
 
 Trong Viewer Camoufox của chế độ cá nhân, vòng tròn đánh dấu vị trí nhấp trong lúc chờ. Con trỏ giữ vị trí khi đổi tab trong cùng cửa sổ. Vị trí cập nhật theo ảnh và mỗi giây khi thao tác kéo dài. Kéo rồi thả thanh cuộn bên phải để di chuyển trong trang chính. Bật **Đảo chiều cuộn** trong phần chỉnh sửa profile để đảo chiều cuộn dọc bằng chuột và bàn di chuột trong Viewer. Cuộn ngang và kéo thanh cuộn vẫn như cũ. Dấu tích hoặc dấu nhân cho biết kết quả lệnh. Khi có nhiều tab, nhấn × cạnh tiêu đề để đóng tab đó. Tab cuối cùng luôn được giữ lại.
 
+Trong Viewer Camoufox cá nhân, nhấp đúp trong 450 ms để gửi một lệnh nhấp đúp. Dấu nhấp xuất hiện ngay. Nhấp chuột giữa để mở liên kết theo cài đặt trình duyệt. Nhấp chuột phải để xem menu của trang. Với menu gốc của trình duyệt, bảng điều khiển tự mở noVNC được bảo vệ trên máy có xwininfo và xprop. Sau khi chọn mục hoặc đóng menu, nhấn nút quay lại Viewer để thoát noVNC. Cuộn bằng chuột hoặc bàn di chuột giữ nguyên vị trí con trỏ từ xa.
+
 Với virtual Camoufox run được hỗ trợ trên Linux, **Mở trong noVNC** dùng Viewer hiện tại cùng browser/display đang chạy. Mỗi installation chỉ có một manual session tạm thời. **Quay lại** đóng quyền điều khiển thủ công, nhả phím/nút đang giữ và khôi phục Viewer thường, đồng thời để browser tiếp tục chạy. Phát hiện mất kết nối và cleanup dùng chung tối đa 60 giây (20 giây phát hiện, 40 giây cleanup). FoxProfile không gửi thông điệp cho agent, không đánh giá kết quả CAPTCHA và không thêm Pause/Resume; hãy tự báo agent khi sẵn sàng. Chrome vẫn có các thao tác quản lý được cấp quyền và capacity; chưa hỗ trợ noVNC thủ công.
+
+Tự động kết nối lại được bật mặc định. Khi mất kết nối đột ngột, bảng điều khiển yêu cầu phiên mới tối đa ba lần, mỗi lần cách nhau 5 giây. Có thể đổi thời gian chờ trong noVNC hoặc quay về Viewer để hủy.
 
 Mở **Bộ nhớ tạm** trên thanh điều khiển noVNC bên trái. Dán vào ô văn bản rồi dán trong trình duyệt từ xa. Khi sao chép từ xa, nội dung hiện trong cùng ô. Chọn văn bản và nhấn Ctrl+C hoặc ⌘C để sao chép về máy. Thoát noVNC sẽ xóa ô này. Cài [trình hỗ trợ Unicode](docs/EXTENSION_DEPLOY.md#unicode-clipboard) để truyền UTF-8. Giới hạn 256 KiB mỗi lần.
 

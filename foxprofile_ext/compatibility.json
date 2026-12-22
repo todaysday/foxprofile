@@ -6255,6 +6255,28 @@
       "covering_test": "tests/test_ext_files_http.py::test_personal_profile_isolation_and_service_rejected"
     },
     {
+      "key": "HTTP POST /api/v1/ext/profiles/{profile_id}/viewer-pointer",
+      "endpoint": "foxprofile_ext.manual.http.viewer_pointer",
+      "dependencies": [
+        "src.api.dependencies.get_request_principal",
+        "src.api.dependencies.require_cookie_csrf"
+      ],
+      "classification": "protected",
+      "purpose": "Current personal/service principal; per-profile facade authorization and CSRF on cookie mutations.",
+      "covering_test": "tests/test_ext_api_access.py::test_viewer_pointer_access"
+    },
+    {
+      "key": "HTTP POST /api/v1/ext/profiles/{profile_id}/viewer-scroll",
+      "endpoint": "foxprofile_ext.manual.http.viewer_scroll",
+      "dependencies": [
+        "src.api.dependencies.get_request_principal",
+        "src.api.dependencies.require_cookie_csrf"
+      ],
+      "classification": "protected",
+      "purpose": "Current personal/service principal; per-profile facade authorization and CSRF on cookie mutations.",
+      "covering_test": "tests/test_ext_api_access.py::test_viewer_scroll_access"
+    },
+    {
       "key": "HTTP POST /api/v1/ext/profiles/{profile_id}/manual-sessions",
       "endpoint": "foxprofile_ext.manual.http.open_session",
       "dependencies": [
@@ -6500,6 +6522,8 @@
     "foxprofile_ext/files/worker_http.py:push_download:router.post('/{transfer_id}')",
     "foxprofile_ext/manual/http.py:close_session:router.delete('/manual-sessions/{session_id}', dependencies=[Depends(require_cookie_csrf)])",
     "foxprofile_ext/manual/http.py:open_session:router.post('/profiles/{profile_id}/manual-sessions', dependencies=[Depends(require_cookie_csrf)])",
+    "foxprofile_ext/manual/http.py:viewer_scroll:router.post('/profiles/{profile_id}/viewer-scroll', dependencies=[Depends(require_cookie_csrf)])",
+    "foxprofile_ext/manual/http.py:viewer_pointer:router.post('/profiles/{profile_id}/viewer-pointer', dependencies=[Depends(require_cookie_csrf)])",
     "foxprofile_ext/manual/http.py:session_status:router.get('/manual-sessions/{session_id}')",
     "foxprofile_ext/manual/http.py:session_websocket:router.websocket('/manual-sessions/{session_id}/ws')",
     "foxprofile_ext/manual/http.py:viewer_cursor:router.get('/profiles/{profile_id}/viewer-cursor')",
@@ -6579,6 +6603,7 @@
     "src/api/routes/proxy.py:geo_check:router.post('/geo-check', response_model=GeoCheckResponse)"
   ],
   "launch_calls": [
+    "foxprofile_ext/manual/popup.py:native_popup.query:asyncio.create_subprocess_exec",
     "foxprofile_ext/viewer_control.py:_read_private_clipboard:asyncio.create_subprocess_exec",
     "chrome_engine/__main__.py:_engine:engine.ChromeEngine",
     "chrome_engine/__main__.py:main:asyncio.run",

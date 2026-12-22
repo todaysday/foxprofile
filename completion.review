@@ -1044,3 +1044,9 @@ Verified 96 backend and Viewer tests passed, one skipped. The focused manual pan
 The protected persistent launch sets defaults for EME and the GMP updater and enables both plugins with the bundled download metadata fallback. Explicit launch preferences take priority. The browser handles downloads, verification, update intervals and storage. No binaries are bundled.
 
 A fresh temporary profile on Datalix running Camoucat with the same preferences on about:blank downloaded both Linux libraries within 28 seconds. Removed the temporary profile. This checks installation only. DRM playback was not tested. The launch tests cover preserved preferences and explicit EME opt-out.
+
+## Shared Camoucat media seed
+
+New profiles copy only the plugin payloads from a read-only directory next to the browser executable. Staging prevents partial copies. Existing profiles and plugin directories are untouched. The browser still handles updates and missing components.
+
+On Datalix two clean profiles with networking disabled exposed H.264 and created Widevine MediaKeys. Reopening the first profile worked without seeding again. A separate offline run through the deployed FoxProfile Playwright facade also passed. No protected stream or license service was tested.

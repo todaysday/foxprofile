@@ -420,3 +420,9 @@ Released under the [MIT License](LICENSE). Copyright (c) 2026 chienbm98.
 - The [Camoufox](https://github.com/daijro/camoufox) browser by daijro.
 - [fingerprint-chromium](https://github.com/adryfish/fingerprint-chromium) by adryfish for the Chrome engine (BSD-3).
 - The [Be Vietnam Pro](https://github.com/bettergui/BeVietnamPro) and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) fonts, SIL Open Font License (`src/assets/fonts/`).
+
+### Local Camoucat media seed
+
+For Linux installations, an administrator can populate a read-only `foxprofile-gmp/` next to the Camoucat executable. Use a clean, disposable profile started with that exact build and its built-in updater. Copy only the installed `gmp-widevinecdm/<version>/` and `gmp-gmpopenh264/<version>/` plugin files. Write their matching `media.gmp-widevinecdm.abi` and `media.gmp-gmpopenh264.abi` value to the single text file `foxprofile-gmp/abi`. Keep one version per component. Keep the directory owned by the administrator and outside version control. Never copy a user's preferences, site data or license storage.
+
+Fresh profiles receive private copies. Existing profiles keep their installed versions. Missing components use the built-in updater. Prepare a new seed when installing a different browser build.

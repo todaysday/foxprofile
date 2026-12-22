@@ -14,6 +14,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
+from ..media import seed_media
 from .storage import (
     _DIRECTORY_FLAGS,
     _FILE_FLAGS,
@@ -364,6 +365,7 @@ class _NativeBrowserTypeFacade:
             prefs.setdefault(f"media.{plugin}.enabled", True)
             # Include bundled download metadata when the update service omits a plugin.
             prefs.setdefault(f"media.{plugin}.forceInstall", True)
+        seed_media(Path(user_data_dir), options.get("executable_path"), prefs)
         options["firefox_user_prefs"] = prefs
         return await launch_persistent_context_native(self._browser_type, user_data_dir, **options)
 

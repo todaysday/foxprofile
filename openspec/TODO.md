@@ -1,5 +1,10 @@
 # OpenSpec TODO
 
+- [ ] Recheck the original Viewer latency comparison with the actual click-at route verified on each trial. Desktop automation can send drag gestures even when asked to click.
+- [x] Review the 16 core files changed from 3b0bf87 through 6fd7ab3. Extract Viewer assets, WebP, capture, clipboard, Auto and uBlock policy into foxprofile_ext. Keep native CLI flags, API routes, schema fields, desktop widgets and engine imports in their host modules.
+- [x] Add Viewer tab closing with a stale-list check and keep the last tab open.
+- [ ] Evaluate stable tab identifiers for concurrent control. The index-based API cannot distinguish identical tabs or changes between validation and deletion.
+
 - [ ] Separate cold click dispatch, capture and display time on Datalix. Repeat noVNC measurements with matched CPU load and a longer sample before claiming a gain.
 - [x] Compare direct, Tailscale and relay routes and verify live noVNC parameters on test-windows.
 

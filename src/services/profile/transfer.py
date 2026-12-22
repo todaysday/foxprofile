@@ -6,8 +6,10 @@ import stat
 import zipfile
 from datetime import datetime
 
+from foxprofile_ext.profile_defaults import pin_auto_resolution
+
 from ...core.logging import get_logger
-from ...models.profile import ENGINES, RESOLUTIONS, Profile, resolve_resolution
+from ...models.profile import ENGINES, RESOLUTIONS, Profile
 from ...utils.validation import (
     valid_or_none,
     validate_locale,
@@ -15,7 +17,7 @@ from ...utils.validation import (
     validate_proxy_format,
     validate_timezone,
 )
-from ..browser.fingerprint import IDENTITY_FILES, saved_resolution
+from ..browser.fingerprint import IDENTITY_FILES
 
 logger = get_logger("profile.transfer")
 _PROFILE_META_MAX_BYTES = 1024 * 1024
@@ -418,10 +420,7 @@ def import_from_zip(
                     with zipf.open(file) as src, target_path.open("xb") as dst:
                         shutil.copyfileobj(src, dst, _COPY_CHUNK_SIZE)
 
-            if profile.engine == "camoufox" and profile.resolution == "auto":
-                profile.resolution = saved_resolution(
-                    pathlib.Path(data_dir) / name
-                ) or resolve_resolution("auto", profile.engine, profile.os_type)
+            pin_auto_resolution(profile, pathlib.Path(data_dir) / name)
             logger.info("Imported profile from zip: %s", name)
             return True, profile
     except zipfile.BadZipFile:

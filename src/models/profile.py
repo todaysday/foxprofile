@@ -1,11 +1,8 @@
-import logging
 from dataclasses import asdict, dataclass
-from secrets import choice
 from uuid import uuid4
 
 # Browser engines a profile can run on. A profile keeps its engine for life:
 # the two keep incompatible browser data in the same directory.
-logger = logging.getLogger(__name__)
 ENGINES = ("camoufox", "chrome")
 RESOLUTIONS_BY_OS = {
     "windows": (
@@ -115,41 +112,6 @@ def preset_resolutions(preset: str, os_type: str) -> tuple[str, ...]:
         return (min_w is None or width >= min_w) and (max_w is None or width <= max_w)
 
     return tuple(size for size in RESOLUTIONS_BY_OS[os_type] if within_bounds(size))
-
-
-def resolve_resolution(resolution: str, engine: str, os_type: str) -> str:
-    """Resolve a creation preset once to an OS-supported concrete size."""
-    if engine not in ENGINES or os_type not in RESOLUTIONS_BY_OS:
-        raise ValueError("Invalid profile engine or OS")
-    if engine == "chrome":
-        if resolution != "auto":
-            raise ValueError("Chrome supports only automatic resolution")
-        return resolution
-    if resolution == "auto":
-        candidates = RESOLUTIONS_BY_OS[os_type]
-    elif resolution in RESOLUTIONS:
-        return resolution
-    elif resolution in RESOLUTION_PRESETS:
-        candidates = preset_resolutions(resolution, os_type)
-    else:
-        raise ValueError("Invalid resolution for engine")
-    if not candidates:
-        raise ValueError("No supported resolution for preset and OS")
-    min_w, max_w = RESOLUTION_PRESETS.get(resolution, (None, None))
-    try:
-        from camoucat.fingerprints import Screen, generate_fingerprint
-
-        fingerprint = generate_fingerprint(
-            os=os_type,
-            screen=Screen(min_width=min_w, max_width=max_w),
-        )
-        screen = fingerprint["screen"]
-        selected = f"{screen['width']}x{screen['height']}"
-        if selected in candidates:
-            return selected
-    except (ImportError, OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
-        logger.warning("Resolution generator unavailable: %s", error)
-    return choice(candidates)
 
 
 @dataclass

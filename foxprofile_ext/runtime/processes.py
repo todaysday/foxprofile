@@ -96,9 +96,10 @@ class RuntimeSupervisor:
         """Return a Popen-compatible supervisor handle for BrowserLauncher."""
         run = self.ledger.get(BrowserRunRefDTO(profile_id, run_id))
         automation = run is not None and run.automation_mode
-        return self._spawn(
-            profile, profile_id, run_id, runner_command(profile, automation=automation)
-        )
+        command = runner_command(profile, automation=automation)
+        if not automation and profile.engine == "camoufox" and Path(command[1]).name == "runner.py":
+            command[1:2] = ["-m", "foxprofile_ext.viewer_runner"]
+        return self._spawn(profile, profile_id, run_id, command)
 
     def prepare_browser(self, profile: Profile, profile_id: str, run_id: str) -> None:
         """Prepare one admitted browser launch before the catalog lock is reacquired."""

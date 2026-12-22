@@ -947,6 +947,9 @@ def test_production_app_serves_offline_panel_and_transitive_novnc_assets(monkeyp
     for asset in (
         "panel.js",
         "panel-manual.js",
+        "panel-viewer.js",
+        "panel-viewer.css",
+        "panel-cursor.js",
         "panel.css",
         "novnc/core/rfb.js",
         "novnc/core/display.js",
@@ -1400,3 +1403,86 @@ def test_standard_viewer_profile_clipboard(panel_page):
     area.wait_for(state="visible")
     page.locator("#v-close").click()
     assert area.input_value() == ""
+
+
+def test_viewer_cursor_during_click(panel_page):
+    page, _ = panel_page
+    login(page, "user")
+    page.route("**/page/screenshot", lambda route: route.fulfill(
+        content_type="image/svg+xml",
+        body='<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"/>',
+    ))
+    page.evaluate("""() => {
+        const send = window.fetch;
+        window.samples = 0;
+        window.fetch = (url, options) => {
+            if (url.endsWith('/page/click-at')) return new Promise(resolve => {
+                window.finish = () => resolve(Response.json({}));
+            });
+            if (url.endsWith('/ext/profiles/profile-a/viewer-cursor')) {
+                samples++;
+                return Promise.resolve(Response.json({x: 800, y: 450}));
+            }
+            return send(url, options);
+        };
+    }""")
+    page.get_by_role("button", name="View screen: Fixture A", exact=True).click()
+    page.wait_for_function("document.querySelector('#v-screen').naturalWidth === 1600")
+    screen = page.locator("#v-screen")
+    screen.click(position={"x": 50, "y": 50})
+    page.wait_for_function("typeof window.finish === 'function'")
+    assert page.evaluate("samples") == 0
+    cursor = page.locator(".viewer-cursor")
+    cursor.wait_for(state="visible", timeout=4000)
+    assert page.locator(".click-feedback").count() == 1
+    rect, pos = screen.bounding_box(), cursor.bounding_box()
+    assert pos["x"] == pytest.approx(rect["x"] + rect["width"] / 2, abs=1)
+    assert pos["y"] == pytest.approx(rect["y"] + rect["height"] / 2, abs=1)
+    page.evaluate("finish()")
+    cursor.wait_for(state="detached")
+    page.locator(".click-feedback.success").wait_for()
+    count = page.evaluate("samples")
+    page.wait_for_timeout(1100)
+    assert page.evaluate("samples") == count
+
+
+def test_viewer_close_tab(panel_page):
+    page, _ = panel_page
+    login(page, "user")
+    titles = ["One", "Two", "Three"]
+    active = 0
+    commands = []
+
+    def tabs(route):
+        nonlocal active
+        method = route.request.method
+        path = route.request.url.split("/page/tabs")[1]
+        if method != "GET":
+            commands.append((method, path))
+            assert route.request.headers["x-csrf-token"]
+            if method == "DELETE":
+                titles.pop(int(path[1:]))
+                active = len(titles) - 1
+            else:
+                active = int(path.split("/")[1])
+        route.fulfill(json={"tabs": [
+            {"index": i, "title": name, "url": f"https://example.org/{name}", "active": i == active}
+            for i, name in enumerate(titles)
+        ]})
+
+    page.route("**/browser/id%3Aprofile-a/page/tabs**", tabs)
+    page.get_by_role("button", name="View screen: Fixture A", exact=True).click()
+    close = page.get_by_role("button", name="Close tab: Two", exact=True)
+    close.wait_for(timeout=5000)
+    titles[1] = "Replacement"
+    close.click()
+    page.get_by_role("button", name="Close tab: Replacement").wait_for(timeout=5000)
+    assert not commands
+    page.get_by_role("button", name="Close tab: Replacement").click()
+    page.wait_for_function("document.querySelectorAll('.tab-close').length === 2", timeout=5000)
+    assert commands == [("DELETE", "/1"), ("POST", "/0/select")]
+    assert page.locator("#v-tabs .active").inner_text() == "One"
+    page.get_by_role("button", name="Close tab: One").click()
+    page.wait_for_function("!document.querySelector('.tab-close')", timeout=5000)
+    assert page.locator("#v-tabs .active").inner_text() == "Three"
+    assert commands[-1] == ("DELETE", "/0")

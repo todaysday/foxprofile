@@ -1323,3 +1323,23 @@ def test_viewer_webp_capture_and_click_recheck_access(api, monkeypatch):
     assignments.revoke("user-a", "id-a")
     assert client.post(base + "click-at", headers=headers, json=point).status_code == 404
     assert len(calls) == 3
+
+
+def test_viewer_cursor_access(api, monkeypatch):
+    client, _, assignments, _, launcher = api
+    path = "/api/v1/ext/profiles/id-a/viewer-cursor"
+    assert client.get(path).status_code == 401
+    _login(client, "alice")
+    calls = []
+
+    def control(name, action, params):
+        calls.append((name, action, params))
+        return {"x": 52, "y": 78}
+
+    monkeypatch.setattr(launcher, "control", control)
+    response = client.get(path)
+    assert response.json() == {"x": 52, "y": 78}
+    assert response.headers["cache-control"] == "no-store"
+    assignments.revoke("user-a", "id-a")
+    assert client.get(path).status_code == 404
+    assert calls == [("profile-a", "viewer_cursor", {})]

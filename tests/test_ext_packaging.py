@@ -99,6 +99,9 @@ def test_archives_include_complete_runtime_only(distributions):
     assert {
         "foxprofile_ext/assets/panel.js",
         "foxprofile_ext/assets/panel-manual.js",
+        "foxprofile_ext/assets/panel-viewer.js",
+        "foxprofile_ext/assets/panel-viewer.css",
+        "foxprofile_ext/assets/panel-cursor.js",
         "foxprofile_ext/assets/panel.css",
     } <= expected
     with zipfile.ZipFile(next(output.glob("*.whl"))) as wheel:

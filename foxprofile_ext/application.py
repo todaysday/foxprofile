@@ -33,6 +33,7 @@ from .dto import PrincipalDTO, PrincipalKind, ProfileRefDTO, Role
 from .errors import DomainError, ErrorCode
 from .locking import catalog_lock
 from .policy import require_admin, require_personal, require_profile_access, require_service
+from .profile_defaults import resolve_ublock
 from .request_context import principal_scope
 from .run_contracts import RunCoordinator, RunLaunchResult, RunStatusResult
 from .storage.capacity import CapacityLedger
@@ -419,10 +420,10 @@ class ProtectedApplication:
         ublock_enabled: bool | None = None,
     ) -> Profile:
         """Create one profile and its ordinary creator grant under the catalog lock."""
-        if ublock_enabled is None:
-            ublock_enabled = engine == "chrome"
-        if type(ublock_enabled) is not bool or (engine == "chrome" and not ublock_enabled):
-            raise DomainError(ErrorCode.VALIDATION_ERROR)
+        try:
+            ublock_enabled = resolve_ublock(engine, ublock_enabled)
+        except ValueError as error:
+            raise DomainError(ErrorCode.VALIDATION_ERROR) from error
         if os_type is None:
             os_type = "windows" if engine == "chrome" else "linux"
         self._validate_profile_fields(

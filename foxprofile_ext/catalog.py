@@ -5,12 +5,12 @@ import time
 import uuid
 from pathlib import Path
 
-from src.models.profile import Profile, resolve_resolution
-from src.services.browser.fingerprint import saved_resolution
+from src.models.profile import Profile
 from src.services.profile.manager import ProfileManager
 from src.services.profile.transfer import read_profile_meta
 
 from .locking import catalog_lock
+from .profile_defaults import pin_auto_resolution
 from .storage.automation import AutomationSessionDAO
 from .storage.dao import (
     AssignmentDAO,
@@ -58,13 +58,8 @@ class ProfileCatalog:
             )
             changed = self._repair_ids(raw)
             for profile in self.manager.profiles.values():
-                if profile.engine != "camoufox" or profile.resolution != "auto":
-                    continue
-                directory = self.manager.data_dir / profile.name
-                profile.resolution = saved_resolution(directory) or resolve_resolution(
-                    "auto", profile.engine, profile.os_type
-                )
-                changed = True
+                if pin_auto_resolution(profile, self.manager.data_dir / profile.name):
+                    changed = True
             if changed:
                 operation_id = str(uuid.uuid4())
                 first = next(iter(self.manager.profiles.values()))

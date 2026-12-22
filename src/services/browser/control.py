@@ -7,10 +7,8 @@ stdout as "CONTROL:<port>:<token>" so the launcher can forward API calls.
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import math
-import os
 import re
 import secrets
 from typing import Any
@@ -69,40 +67,6 @@ def _truncate(text: str, limit: int) -> tuple[str, bool]:
     if len(text) <= limit:
         return text, False
     return text[:limit], True
-
-
-async def _read_private_clipboard(display: str) -> str:
-    """Never use the server desktop or a display supplied by an API client."""
-    if not re.fullmatch(r":\d+", display) or not os.environ.get("XAUTHORITY"):
-        raise ControlError("Private clipboard unavailable")
-    try:
-        process = await asyncio.create_subprocess_exec(
-            "/usr/bin/xclip",
-            "-display",
-            display,
-            "-selection",
-            "clipboard",
-            "-target",
-            "UTF8_STRING",
-            "-out",
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
-        try:
-            async with asyncio.timeout(3):
-                try:
-                    await process.stdout.readexactly(4 * MAX_TEXT + 1)
-                except asyncio.IncompleteReadError as end:
-                    if await process.wait():
-                        return ""
-                    return end.partial.decode("utf-8")
-                raise ControlError("Clipboard text exceeds the limit")
-        finally:
-            if process.returncode is None:
-                process.kill()
-                await process.communicate()
-    except (OSError, TimeoutError, UnicodeError):
-        raise ControlError("Could not read the profile clipboard") from None
 
 
 class PageController:
@@ -201,13 +165,9 @@ class PageController:
         else:
             await page.mouse.click(x, y)
         if include_frame:
-            # The click has already succeeded. A navigation can interrupt capture.
-            from playwright.async_api import Error as PlaywrightError
+            from foxprofile_ext.viewer_control import capture_after_click
 
-            try:
-                return await self.screenshot(viewer=True)
-            except PlaywrightError:
-                return {"frame_pending": True}
+            return await capture_after_click(page)
         return await self._describe(page)
 
     async def gesture(
@@ -295,36 +255,9 @@ class PageController:
             await field.dispose()
 
     async def clipboard(self, selection: bool = False) -> dict[str, str]:
-        """Read an explicit selection or this run's private X11 clipboard."""
-        if selection or not self._private_display:
-            page = await self._page()
-            frame = page.main_frame
-            while frame.child_frames:
-                active = await frame.evaluate_handle("document.activeElement")
-                try:
-                    element = active.as_element()
-                    focused = await element.content_frame() if element else None
-                finally:
-                    await active.dispose()
-                if not focused:
-                    break
-                frame = focused
-            text = await frame.evaluate(
-                """limit => {
-                const el = document.activeElement;
-                if (el?.type === 'password') return '';
-                const value = typeof el?.selectionStart === 'number'
-                    ? el.value.slice(el.selectionStart, el.selectionEnd)
-                    : window.getSelection()?.toString() || '';
-                return value.slice(0, limit + 1);
-            }""",
-                MAX_TEXT,
-            )
-        else:
-            text = await _read_private_clipboard(self._private_display)
-        if not isinstance(text, str) or len(text) > MAX_TEXT:
-            raise ControlError("Clipboard text exceeds the limit")
-        return {"text": text}
+        from foxprofile_ext.viewer_control import read_clipboard
+
+        return await read_clipboard(self, selection)
 
     async def keyboard_type(self, text: str) -> dict[str, Any]:
         """Type into whatever element has focus."""
@@ -347,8 +280,9 @@ class PageController:
                     f"{MAX_FULL_PAGE_HEIGHT}px. Scroll and take viewport screenshots instead.",
                 )
         if viewer:
-            png = await page.screenshot(type="png", scale="css", timeout=1800)
-            return {"png_base64": base64.b64encode(png).decode()}
+            from foxprofile_ext.viewer_control import capture_frame
+
+            return await capture_frame(page)
         png = await page.screenshot(full_page=full_page, type="png", scale="css")
         return {**await self._describe(page), "png_base64": base64.b64encode(png).decode()}
 

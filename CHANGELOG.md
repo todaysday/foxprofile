@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+- Close individual Viewer tabs with × while keeping the last tab open. / Đóng từng tab trong Viewer bằng nút × và giữ lại tab cuối cùng.
+
+- In the personal Camoufox Viewer, a ring marks the target while a click is pending. For longer clicks the arrow shows the last mouse position sampled once per second when Myuri exposes it. A check or cross marks the command result. / Trong Viewer Camoufox của chế độ cá nhân, vòng tròn đánh dấu vị trí nhấp trong lúc chờ. Nếu thao tác kéo dài, mũi tên hiển thị vị trí chuột do Myuri cung cấp mỗi giây. Dấu tích hoặc dấu nhân cho biết kết quả lệnh.
+
 - Camoufox Auto now selects a concrete resolution at creation. The protected catalog and imported archives use the saved screen size for existing Auto profiles. Chrome retains its own resolution policy.
 
 ### Changed / Thay đổi

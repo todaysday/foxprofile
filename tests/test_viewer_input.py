@@ -9,7 +9,16 @@ import pytest
 @pytest.fixture
 def viewer():
     playwright = pytest.importorskip("playwright.sync_api")
-    html = (Path(__file__).resolve().parents[1] / "src/web/index.html").read_text()
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "src/web/index.html").read_text()
+    assets = root / "foxprofile_ext/assets"
+    html = html.replace(
+        '<script src="/assets/ext/panel-viewer.js"></script>',
+        "<script>" + (assets / "panel-viewer.js").read_text() + "</script>",
+    ).replace(
+        '<link rel="stylesheet" href="/assets/ext/panel-viewer.css">',
+        "<style>" + (assets / "panel-viewer.css").read_text() + "</style>",
+    )
     html = html.split("(async () => {\n  applyI18n();")[0] + "</script></body></html>"
     with playwright.sync_playwright() as runner:
         options = {"headless": True}

@@ -8,9 +8,11 @@ import threading
 import time
 import uuid
 
+from foxprofile_ext.profile_defaults import resolve_resolution, resolve_ublock
+
 from ...core.config import DATA_DIR, PROFILES_FILE
 from ...core.logging import get_logger
-from ...models.profile import ENGINES, RESOLUTIONS, Profile, resolve_resolution
+from ...models.profile import ENGINES, RESOLUTIONS, Profile
 from ...utils.validation import (
     valid_or_none,
     validate_locale,
@@ -157,10 +159,7 @@ class ProfileManager:
         with self._lock:
             if self._find_by_casefold(name) is not None:
                 return False
-            if ublock_enabled is None:
-                ublock_enabled = engine == "chrome"
-            if type(ublock_enabled) is not bool or (engine == "chrome" and not ublock_enabled):
-                raise ValueError("Invalid ublock_enabled for engine")
+            ublock_enabled = resolve_ublock(engine, ublock_enabled)
             resolution = resolve_resolution(resolution, engine, os_type)
             # Create directory before touching profiles.json so a mkdir failure
             # does not leave an entry with no data dir on disk.

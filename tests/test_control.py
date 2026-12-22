@@ -267,11 +267,11 @@ def test_keyboard_type_uses_focused_keyboard_without_overriding_delays(typing_co
 
 
 def test_clipboard_never_uses_host_display(monkeypatch):
-    from src.services.browser import control
+    from foxprofile_ext import viewer_control
 
     monkeypatch.setenv("DISPLAY", ":0")
     read = AsyncMock(return_value="Київ 🎉")
-    monkeypatch.setattr(control, "_read_private_clipboard", read)
+    monkeypatch.setattr(viewer_control, "_read_private_clipboard", read)
     context = FakeContext()
     context.pages[0].main_frame = SimpleNamespace(
         child_frames=[], evaluate=AsyncMock(return_value="")

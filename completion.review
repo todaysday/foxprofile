@@ -966,3 +966,25 @@ Chrome on Mac, public panel, test-windows at 1280x720. A temporary page alternat
 Nine loopback requests per version on the color page gave medians of 646 ms for separate click and PNG capture without the client pause and 863 ms for the combined WebP response. Server processing did not improve in these samples. A text frame took 90054 bytes as PNG and 36074 bytes as WebP. Direct public ping averaged 187 ms and direct Tailscale 194 ms. Mac-to-relay plus relay-to-Datalix averages suggest roughly 332 ms via Voyar, 367 via ServerPoint and 231 via UACore. These are estimates, not forwarded traffic tests. Routing unchanged.
 
 Local focused suites reported 86 passed and 59 skipped, with 22 passing in a subsequent overlapping Viewer run. Linux manual suites had 92 passed, 16 skipped and one fixture directory permission error. After creating a writable logs directory in the isolated test copy, that test passed separately.
+
+## Upstream boundary audit
+
+Scope is the four commits after the 3b0bf87 upstream merge through 6fd7ab3. The net diff includes 15 files in src and one in chrome_engine. The browser dependency migration (8d5cd95) touches launch, proxy and fingerprint code in both trees. Clipboard support (5071525) changes the runner, control, page routes and web panel. The three-platform verification (adf29f2) adds tests. The latest performance and defaults change (6fd7ab3) edits ten src files for WebP, click capture, Viewer refresh, Auto and uBlock. Its noVNC tuning lives in foxprofile_ext/manual. Standalone desktop and API behavior depends on several of these core changes. No previous features were reverted or migrated as part of this audit.
+
+The prior desktop timing estimates did not check the HTTP action for each sample. A later live test observed gesture requests from the same desktop click tool. Do not rely on the 51% figure as a verified click-at improvement. Loopback benchmarks explicitly used click-at and are separate.
+
+## Viewer cursor
+
+All new runtime code is in foxprofile_ext. The interactive Camoufox child runs the original runner with a process-local controller subclass. The controller samples the current Myuri Actions cursor without a browser evaluation or screenshot. Automation and Chrome retain their original launch paths. The personal GET route reauthorizes the profile on every sample. The panel cancels polling on completion or marker removal. The optional private attribute _camoucore_actions may change upstream. Verify the actual runner entry point, controller dispatch, page binding and Viewer marker after upgrades.
+
+Thirteen focused tests passed, including protected route inventory, assignment revocation, missing driver data, a pending asynchronous click, scaled cursor position and cleanup. Live verification distinguished desktop-generated drag gestures from a confirmed click-at request. Four intermediate positions arrived on a long click. After removing temporary instrumentation, three frames confirmed the target ring, separate pointer and completion check. The profile fingerprint digest matched the original.
+
+## Viewer tabs and upstream extraction
+
+The Viewer script and styles now ship as panel-viewer assets and load in both modes. Tab closing uses the existing authorized DELETE route, checks the tab list first, serializes with Viewer actions and restores the active tab after a background close. One remaining tab has no close button. The API uses indices, so simultaneous changes or indistinguishable duplicate tabs remain a limitation.
+
+The extension now owns WebP encoding and negotiation, Viewer capture and interrupted-click handling, selection and private clipboard reads, screen selection, saved-screen pinning and uBlock validation. The shell still provides markup, translation keys, API transport and lifecycle hooks. The core keeps route registration, controller dispatch, model and schema fields, desktop form bindings and native browser imports. The clipboard subprocess inventory follows the extracted helper.
+
+Verification included 75 backend passes, 85 UI passes with one skip and one stale filename assertion during the asset rename. The corrected assertion passed independently and in an overlapping 11-test run. Both archive checks passed with isolated packaging tools. On the deployed panel a temporary seventh tab closed via its own button and the original six remained. All 15 deployed files matched the staged package and the fingerprint digest was unchanged.
+
+Code Simplifier review removed the old control alias in the clipboard test so the mock explicitly targets the extension module. Runtime files remain identical to the deployed version.

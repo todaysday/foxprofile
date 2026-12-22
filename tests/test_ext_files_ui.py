@@ -29,7 +29,8 @@ def test_files_component_keeps_one_scoped_personal_api_contract():
     assert "encodeURIComponent(name)" in files
     assert "AbortController" in files and "active.abort()" in files
     assert 'error.code === "stale_run"' in files
-    assert "panel?.files?.close()" in shell
+    assert 'src="/assets/ext/panel-viewer.js"' in shell
+    assert "panel?.files?.close()" in (ASSETS / "panel-viewer.js").read_text(encoding="utf-8")
 
     assert 'binary ? "application/octet-stream" : "application/json"' in panel
     assert "body: body === undefined ? undefined : binary ? body : JSON.stringify(body)" in panel

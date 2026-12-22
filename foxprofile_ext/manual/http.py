@@ -22,6 +22,7 @@ from src.api.dependencies import (
     get_request_principal,
     require_cookie_csrf,
 )
+from src.services.browser.launcher import BrowserControlError
 
 from ..dto import PrincipalDTO
 from ..errors import DomainError, ErrorCode
@@ -64,6 +65,21 @@ def _secure_transport(connection: HTTPConnection) -> None:
         peer and host and is_loopback(peer) and is_loopback(host)
     ):
         raise HTTPException(status_code=403, detail="Manual access requires HTTPS/WSS")
+
+
+@router.get("/profiles/{profile_id}/viewer-cursor")
+def viewer_cursor(
+    profile_id: str, request: Request, principal: PrincipalDTO = Depends(get_request_principal)
+) -> JSONResponse:
+    try:
+        require_personal(principal)
+        app = request.app.state.container.protected_application
+        point = app.control_run(principal, f"id:{profile_id}", "viewer_cursor", {})
+    except DomainError as error:
+        raise domain_http_error(error) from error
+    except (BrowserControlError, RuntimeError):
+        point = None
+    return JSONResponse(point, headers={"Cache-Control": "no-store"})
 
 
 @router.post("/profiles/{profile_id}/manual-sessions", dependencies=[Depends(require_cookie_csrf)])

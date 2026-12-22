@@ -1,0 +1,51 @@
+.viewer { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; background: var(--paper-sunk); }
+.viewer-bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: var(--cover); color: var(--cover-ink); }
+.viewer-bar .icon-btn { color: var(--cover-ink); }
+.viewer-bar .icon-btn:hover { background: var(--cover-deep); color: #fff; }
+.viewer-bar b { font-weight: 600; margin: 0 6px; white-space: nowrap; }
+.viewer-bar form { display: flex; flex: 1; gap: 8px; }
+.viewer-bar input { height: 36px; border-color: var(--cover-line); background: var(--cover-deep); color: var(--cover-ink); font-family: var(--data); font-size: 12.5px; }
+.viewer-bar input:focus { border-color: var(--cover-muted); box-shadow: none; }
+.viewer-bar input::placeholder { color: var(--cover-muted); }
+.viewer-bar .btn { height: 36px; }
+.viewer-bar .btn-line { background: transparent; color: var(--cover-ink); border-color: var(--cover-line); }
+.viewer-tabs { display: flex; gap: 6px; padding: 8px 14px; overflow-x: auto; background: var(--paper); border-bottom: 1px solid var(--rule); }
+.viewer-tabs button { max-width: 220px; height: 30px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 7px; background: var(--paper-raised); color: var(--ink-2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.viewer-tabs button.active { border-color: var(--cover); color: var(--ink); font-weight: 600; }
+#viewer-options { position: fixed; margin: 0; padding: 0; border: 0; border-radius: 5px; box-shadow: 0 4px 16px #0003; }
+#viewer-options::backdrop { background: transparent; }
+#viewer-options { max-width: 90vw; max-height: 45vh; overflow: auto; }
+#viewer-options button { display: block; width: 100%; padding: 7px 14px; text-align: left; background: white; color: #222; }
+#viewer-options button:focus, #viewer-options button:hover { background: #e7efed; }
+#viewer-options button:disabled { color: #888; }
+.screen-wrap { position: relative; flex: 1; overflow: auto; display: grid; place-items: start center; padding: 18px; }
+.click-feedback { position: absolute; z-index: 2; width: 26px; height: 26px; border: 3px solid currentColor; border-radius: 50%; background: var(--paper-raised); color: var(--warn); display: grid; place-items: center; font: bold 18px sans-serif; transform: translate(-50%, -50%); pointer-events: none; }
+.click-feedback.success { color: var(--ok); }
+.click-feedback.failure { color: var(--err); }
+.screen-wrap img:not([src]) { display: none; }
+.screen-wrap img { max-width: 100%; border-radius: 8px; background: #fff; cursor: crosshair; box-shadow: 0 10px 30px -10px rgba(16,38,34,.35); }
+.viewer-type { display: flex; gap: 8px; padding: 10px 14px; background: var(--paper); border-top: 1px solid var(--rule); }
+.viewer-type .btn { height: 40px; }
+.viewer-type { flex-wrap: wrap; }
+.viewer-type input { flex: 1 1 190px; min-width: 0; }
+#v-clipboard-panel { display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: var(--paper); }
+#v-clipboard-panel textarea { flex: 1; min-width: 0; resize: vertical; }
+
+.viewer-tab { display: flex; flex: none; align-items: center; position: relative; }
+.viewer-tab > button:first-child { padding-right: 32px; }
+.viewer-tab .tab-close {
+  position: absolute;
+  right: 4px;
+  width: 23px;
+  height: 23px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-2);
+  font: 18px/1 var(--ui);
+}
+.viewer-tab .tab-close:hover, .viewer-tab .tab-close:focus-visible {
+  background: var(--paper-sunk);
+  color: var(--ink);
+}

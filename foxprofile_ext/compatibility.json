@@ -5598,6 +5598,16 @@
       "covering_test": "tests/test_ext_compatibility_gate.py::test_baseline_route_and_source_contracts"
     },
     {
+      "key": "HTTP GET /api/v1/ext/profiles/{profile_id}/viewer-cursor",
+      "endpoint": "foxprofile_ext.manual.http.viewer_cursor",
+      "dependencies": [
+        "src.api.dependencies.get_request_principal"
+      ],
+      "classification": "protected",
+      "purpose": "Personal profile access, current interactive run only, read-only cursor sample.",
+      "covering_test": "tests/test_ext_api_access.py::test_viewer_cursor_access"
+    },
+    {
       "key": "HTTP GET /api/v1/ext/profiles/{profile_id}/files",
       "endpoint": "src.api.routes.ext_files.list_files",
       "dependencies": [
@@ -6485,6 +6495,7 @@
     "foxprofile_ext/manual/http.py:open_session:router.post('/profiles/{profile_id}/manual-sessions', dependencies=[Depends(require_cookie_csrf)])",
     "foxprofile_ext/manual/http.py:session_status:router.get('/manual-sessions/{session_id}')",
     "foxprofile_ext/manual/http.py:session_websocket:router.websocket('/manual-sessions/{session_id}/ws')",
+    "foxprofile_ext/manual/http.py:viewer_cursor:router.get('/profiles/{profile_id}/viewer-cursor')",
     "foxprofile_ext/workers/http.py:automation_relay:router.websocket('/automation/{session_id}')",
     "foxprofile_ext/workers/http.py:connect_worker:router.websocket('/connect')",
     "foxprofile_ext/workers/http.py:download_snapshot:router.get('/runs/{run_id}/snapshot')",
@@ -6561,7 +6572,7 @@
     "src/api/routes/proxy.py:geo_check:router.post('/geo-check', response_model=GeoCheckResponse)"
   ],
   "launch_calls": [
-    "src/services/browser/control.py:_read_private_clipboard:asyncio.create_subprocess_exec",
+    "foxprofile_ext/viewer_control.py:_read_private_clipboard:asyncio.create_subprocess_exec",
     "chrome_engine/__main__.py:_engine:engine.ChromeEngine",
     "chrome_engine/__main__.py:main:asyncio.run",
     "chrome_engine/__main__.py:main:asyncio.run",

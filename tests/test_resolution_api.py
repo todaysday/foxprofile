@@ -1,6 +1,7 @@
 import pytest
 
 from foxprofile_ext.errors import DomainError
+from foxprofile_ext.profile_defaults import resolve_resolution
 from foxprofile_ext.storage import CapacityLedger
 from foxprofile_ext.workers.agent import _profile_from_payload
 from src.models.profile import (
@@ -8,7 +9,6 @@ from src.models.profile import (
     RESOLUTIONS_BY_OS,
     Profile,
     preset_resolutions,
-    resolve_resolution,
 )
 from tests.test_ext_api_access import _login, _mutation_headers
 
@@ -170,7 +170,7 @@ def test_auto_selects_once_and_preserves_chrome(monkeypatch):
 def test_saved_auto_uses_screen_without_regeneration(tmp_path, monkeypatch):
     import camoucat.fingerprints
 
-    from src.services.browser.fingerprint import saved_resolution
+    from foxprofile_ext.profile_defaults import saved_resolution
 
     monkeypatch.setattr(camoucat.fingerprints, "generate_fingerprint", lambda **_: pytest.fail())
     path = tmp_path / "fingerprint.json"

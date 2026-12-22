@@ -90,6 +90,7 @@ class ProfileManager:
                             )
                             else "auto",
                             "ublock_enabled": p_data.get("ublock_enabled", True),
+                            "reverse_scroll": p_data.get("reverse_scroll") is True,
                             "profile_id": p_data.get("profile_id") or str(uuid.uuid4()),
                         }
                         self.profiles[name] = Profile(**clean_data)
@@ -155,6 +156,7 @@ class ProfileManager:
         resolution: str = "auto",
         profile_id: str | None = None,
         ublock_enabled: bool | None = None,
+        reverse_scroll: bool | None = None,
     ) -> bool:
         with self._lock:
             if self._find_by_casefold(name) is not None:
@@ -177,6 +179,7 @@ class ProfileManager:
                 engine=engine,
                 resolution=resolution,
                 ublock_enabled=ublock_enabled,
+                reverse_scroll=reverse_scroll is True,
                 profile_id=profile_id or str(uuid.uuid4()),
             )
             self.profiles[name] = profile
@@ -200,6 +203,7 @@ class ProfileManager:
         new_locale: str | None = None,
         resolution: str | None = None,
         ublock_enabled: bool | None = None,
+        reverse_scroll: bool | None = None,
     ) -> bool:
         """Replace every field; a None/empty timezone or locale means automatic."""
         with self._lock:
@@ -263,6 +267,7 @@ class ProfileManager:
                 profile.locale,
                 profile.resolution,
                 profile.ublock_enabled,
+                profile.reverse_scroll,
             )
             profile.name = new_name
             profile.proxy = new_proxy or None
@@ -273,6 +278,8 @@ class ProfileManager:
                 profile.resolution = resolution
             if ublock_enabled is not None:
                 profile.ublock_enabled = ublock_enabled
+            if reverse_scroll is not None:
+                profile.reverse_scroll = reverse_scroll
 
             if new_name != original_name:
                 del self.profiles[original_name]
@@ -296,6 +303,7 @@ class ProfileManager:
                     profile.locale,
                     profile.resolution,
                     profile.ublock_enabled,
+                    profile.reverse_scroll,
                 ) = previous
                 raise
             logger.info("Updated profile: %s -> %s", original_name, new_name)

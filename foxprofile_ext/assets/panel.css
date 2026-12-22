@@ -42,20 +42,3 @@
   .files-row > :nth-child(4) { grid-column: 1 / -1; justify-content: flex-start; }
   .files-head > :nth-child(3) { grid-column: 1 / -1; }
 }
-
-.viewer-cursor {
-  position: absolute;
-  z-index: 3;
-  width: 18px;
-  height: 24px;
-  pointer-events: none;
-  filter: drop-shadow(0 1px 2px var(--ink));
-}
-.viewer-cursor::before, .viewer-cursor::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: var(--paper-raised);
-  clip-path: polygon(0 0, 100% 64%, 59% 67%, 81% 92%, 56% 100%, 33% 74%, 0 96%);
-}
-.viewer-cursor::after { inset: 4px 4px 3px 2px; background: var(--ink); }

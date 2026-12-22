@@ -988,3 +988,15 @@ The extension now owns WebP encoding and negotiation, Viewer capture and interru
 Verification included 75 backend passes, 85 UI passes with one skip and one stale filename assertion during the asset rename. The corrected assertion passed independently and in an overlapping 11-test run. Both archive checks passed with isolated packaging tools. On the deployed panel a temporary seventh tab closed via its own button and the original six remained. All 15 deployed files matched the staged package and the fingerprint digest was unchanged.
 
 Code Simplifier review removed the old control alias in the clipboard test so the mock explicitly targets the extension module. Runtime files remain identical to the deployed version.
+
+## Viewer scrollbar and window pointer
+
+The native Viewer scrollbar uses document metrics sent with the WebP frame. Scrollend commits the position through the existing authorized page action. The remote main document is supported. Nested scrolling regions still use wheel input. A classic scrollbar can take all the available width, leaving a zero-width spacer and no scroll range. Reserved two extra pixels, set a minimum spacer width and enabled native scrollbars in the Chromium input tests.
+
+The current Myuri point follows the interactive window across pages. The driver retains its own random first move. Each frame and long-command sample uses the same coordinates. Verified on a test profile with two temporary tabs. The first position was unset, then the new tab inherited (266, 200), switching back retained (993, 418), and Page Down kept (700, 242) after wheel input. A real scrollbar drag in the desktop panel changed the remote document offset from 556 to 3517 px. Both test tabs were removed. The focused suite passed 49 tests and the seven overlapping input and pointer checks passed again with classic scrollbars enabled.
+
+## Profile scroll direction
+
+Viewer owns the toggle and applies the direction to vertical wheel input before batching. The profile model, API and archive carry the flag together with the other profile settings. Default off. Focused tests passed for the editor, authenticated API round trip, partial edits and horizontal versus vertical input on different profiles.
+
+Code Simplifier review simplified the wheel direction assertion. All 48 focused checks passed, including the profile editor, API round trip and compatibility gate. The running test profile accepted the setting and its original value was restored.

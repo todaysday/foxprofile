@@ -18,6 +18,7 @@ class IProfileManager(Protocol):
         engine: str = "camoufox",
         resolution: str = "auto",
         ublock_enabled: bool | None = None,
+        reverse_scroll: bool | None = None,
     ) -> bool: ...
 
     def update_profile(
@@ -30,6 +31,7 @@ class IProfileManager(Protocol):
         new_locale: str | None = None,
         resolution: str | None = None,
         ublock_enabled: bool | None = None,
+        reverse_scroll: bool | None = None,
     ) -> bool: ...
 
     def delete_profile(self, name: str) -> bool: ...

@@ -440,6 +440,13 @@
             "required": false,
             "default": "None",
             "annotation": "bool | None"
+          },
+          {
+            "name": "reverse_scroll",
+            "kind": "keyword_only",
+            "required": false,
+            "default": "False",
+            "annotation": "bool"
           }
         ],
         "returns": "Profile"

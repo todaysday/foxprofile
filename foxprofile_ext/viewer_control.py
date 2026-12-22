@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import math
 import os
 import re
 from typing import Any
@@ -11,9 +12,37 @@ from playwright.async_api import Error as PlaywrightError
 from src.services.browser.control import MAX_TEXT, ControlError, PageController
 
 
-async def capture_frame(page: Any) -> dict[str, str]:
-    png = await page.screenshot(type="png", scale="css", timeout=1800)
-    return {"png_base64": base64.b64encode(png).decode()}
+def cursor_position(page: Any) -> dict[str, float] | None:
+    # Camoucore binds Myuri Actions per page. Never ask the browser to move or evaluate.
+    actions = getattr(page, "_camoucore_actions", None)
+    point = getattr(actions, "cursor", None)
+    x, y = getattr(point, "x", None), getattr(point, "y", None)
+    if not all(type(v) in (int, float) and math.isfinite(v) for v in (x, y)):
+        return None
+    return {"x": x, "y": y}
+
+
+async def _scroll_metrics(page: Any) -> list[int] | None:
+    try:
+        async with asyncio.timeout(0.45):
+            values = await page.evaluate("""() => {
+                const root = document.scrollingElement;
+                return root && [Math.round(root.scrollTop), root.clientHeight, root.scrollHeight];
+            }""")
+    except (PlaywrightError, TimeoutError):
+        return None
+    if not isinstance(values, list) or len(values) != 3:
+        return None
+    if not all(type(value) is int and 0 <= value <= 2**31 - 1 for value in values):
+        return None
+    return values
+
+
+async def capture_frame(page: Any) -> dict[str, Any]:
+    png, metrics = await asyncio.gather(
+        page.screenshot(type="png", scale="css", timeout=1800), _scroll_metrics(page)
+    )
+    return {"png_base64": base64.b64encode(png).decode(), "scroll": metrics, "cursor": cursor_position(page)}
 
 
 async def capture_after_click(page: Any) -> dict[str, Any]:

@@ -1,3 +1,14 @@
+function viewerScrollOption(profile) {
+  const vi = document.documentElement.lang === "vi";
+  const label = vi ? "Đảo chiều cuộn" : "Reverse scroll";
+  const hint = vi ? "Đảo chiều cuộn dọc của chuột và bàn di chuột trong Viewer." :
+    "Invert vertical wheel and trackpad scrolling in Viewer.";
+  return h("label", { class: "ublock-option" },
+    h("div", {}, h("strong", {}, label), h("div", { class: "hint" }, hint)),
+    h("input", { id: "f-reverse-scroll", class: "ublock-switch", type: "checkbox", role: "switch",
+      "aria-label": label, checked: profile?.reverse_scroll === true }));
+}
+
 // --- Remote viewer -----------------------------------------------------------
 let viewing = null, viewTimer = null, shotUrl = null, shotInFlight = null;
 function page(path) { return `/browser/${enc(viewing)}/page/${path}`; }
@@ -37,6 +48,9 @@ let frameSequence = 0, clickInFlight = null, refreshPending = false;
 async function displayFrame(response, viewer, sequence) {
   const frame = await response.blob();
   if (viewer !== viewerGeneration || sequence !== frameSequence || manualActive || !viewing) return;
+  syncPageScroll(response.headers.get("X-Viewer-Scroll"));
+  const [x, y] = (response.headers.get("X-Viewer-Cursor") || "").split(",").map(Number);
+  showPointer({ x, y });
   const url = URL.createObjectURL(frame);
   $("v-screen").src = url;
   if (shotUrl) URL.revokeObjectURL(shotUrl);
@@ -80,7 +94,7 @@ async function updateTabs() {
     const select = h("button", { class: tab.active ? "active" : "", title: tab.url,
       onclick: () => {
         if (viewer !== viewerGeneration) return;
-        advanceViewerGeneration();
+        advanceViewerGeneration({ keepPointer: true });
         act("POST", page(`tabs/${tab.index}/select`));
       } }, title);
     if (tabs.length < 2) return select;
@@ -99,7 +113,7 @@ function closeViewerTab(tabs, index, viewer) {
   strip.inert = true;
   actionQueue = actionQueue.then(async () => {
     if (viewer !== viewerGeneration) return;
-    const generation = advanceViewerGeneration();
+    const generation = advanceViewerGeneration({ keepPointer: true });
     try {
       // Tab indices shift when a page closes itself. Check before deleting.
       const { tabs: live } = await api("GET", page("tabs"));
@@ -143,6 +157,7 @@ function act(method, path, body, feedback = null) {
     if (click) { clickInFlight = viewer; refreshPending = false; }
     const sequence = ++frameSequence;
     try {
+      stopTracking = panel?.trackCursor?.(showPointer);
       const response = await api(method, path, body, { raw: click, frame: click });
       finishClickFeedback(feedback, true, viewer, actor);
       if (click && response.headers.get("content-type")?.startsWith("image/")) {
@@ -156,7 +171,11 @@ function act(method, path, body, feedback = null) {
         return;
       }
     } catch (e) { finishClickFeedback(feedback, false, viewer, actor); if (e.status !== 401) toast(e.message, true); }
-    finally { if (click && clickInFlight === viewer) clickInFlight = null; }
+    finally {
+      stopTracking?.();
+      stopTracking = null;
+      if (click && clickInFlight === viewer) clickInFlight = null;
+    }
     if (viewer === viewerGeneration) void updateScreen(true);
   });
   return actionQueue;
@@ -165,7 +184,7 @@ function act(method, path, body, feedback = null) {
 $("v-close").onclick = closeViewer;
 $("v-back").onclick = () => act("POST", page("back"));
 $("v-reload").onclick = () => act("POST", page("press"), { key: "F5" });
-$("v-newtab").onclick = () => { advanceViewerGeneration(); act("POST", page("tabs"), { url: null }); };
+$("v-newtab").onclick = () => { advanceViewerGeneration({ keepPointer: true }); act("POST", page("tabs"), { url: null }); };
 $("v-nav").onsubmit = (e) => { e.preventDefault(); act("POST", page("navigate"), { url: $("v-url").value.trim() }); };
 function showViewerOptions(menu, point) {
   $("viewer-options")?.remove();
@@ -194,7 +213,70 @@ function showViewerOptions(menu, point) {
   dialog.style.top = Math.max(0, Math.min(y, innerHeight - dialog.offsetHeight)) + "px";
 }
 const screen = $("v-screen");
-function advanceViewerGeneration() {
+// The local scrollbar mirrors the remote document, independently of image scaling.
+const viewport = h("div", { class: "viewer-viewport" });
+const spacer = h("div", { "aria-hidden": "true" });
+const rail = h("div", { id: "v-page-scroll", class: "hidden", tabindex: "0",
+  role: "region", "aria-controls": "v-screen" }, spacer);
+const imageWrap = screen.parentElement;
+imageWrap.before(viewport);
+viewport.append(imageWrap, rail);
+// One pointer for both frame metadata and live samples. Keep coordinates in page CSS pixels.
+const pointer = h("span", { class: "viewer-cursor", "aria-hidden": "true" });
+let pointerPoint = null, stopTracking = null;
+function showPointer(point) {
+  pointerPoint = point;
+  drawPointer();
+}
+function drawPointer() {
+  const { x, y } = pointerPoint || {};
+  if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 ||
+      x >= screen.naturalWidth || y >= screen.naturalHeight) {
+    pointer.remove();
+    return;
+  }
+  placeOnScreen(pointer, pointerPoint);
+}
+screen.addEventListener("load", drawPointer);
+new ResizeObserver(drawPointer).observe(screen);
+
+let syncedTop = 0, scrolling = false;
+
+function syncPageScroll(header) {
+  if (scrolling) return;
+  const [top, height, total] = (header || "").split(",").map(Number);
+  if (!(height > 0 && total > height && top >= 0)) {
+    rail.classList.add("hidden");
+    return;
+  }
+  rail.setAttribute("aria-label", document.documentElement.lang === "vi" ? "Cuộn trang" : "Scroll page");
+  rail.classList.remove("hidden");
+  spacer.style.height = Math.min(1000000, 100 * total / height) + "%";
+  rail.scrollTop = top / (total - height) * (rail.scrollHeight - rail.clientHeight);
+  syncedTop = rail.scrollTop;
+}
+
+rail.addEventListener("scroll", () => {
+  if (!rail.classList.contains("hidden")) scrolling = rail.scrollTop !== syncedTop;
+});
+rail.addEventListener("scrollend", () => {
+  const max = rail.scrollHeight - rail.clientHeight;
+  if (!scrolling || max <= 0 || manualActive || !viewing) return;
+  scrolling = false;
+  syncedTop = rail.scrollTop;
+  const fraction = Math.min(1, Math.max(0, syncedTop / max));
+  act("POST", page("evaluate"), { script: `() => {
+    const root = document.scrollingElement;
+    if (root) root.scrollTo({top: Math.round((root.scrollHeight - root.clientHeight) * ${fraction}), behavior: "instant"});
+  }` });
+});
+
+function advanceViewerGeneration({ keepPointer = false } = {}) {
+  stopTracking?.();
+  stopTracking = null;
+  if (!keepPointer) showPointer(null);
+  rail.classList.add("hidden");
+  scrolling = false;
   clearViewerClipboard();
   document.querySelectorAll(".click-feedback").forEach((marker) => marker.remove());
   return ++viewerGeneration;
@@ -202,12 +284,15 @@ function advanceViewerGeneration() {
 function clickFeedback(point) {
   const marker = document.createElement("span");
   marker.className = "click-feedback";
+  placeOnScreen(marker, point);
+  return marker;
+}
+function placeOnScreen(marker, point) {
   const wrap = screen.parentElement;
-  wrap.append(marker);
+  if (!marker.isConnected) wrap.append(marker);
   const rect = screen.getBoundingClientRect(), parent = wrap.getBoundingClientRect();
   marker.style.left = `${rect.left - parent.left + wrap.scrollLeft + point.x * rect.width / screen.naturalWidth}px`;
   marker.style.top = `${rect.top - parent.top + wrap.scrollTop + point.y * rect.height / screen.naturalHeight}px`;
-  return marker;
 }
 function finishClickFeedback(marker, success, viewer, actor) {
   if (!marker) return;
@@ -262,7 +347,8 @@ screen.addEventListener("wheel", (e) => {
   const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? rect.height : 1;
   if (!wheelPending) wheelPending = { viewer: viewerGeneration, path: page("gesture"), body: { kind: "wheel", ...point, deltaX: 0, deltaY: 0 } };
   wheelPending.body.deltaX = Math.max(-10000, Math.min(10000, wheelPending.body.deltaX + e.deltaX * unit * screen.naturalWidth / rect.width));
-  wheelPending.body.deltaY = Math.max(-10000, Math.min(10000, wheelPending.body.deltaY + e.deltaY * unit * screen.naturalHeight / rect.height));
+  const direction = profiles.find(p => profileLocator(p) === viewing)?.reverse_scroll ? -1 : 1;
+  wheelPending.body.deltaY = Math.max(-10000, Math.min(10000, wheelPending.body.deltaY + direction * e.deltaY * unit * screen.naturalHeight / rect.height));
   if (!wheelTimer) wheelTimer = setTimeout(flushWheel, 40);
 }, { passive: false });
 let clipboardRequest = 0;

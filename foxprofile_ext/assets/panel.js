@@ -1,4 +1,4 @@
-import { withViewerCursor } from "./panel-cursor.js";
+import { trackViewerCursor } from "./panel-cursor.js";
 import { createManualViewer } from "./panel-manual.js";
 import { createFilesPanel, FILES_ERROR_KEYS } from "./panel-files.js";
 
@@ -295,7 +295,8 @@ export function createPanel(ctx, info) {
   manual = createManualViewer({ ...ctx, scopedRequest });
   const files = createFilesPanel({ ...ctx, scopedRequest, errorMessage });
   labels();
-  return { personal, request: withViewerCursor(ctx, request), enter, labels, manual, files, errorMessage, isAdmin,
+  return { personal, request, enter, labels, manual, files, errorMessage, isAdmin,
+    trackCursor(show) { return trackViewerCursor(ctx.profile(), scopedRequest(), show); },
     clear() { ++epoch; files.reset(); manual.reset(); user = null; csrf = ""; password.value = ""; actor.textContent = ""; admin.classList.add("hidden"); $("mcp-btn").classList.add("hidden"); document.querySelector('a[href="/docs"]').classList.add("hidden"); ctx.reset(); },
   };
 }

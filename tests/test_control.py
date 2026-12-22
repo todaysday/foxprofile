@@ -291,6 +291,28 @@ def test_viewer_capture_timeout_does_not_replay_click():
     controller = PageController(FakeContext())
     page = asyncio.run(controller._page())
     page.mouse = AsyncMock()
+    page.evaluate = AsyncMock(return_value=[0, 600, 1200])
     page.screenshot = AsyncMock(side_effect=CaptureTimeout("slow"))
     assert asyncio.run(controller.click_at(10, 20, include_frame=True)) == {"frame_pending": True}
     page.mouse.click.assert_awaited_once_with(10, 20)
+
+
+def test_viewer_scroll_metrics():
+    import io
+
+    from PIL import Image
+    from playwright.async_api import Error
+
+    from foxprofile_ext.viewer_control import capture_frame
+    from foxprofile_ext.viewer_frames import viewer_frame
+
+    buf = io.BytesIO()
+    Image.new("RGB", (10, 12)).save(buf, format="PNG")
+    page = SimpleNamespace(screenshot=AsyncMock(return_value=buf.getvalue()), evaluate=AsyncMock())
+    page.evaluate.return_value = [140, 635, 3000]
+    page._camoucore_actions = SimpleNamespace(cursor=SimpleNamespace(x=50, y=62))
+    headers = viewer_frame(run(capture_frame(page))).headers
+    assert headers["X-Viewer-Scroll"] == "140,635,3000"
+    assert headers["X-Viewer-Cursor"] == "50,62"
+    page.evaluate.side_effect = Error("navigation")
+    assert "X-Viewer-Scroll" not in viewer_frame(run(capture_frame(page))).headers

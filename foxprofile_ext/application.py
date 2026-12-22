@@ -60,6 +60,7 @@ class VisibleProfileDTO:
     is_running: bool = False
     fingerprint: dict[str, object] | None = None
     execution_location: str | None = None
+    reverse_scroll: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -356,6 +357,7 @@ class ProtectedApplication:
                         engine=profile.engine,
                         resolution=profile.resolution,
                         ublock_enabled=profile.ublock_enabled,
+                        reverse_scroll=profile.reverse_scroll,
                         proxy=mask_proxy(profile.proxy),
                         timezone=profile.timezone,
                         locale=profile.locale,
@@ -418,8 +420,11 @@ class ProtectedApplication:
         engine: str = "camoufox",
         resolution: str = "auto",
         ublock_enabled: bool | None = None,
+        reverse_scroll: bool = False,
     ) -> Profile:
         """Create one profile and its ordinary creator grant under the catalog lock."""
+        if type(reverse_scroll) is not bool:
+            raise DomainError(ErrorCode.VALIDATION_ERROR)
         try:
             ublock_enabled = resolve_ublock(engine, ublock_enabled)
         except ValueError as error:
@@ -444,6 +449,7 @@ class ProtectedApplication:
                 engine=engine,
                 resolution=resolution,
                 ublock_enabled=ublock_enabled,
+                reverse_scroll=reverse_scroll,
             )
 
     def update_profile(
@@ -453,7 +459,7 @@ class ProtectedApplication:
         fields: Mapping[str, object],
     ) -> Profile:
         if not isinstance(fields, Mapping) or not set(fields).issubset(
-            {"name", "proxy", "os_type", "timezone", "locale", "resolution", "ublock_enabled"}
+            {"name", "proxy", "os_type", "timezone", "locale", "resolution", "ublock_enabled", "reverse_scroll"}
         ):
             raise DomainError(ErrorCode.VALIDATION_ERROR)
         with catalog_lock(self._catalog.lock_path):
@@ -468,6 +474,7 @@ class ProtectedApplication:
                 "locale": profile.locale,
                 "resolution": profile.resolution,
                 "ublock_enabled": profile.ublock_enabled,
+                "reverse_scroll": profile.reverse_scroll,
             }
             values.update(fields)
             name = values["name"]
@@ -476,6 +483,9 @@ class ProtectedApplication:
             timezone = values["timezone"]
             locale = values["locale"]
             resolution = values["resolution"]
+            reverse_scroll = values["reverse_scroll"]
+            if type(reverse_scroll) is not bool:
+                raise DomainError(ErrorCode.VALIDATION_ERROR)
             ublock_enabled = values["ublock_enabled"]
             if type(ublock_enabled) is not bool or (
                 profile.engine == "chrome" and not ublock_enabled
@@ -506,6 +516,7 @@ class ProtectedApplication:
                 locale=locale,
                 resolution=resolution,
                 ublock_enabled=ublock_enabled,
+                reverse_scroll=reverse_scroll,
             )
 
     def delete_profile(self, principal: PrincipalDTO | None, identifier: str) -> None:

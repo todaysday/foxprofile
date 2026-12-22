@@ -1023,6 +1023,7 @@ async function openEditor(p) {
     const ublockOption = h("div", { class: "ublock-option", id: "f-ublock-option" },
       h("div", {}, h("strong", {}, t("ublock")), h("div", { class: "hint" }, t("ublock_hint")),
         h("div", { class: "hint" }, t("ublock_next_launch"))), ublock);
+    const scrollOption = viewerScrollOption(p);
     const syncUblock = () => { ublockOption.style.display = engine.value === "camoufox" ? "flex" : "none"; };
     const syncResolution = () => {
       const previous = !p && resolution.disabled ? "small" : resolution.value || p?.resolution;
@@ -1075,6 +1076,7 @@ async function openEditor(p) {
       if (submitBtn) submitBtn.disabled = true;
       const body = { name: name.value.trim(), os_type: os.value, proxy: proxy.value.trim() || null,
         timezone: tz.value.trim(), locale: loc.value.trim(), resolution: resolution.value };
+      body.reverse_scroll = scrollOption.querySelector("input").checked;
       if (!p) body.engine = engine.value;
       else if (resolution.value === "auto") delete body.resolution;
       if (engine.value === "camoufox") body.ublock_enabled = ublock.checked;
@@ -1091,7 +1093,7 @@ async function openEditor(p) {
         h("div", { class: "field-row" }, field(t("engine"), engine, p ? t("engine_locked") : null), field(t("os"), os)),
         engineNote,
         field(t("resolution"), resolution, t(p ? "resolution_edit_hint" : "resolution_create_hint")),
-        ublockOption,
+        ublockOption, scrollOption,
         field(t("proxy_label"), proxy, t("proxy_hint")),
         h("div", { class: "inline-btns" }, check, checkIp),
         msg,

@@ -21,7 +21,7 @@ def viewer():
     )
     html = html.split("(async () => {\n  applyI18n();")[0] + "</script></body></html>"
     with playwright.sync_playwright() as runner:
-        options = {"headless": True}
+        options = {"headless": True, "ignore_default_args": ["--hide-scrollbars"]}
         if os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE"):
             options["executable_path"] = os.environ["PLAYWRIGHT_CHROMIUM_EXECUTABLE"]
         try:
@@ -158,3 +158,53 @@ def test_viewer_click_displays_response_without_second_screenshot(viewer):
     viewer.locator("#v-screen").click(position={"x": 32, "y": 42})
     viewer.wait_for_function("document.querySelector('#v-screen').naturalWidth === 660", timeout=3000)
     assert viewer.evaluate("framesRequested") == 0
+
+
+def test_remote_page_scrollbar(viewer):
+    viewer.evaluate("""() => {
+      clearInterval(viewTimer);
+      syncPageScroll("1000,500,2500");
+    }""")
+    bar = viewer.locator("#v-page-scroll")
+    assert bar.is_visible()
+    assert bar.evaluate("e => e.scrollTop / (e.scrollHeight - e.clientHeight)") == pytest.approx(0.5, abs=0.01)
+    viewer.wait_for_timeout(150)
+    assert not viewer.evaluate("requests.length")
+    bar.focus()
+    viewer.keyboard.press("End")
+    viewer.wait_for_function("requests.some(r => r.action === 'evaluate')", timeout=3500)
+    actions = viewer.evaluate("requests.filter(r => r.action === 'evaluate')")
+    assert len(actions) == 1
+    assert "* 1)" in actions[0]["body"]["script"]
+    viewer.evaluate('syncPageScroll("0,600,600")')
+    assert bar.is_hidden()
+    viewer.evaluate('syncPageScroll("0,600,1600"); advanceViewerGeneration()')
+    assert bar.is_hidden()
+
+
+def test_pointer_survives_tab_switch_and_clears_on_exit(viewer):
+    viewer.evaluate("""() => {
+        clearInterval(viewTimer);
+        showPointer({x: 360, y: 220});
+    }""")
+    pointer = viewer.locator(".viewer-cursor")
+    before = pointer.bounding_box()
+    assert before
+    viewer.evaluate("advanceViewerGeneration({ keepPointer: true })")
+    assert pointer.bounding_box() == before
+    viewer.evaluate("closeViewer()")
+    assert pointer.count() == 0
+
+
+def test_reverse_scroll_only_changes_vertical_wheel_for_current_profile(viewer):
+    viewer.locator("#v-screen").hover()
+    for index, direction in enumerate((-1, 1)):
+        viewer.evaluate("""reverse => {
+          profiles = [{name: "Other", reverse_scroll: !reverse},
+                      {name: "Fixture", reverse_scroll: reverse}];
+        }""", direction < 0)
+        viewer.mouse.wheel(10, 35)
+        viewer.wait_for_function("i => requests.filter(r => r.action === 'gesture').length > i", arg=index)
+        body = viewer.evaluate("requests.filter(r => r.action === 'gesture').at(-1).body")
+        assert body["deltaX"] > 0
+        assert body["deltaY"] * direction > 0

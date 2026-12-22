@@ -103,6 +103,7 @@ class ProfileCatalog:
                 profile_id=profile_id,
                 resolution=str(fields.get("resolution", "auto")),
                 ublock_enabled=fields.get("ublock_enabled"),
+                reverse_scroll=fields.get("reverse_scroll", False),
             )
             if not created:
                 self.operations.finish(record.operation_id, "failed", time.time())
@@ -131,6 +132,7 @@ class ProfileCatalog:
                 fields.get("locale", profile.locale),
                 fields.get("resolution", profile.resolution),
                 ublock_enabled=fields.get("ublock_enabled", profile.ublock_enabled),
+                reverse_scroll=fields.get("reverse_scroll", profile.reverse_scroll),
             )
             if not updated:
                 self.operations.finish(record.operation_id, "failed", time.time())

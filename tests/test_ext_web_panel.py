@@ -1486,3 +1486,21 @@ def test_viewer_close_tab(panel_page):
     page.wait_for_function("!document.querySelector('.tab-close')", timeout=5000)
     assert page.locator("#v-tabs .active").inner_text() == "Three"
     assert commands[-1] == ("DELETE", "/0")
+
+
+def test_profile_reverse_scroll_editor(panel_page):
+    page, state = panel_page
+    state.profiles[0].update(reverse_scroll=True, state="stopped", is_running=False)
+    login(page)
+    page.get_by_role("button", name="Edit: Fixture A", exact=True).click()
+    switch = page.get_by_role("switch", name="Reverse scroll")
+    assert switch.is_checked()
+    switch.uncheck()
+    page.locator(".modal").get_by_role("button", name="Save changes", exact=True).click()
+    assert any(method == "PATCH" and body.get("reverse_scroll") is False for method, _, body, _ in state.requests)
+    page.locator("#new-btn").click()
+    assert not switch.is_checked()
+    switch.check()
+    page.locator("#f-name").fill("Reverse")
+    page.locator(".modal").get_by_role("button", name="Create profile", exact=True).click()
+    assert any(method == "POST" and body.get("reverse_scroll") is True for method, _, body, _ in state.requests)

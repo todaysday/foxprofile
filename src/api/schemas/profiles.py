@@ -20,6 +20,7 @@ class ProfileCreate(BaseModel):
     )
 
     resolution: StrictStr = "auto"
+    reverse_scroll: StrictBool = False
     ublock_enabled: StrictBool = Field(default_factory=lambda data: data["engine"] == "chrome")
 
 
@@ -35,6 +36,7 @@ class ProfileUpdate(BaseModel):
     locale: StrictStr | None = Field(None, description='"" switches back to automatic')
     engine: StrictStr | None = Field(None, description="Cannot be changed; only the current value")
     resolution: StrictStr | None = None
+    reverse_scroll: StrictBool = False
     ublock_enabled: StrictBool | None = None
 
 
@@ -47,6 +49,7 @@ class ProfileResponse(BaseModel):
     engine: str = "camoufox"
     resolution: str = "auto"
     ublock_enabled: bool = True
+    reverse_scroll: bool = False
     data_dir: str
     is_running: bool
 

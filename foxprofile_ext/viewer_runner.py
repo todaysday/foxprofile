@@ -2,37 +2,36 @@
 
 from __future__ import annotations
 
-import math
 import runpy
 from typing import Any
 
 from src.services.browser import control
 
+from .viewer_control import cursor_position
+
 
 class ViewerController(control.PageController):
     ACTIONS = (*control.PageController.ACTIONS, "viewer_cursor")
-    _viewer_click = False
 
-    async def dispatch(self, action: str, params: dict[str, Any]) -> Any:
-        if action != "click_at" or not params.get("viewer") or params.get("menu_id") is not None:
-            return await super().dispatch(action, params)
-        self._viewer_click = True
-        try:
-            return await super().dispatch(action, params)
-        finally:
-            self._viewer_click = False
+    _pointer_page: Any = None
+
+    async def _page(self) -> Any:
+        page = await super()._page()
+        if page is not self._pointer_page:
+            # Myuri stores its last move per page. A tab switch keeps the window pointer.
+            point = cursor_position(self._pointer_page)
+            actions = getattr(page, "_camoucore_actions", None)
+            moved = getattr(actions, "moved", None)
+            if point and callable(moved):
+                moved(point["x"], point["y"])
+            self._pointer_page = page
+        return page
 
     async def viewer_cursor(self) -> dict[str, float] | None:
         page = self._current
-        if not self._viewer_click or page is None or page.is_closed():
+        if page is None or page.is_closed():
             return None
-        # Camoucore binds Myuri Actions per page. Never ask the browser to move or evaluate.
-        actions = getattr(page, "_camoucore_actions", None)
-        point = getattr(actions, "cursor", None)
-        x, y = getattr(point, "x", None), getattr(point, "y", None)
-        if not all(type(v) in (int, float) and math.isfinite(v) for v in (x, y)):
-            return None
-        return {"x": x, "y": y}
+        return cursor_position(page)
 
 
 if __name__ == "__main__":

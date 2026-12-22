@@ -68,6 +68,7 @@ class FakeProtectedApplication:
                 engine="camoufox",
                 resolution="auto",
                 ublock_enabled=True,
+                reverse_scroll=False,
             ),
             "profile-b": SimpleNamespace(
                 profile_id="id-b",
@@ -79,6 +80,7 @@ class FakeProtectedApplication:
                 engine="camoufox",
                 resolution="auto",
                 ublock_enabled=True,
+                reverse_scroll=False,
             ),
         }
         self.coordinator_calls = 0
@@ -193,6 +195,7 @@ class FakeProtectedApplication:
             engine=fields.get("engine", "camoufox"),
             resolution=fields.get("resolution", "auto"),
             ublock_enabled=fields.get("ublock_enabled", True),
+            reverse_scroll=fields.get("reverse_scroll", False),
         )
         self.profiles[profile.name] = profile
         if principal.kind is PrincipalKind.PERSONAL and principal.role is Role.USER:
@@ -1343,3 +1346,19 @@ def test_viewer_cursor_access(api, monkeypatch):
     assignments.revoke("user-a", "id-a")
     assert client.get(path).status_code == 404
     assert calls == [("profile-a", "viewer_cursor", {})]
+
+
+def test_profile_reverse_scroll_round_trip(real_api):
+    client, *_ = real_api
+    headers = _mutation_headers(_login(client, "alice")["csrf_token"])
+    created = client.post("/api/v1/profiles", json={"name": "Scroll", "reverse_scroll": True}, headers=headers)
+    assert created.status_code == 201
+    profile_id = created.json()["profile_id"]
+    path = f"/api/v1/profiles/id:{profile_id}"
+    assert client.get(path).json()["reverse_scroll"] is True
+    assert client.patch(path, json={"locale": "en-US"}, headers=headers).json()["reverse_scroll"] is True
+    listing = client.get("/api/v1/profiles").json()["profiles"]
+    assert next(p for p in listing if p["profile_id"] == profile_id)["reverse_scroll"] is True
+    assert client.patch(path, json={"reverse_scroll": "false"}, headers=headers).status_code == 422
+    assert client.patch(path, json={"reverse_scroll": False}, headers=headers).status_code == 200
+    assert client.get(path).json()["reverse_scroll"] is False

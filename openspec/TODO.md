@@ -257,3 +257,7 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 - [x] Add profile-to-device text copying in the standard Viewer and verify private X11 clipboard reads, selection, CSRF, access revocation and preview cleanup.
 
 - [x] Verify new Linux, Windows and macOS profiles on Datalix across two launches each, including saved file stability and page-visible version, platform and dimensions.
+
+- [x] Verify native Viewer page scrolling and shared Myuri pointer coordinates across tab switches, wheel input and Page Down.
+
+- [x] Add per-profile reverse vertical scrolling for Viewer wheel and trackpad input while keeping scrollbar dragging unchanged.

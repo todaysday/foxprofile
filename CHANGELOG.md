@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+- Profile settings can reverse vertical wheel and trackpad input in Viewer. / Cài đặt profile cho phép đảo chiều cuộn dọc bằng chuột và bàn di chuột trong Viewer.
+
+- The Viewer adds a native page scrollbar and keeps the Myuri pointer across actions and tab switches. / Viewer có thanh cuộn trang và giữ vị trí con trỏ Myuri khi thao tác và chuyển tab.
+
 - Close individual Viewer tabs with × while keeping the last tab open. / Đóng từng tab trong Viewer bằng nút × và giữ lại tab cuối cùng.
 
 - In the personal Camoufox Viewer, a ring marks the target while a click is pending. For longer clicks the arrow shows the last mouse position sampled once per second when Myuri exposes it. A check or cross marks the command result. / Trong Viewer Camoufox của chế độ cá nhân, vòng tròn đánh dấu vị trí nhấp trong lúc chờ. Nếu thao tác kéo dài, mũi tên hiển thị vị trí chuột do Myuri cung cấp mỗi giây. Dấu tích hoặc dấu nhân cho biết kết quả lệnh.

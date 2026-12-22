@@ -46,6 +46,8 @@ def _read_profile_meta(zipf: zipfile.ZipFile) -> dict:
     engine = metadata.get("engine", "camoufox")
     if not isinstance(engine, str) or engine not in ENGINES:
         raise ValueError("Invalid engine in archive")
+    if type(metadata.get("reverse_scroll", False)) is not bool:
+        raise ValueError("Invalid reverse_scroll in archive")
     ublock_enabled = metadata.get("ublock_enabled", True)
     if type(ublock_enabled) is not bool or (engine == "chrome" and not ublock_enabled):
         raise ValueError("Invalid ublock_enabled in archive")
@@ -375,6 +377,7 @@ def import_from_zip(
                 locale=valid_or_none(profile_data.get("locale"), validate_locale),
                 resolution=profile_data.get("resolution", "auto"),
                 ublock_enabled=profile_data.get("ublock_enabled", True),
+                reverse_scroll=profile_data.get("reverse_scroll", False),
                 engine=profile_data.get("engine")
                 if profile_data.get("engine") in ENGINES
                 else "camoufox",

@@ -113,6 +113,7 @@ def _protected_profile_response(profile, is_running: bool) -> dict[str, object]:
         "engine": profile.engine,
         "resolution": profile.resolution,
         "ublock_enabled": profile.ublock_enabled,
+        "reverse_scroll": profile.reverse_scroll,
         "is_running": is_running,
     }
 
@@ -140,6 +141,7 @@ def list_profiles(
                         "engine": profile.engine,
                         "resolution": profile.resolution,
                         "ublock_enabled": profile.ublock_enabled,
+                        "reverse_scroll": profile.reverse_scroll,
                         "proxy": profile.proxy,
                         "timezone": profile.timezone,
                         "locale": profile.locale,
@@ -205,6 +207,7 @@ def create_profile(
                 engine=body.engine,
                 resolution=body.resolution,
                 ublock_enabled=body.ublock_enabled,
+                reverse_scroll=body.reverse_scroll,
             )
         except DomainError as error:
             raise domain_http_error(error) from error
@@ -226,6 +229,7 @@ def create_profile(
         body.engine,
         body.resolution,
         ublock_enabled=body.ublock_enabled,
+        reverse_scroll=body.reverse_scroll,
     ):
         raise HTTPException(status_code=409, detail="Profile already exists")
 
@@ -382,6 +386,7 @@ def update_profile(
                 new_locale or None,
                 new_resolution,
                 ublock_enabled=new_ublock,
+                reverse_scroll=supplied.get("reverse_scroll"),
             ):
                 raise HTTPException(status_code=409, detail="Update failed (name conflict?)")
     except ProfileBusyError as error:

@@ -127,6 +127,7 @@ class Profile:
     profile_id: str = ""
     resolution: str = "auto"
     ublock_enabled: bool = False
+    reverse_scroll: bool = False
 
     def __post_init__(self) -> None:
         if not self.profile_id:

@@ -1038,3 +1038,9 @@ The initial panel checks passed 12 tests with one native test skipped. Four focu
 Code Simplifier review consolidated retry scheduling in the manual session end handler. The panel counts up to three attempts and resets the budget on connection. The default delay remains 5000 ms. Authorization failures and browser run changes stop retries. A Playwright assertion now checks the short 3/3 status on animation frames to avoid missing the 150 ms test interval.
 
 Verified 96 backend and Viewer tests passed, one skipped. The focused manual panel checks passed 12 tests with one skipped and the remaining three-attempt test passed on rerun after fixing its timing assertion. Ruff and JavaScript syntax checks passed. The live Datalix asset matches the deployed file with maxRetries set to 3. No live disconnect was forced.
+
+## Camoucat startup media plugins
+
+The protected persistent launch sets defaults for EME and the GMP updater and enables both plugins with the bundled download metadata fallback. Explicit launch preferences take priority. The browser handles downloads, verification, update intervals and storage. No binaries are bundled.
+
+A fresh temporary profile on Datalix running Camoucat with the same preferences on about:blank downloaded both Linux libraries within 28 seconds. Removed the temporary profile. This checks installation only. DRM playback was not tested. The launch tests cover preserved preferences and explicit EME opt-out.

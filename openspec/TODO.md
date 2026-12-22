@@ -272,3 +272,5 @@ Native deployment, supported-host and two-host acceptance remain covered by the 
 
 - [x] Keep noVNC open after mouse and keyboard input for both manual and context menu sessions. Return via the explicit button.
 - [x] Keep live noVNC connections during transient polling errors and retry an interrupted connection up to three times with fresh sessions. Cancel on manual return.
+
+- [x] Enable the built-in Camoucat startup check for Widevine and OpenH264 in protected profiles and verify installation on a fresh Linux profile without visiting a media site.

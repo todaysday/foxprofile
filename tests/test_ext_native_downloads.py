@@ -324,3 +324,30 @@ def test_camoufox_uses_a_facade_without_mutating_playwright_objects():
     assert facade.firefox is not browser_type
     assert facade.marker is real.marker
     assert vars(browser_type._impl_obj) == before
+
+
+@pytest.mark.asyncio
+async def test_camoucat_requests_media_plugins_on_startup(monkeypatch, tmp_path):
+    async def capture(browser_type, user_data_dir, **options):
+        return options["firefox_user_prefs"]
+
+    monkeypatch.setattr("foxprofile_ext.files.native.launch_persistent_context_native", capture)
+    playwright = _FakePlaywright()
+    playwright.firefox = _FakeBrowserType()
+    browser = _CamoufoxPlaywrightFacade(playwright).firefox
+    original = {"browser.download.dir": "/profile/Downloads"}
+    prefs = await browser.launch_persistent_context(tmp_path, firefox_user_prefs=original)
+    assert prefs == {
+        **original,
+        "media.eme.enabled": True,
+        "media.gmp-manager.updateEnabled": True,
+        "media.gmp-widevinecdm.enabled": True,
+        "media.gmp-widevinecdm.forceInstall": True,
+        "media.gmp-gmpopenh264.enabled": True,
+        "media.gmp-gmpopenh264.forceInstall": True,
+    }
+    assert original == {"browser.download.dir": "/profile/Downloads"}
+    disabled = await browser.launch_persistent_context(
+        tmp_path, firefox_user_prefs={"media.eme.enabled": False}
+    )
+    assert disabled["media.eme.enabled"] is False

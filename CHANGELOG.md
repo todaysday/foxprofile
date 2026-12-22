@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- Protected Camoucat profiles request Widevine and OpenH264 during the browser’s background startup check. / Hồ sơ Camoucat được bảo vệ yêu cầu Widevine và OpenH264 khi trình duyệt kiểm tra trong nền lúc khởi động.
+
 - noVNC stays open through temporary status check failures. After a dropped connection, the panel retries up to three times with a default delay of 5 seconds. / noVNC vẫn mở khi kiểm tra trạng thái tạm thời thất bại. Mặc định, bảng điều khiển thử kết nối lại tối đa ba lần, mỗi lần cách nhau 5 giây.
 
 - Personal Camoufox Viewer supports double, middle and right clicks. Scrolling keeps the remote pointer in place. / Viewer Camoufox cá nhân hỗ trợ nhấp đúp, nhấp chuột giữa và chuột phải. Khi cuộn, con trỏ từ xa giữ nguyên vị trí.

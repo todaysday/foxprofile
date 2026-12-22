@@ -357,6 +357,14 @@ class _NativeBrowserTypeFacade:
         if len(args) > 1:
             raise TypeError("launch_persistent_context accepts one positional user_data_dir")
         user_data_dir = args[0] if args else options.pop("user_data_dir")
+        prefs = dict(options.get("firefox_user_prefs") or {})
+        prefs.setdefault("media.eme.enabled", True)
+        prefs.setdefault("media.gmp-manager.updateEnabled", True)
+        for plugin in ("gmp-widevinecdm", "gmp-gmpopenh264"):
+            prefs.setdefault(f"media.{plugin}.enabled", True)
+            # Include bundled download metadata when the update service omits a plugin.
+            prefs.setdefault(f"media.{plugin}.forceInstall", True)
+        options["firefox_user_prefs"] = prefs
         return await launch_persistent_context_native(self._browser_type, user_data_dir, **options)
 
     def __getattr__(self, name: str) -> Any:

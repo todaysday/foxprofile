@@ -421,8 +421,26 @@ Released under the [MIT License](LICENSE). Copyright (c) 2026 chienbm98.
 - [fingerprint-chromium](https://github.com/adryfish/fingerprint-chromium) by adryfish for the Chrome engine (BSD-3).
 - The [Be Vietnam Pro](https://github.com/bettergui/BeVietnamPro) and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) fonts, SIL Open Font License (`src/assets/fonts/`).
 
-### Local Camoucat media seed
+## Refresh the Linux media cache when upgrading Camoucat
 
-For Linux installations, an administrator can populate a read-only `foxprofile-gmp/` next to the Camoucat executable. Use a clean, disposable profile started with that exact build and its built-in updater. Copy only the installed `gmp-widevinecdm/<version>/` and `gmp-gmpopenh264/<version>/` plugin files. Write their matching `media.gmp-widevinecdm.abi` and `media.gmp-gmpopenh264.abi` value to the single text file `foxprofile-gmp/abi`. Keep one version per component. Keep the directory owned by the administrator and outside version control. Never copy a user's preferences, site data or license storage.
+Repeat this procedure for each new Linux build before switching production to it. The cache belongs to the browser installation. Updates inside individual profiles do not refresh it.
 
-Fresh profiles receive private copies. Existing profiles keep their installed versions. Missing components use the built-in updater. Prepare a new seed when installing a different browser build.
+1. Stage the new build alongside the current build. Keep the current build and its cache available for rollback.
+2. Start the new executable with a disposable empty profile, network access and the FoxProfile media preferences. Open only `about:blank`. Wait for the built-in updater to finish installing both modules, then close the browser so it flushes `prefs.js`.
+3. Read the `.version` and `.abi` preferences for `media.gmp-widevinecdm` and `media.gmp-gmpopenh264`. Check that the ABI values match and the version directories contain the files below. If anything is missing or inconsistent, stop and keep the current installation.
+4. In a temporary directory next to the new executable, write the shared ABI value as plain text to `abi`. Copy only the following files from the corresponding version directories. Use one version per component. Exclude profile preferences, cookies, site data and license storage.
+
+   ~~~text
+   abi
+   gmp-widevinecdm/<version>/libwidevinecdm.so
+   gmp-widevinecdm/<version>/manifest.json
+   gmp-widevinecdm/<version>/LICENSE
+   gmp-gmpopenh264/<version>/libgmpopenh264.so
+   gmp-gmpopenh264/<version>/gmpopenh264.info
+   ~~~
+
+5. Make the directory administrator-owned and read-only to browser processes. Rename it to `foxprofile-gmp` beside the new executable. Keep binaries outside Git.
+6. Start two fresh FoxProfile profiles on the staged build with external networking blocked. On a local secure test page, check that `RTCRtpReceiver.getCapabilities("video")` lists H.264 and Widevine access for `com.widevine.alpha` can create MediaKeys. Restart one profile and repeat. This checks module availability only. Licensed playback requires a separate test.
+7. Switch to the new build after verification. On failure, keep the previous build active. Remove the disposable profiles and record the build, module versions and test result.
+
+Existing profiles retain their private copies. Without a usable cache, fresh profiles fall back to the browser updater. See [the seeding code](foxprofile_ext/media.py) for the file list.

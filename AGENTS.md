@@ -70,7 +70,7 @@ Use a separate feature branch unless the user explicitly requests working on `ma
 
 ## Camoucat upgrades on Linux
 
-Whenever you upgrade Camoucat, including on Datalix, follow the [media cache refresh procedure](README.md#refresh-the-linux-media-cache-when-upgrading-camoucat) before switching production to the new build. Rebuild the read-only `foxprofile-gmp` cache for Widevine and OpenH264 using that build. Verify both modules offline in two fresh profiles and after restarting one. If verification fails, keep the previous build active and report the blocker. Include the build, module versions and verification results in the upgrade report.
+Whenever you upgrade Camoucat, follow the [media cache refresh procedure](README.md#refresh-the-linux-media-cache-when-upgrading-camoucat) before switching production to the new build. Rebuild the read-only `foxprofile-gmp` cache for Widevine and OpenH264 using that build. Verify both modules offline in two fresh profiles and after restarting one. If verification fails, keep the previous build active and report the blocker. Include the build, module versions and verification results in the upgrade report.
 
 ## Project Context
 

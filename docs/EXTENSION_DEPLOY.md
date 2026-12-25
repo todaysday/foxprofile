@@ -27,10 +27,11 @@ test "$(readlink -f /etc/resolv.conf)" = /run/systemd/resolve/stub-resolv.conf &
 
 Stop on failure. The private read-only directory keeps the file mounted when
 systemd-resolved replaces its stub. Keep only one copy of these mount directives.
-When migrating Datalix, back up and move the equivalent `resolver.conf` and
-`resolver-isolation.conf` drop-ins outside the unit directory when installing
-the new unit. Preserve unrelated drop-ins. Reload systemd and restart the
-drained Master. Restore both drop-ins if reverting to the old unit.
+If the existing unit uses `resolver.conf` or `resolver-isolation.conf` drop-ins
+for these mounts, back them up and move them outside the unit directory
+when installing the new unit. Preserve unrelated drop-ins. Reload systemd
+and restart the drained Master. Restore any drop-ins you moved if reverting
+to the old unit.
 
 After every Master or systemd-resolved update, run the following as root from
 the release checkout. Supply a known DNS hostname reachable from this host.
